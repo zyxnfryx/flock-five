@@ -235,9 +235,9 @@ namespace FlockFive.Editor
                     var dailyBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
                     var pokerBtn = new Rect(fieldW * 0.62f, fieldH * 0.72f, 72f, 72f);
                     var adoptBtn = new Rect(perch.x, perch.y, Mathf.Max(48f, perch.width * 0.35f), Mathf.Max(48f, perch.height * 0.45f));
-                    FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out _, out var watch, out _);
+                    FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out _, out var watchRect, out _);
                     CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
-                    Rect[] targets = { upgrade, dailyBtn, pokerBtn, adoptBtn, watch, hive };
+                    Rect[] targets = { upgrade, dailyBtn, pokerBtn, adoptBtn, watchRect, hive };
                     string[] who = { "upgrade", "daily", "poker", "adopt", "gift", "garden" };
                     string[] plates = { "album.coach", "home.daily", "poker.table", "adopt.greet", "ad.hand", "coach.line" };
                     for (int c = 0; c < targets.Length; c++)
@@ -248,11 +248,11 @@ namespace FlockFive.Editor
                         var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui);
                         var rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
                         var press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
-                        bool clear = rest == FlockFiveApp.GlovePainted
+                        bool gloveClear = rest == FlockFiveApp.GlovePainted
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
                             && !rest.Overlaps(plateBan) && !press.Overlaps(plateBan);
-                        if (!clear)
+                        if (!gloveClear)
                             same.Append(winW).Append(" glove ").Append(who[c]).Append("; ");
                     }
                 }
