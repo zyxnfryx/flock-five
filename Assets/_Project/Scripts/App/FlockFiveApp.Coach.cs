@@ -2584,16 +2584,16 @@ namespace FlockFive
         // The shared near-start can sit almost on the button, so stills match.
         public const float ClaimGloveMinHands = 1.15f;
 
-        // Perch pushed out along its approach until it is ClaimGloveMinHands away,
-        // then kept inside the safe rect. A perch already that far is unchanged.
+        // Perch set along its approach at ClaimGloveMinHands, then kept inside
+        // the safe rect. A longer perch is pulled in so the hop stays one hand.
         public static Vector2 ClaimGloveStart(Vector2 perch, Vector2 aim, float dh, Rect safe)
         {
             float want = ClaimGloveMinHands * Mathf.Max(8f, dh);
             var d = perch - aim;
             float len = d.magnitude;
             Vector2 p = len < 0.001f
-                ? aim + new Vector2(-want, -want * 0.28f)
-                : (len >= want ? perch : aim + d * (want / len));
+                ? aim + new Vector2(-want * 0.72f, want * 0.70f)
+                : aim + d * (want / len);
             float pad = Mathf.Max(8f, dh) * 0.42f;
             float x0 = safe.xMin + pad, x1 = safe.xMax - pad;
             float y0 = safe.yMin + pad, y1 = safe.yMax - pad;
@@ -5932,9 +5932,17 @@ namespace FlockFive
             if (height < 8f) height = 8f;
             float width = Mathf.Min(fieldW - 2f * TipPill.MinInset(fieldW), fieldW * 0.62f);
             float x = (fieldW - width) * 0.5f;
-            if (closeX.width > 2f && x + width > closeX.xMin - 8f)
-                width = Mathf.Max(48f, closeX.xMin - 8f - x);
-            return new Rect(x, y, width, height);
+            float x1 = x + width;
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out _);
+            var home = CornerAnchor.TopBarHome(restart, fieldW, safe, fieldH);
+            if (home.width > 2f && y < home.yMax && y + height > home.yMin)
+                x = Mathf.Max(x, home.xMax + 8f);
+            if (restart.width > 2f && y < restart.yMax && y + height > restart.yMin)
+                x1 = Mathf.Min(x1, restart.xMin - 8f);
+            if (closeX.width > 2f && y < closeX.yMax && y + height > closeX.yMin)
+                x1 = Mathf.Min(x1, closeX.xMin - 8f);
+            if (x1 - x < 48f) x1 = x + 48f;
+            return new Rect(x, y, x1 - x, height);
         }
 
         void DrawTipFamily(string text, float fade, string spot)
@@ -6505,11 +6513,13 @@ namespace FlockFive
             var button = dealLower ? deal : plus;
             if (button.width < 4f || button.height < 4f) return button.center;
             var other = dealLower ? plus : deal;
-            float dh = GloveDh(DeviceFit.Ui());
-            float w = Mathf.Max(button.xMax, other.xMax) + dh + 48f;
-            float h = Mathf.Max(button.yMax, other.yMax) + dh + 48f;
+            float w = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float h = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            var safe = PhoneArea.Safe;
+            float top = safe.height > 2f ? Mathf.Max(0f, h - safe.yMax) : 0f;
+            float bot = safe.height > 2f ? Mathf.Max(0f, safe.yMin) : 0f;
             var ban = other.width > 2f ? new Rect[] { other } : null;
-            return GloveOutside(button, ban, w, h, DeviceFit.Ui());
+            return GloveOutside(button, ban, w, h, DeviceFit.Ui(), false, top, bot);
         }
 
         // Bold advance in ems. Uppercase is wider than lowercase; a space is a third of an em.
@@ -6564,69 +6574,95 @@ namespace FlockFive
 
         public static Vector2 UpgradeGloveSettle(Rect button) => UpgradeGloveSettle(button, DeviceFit.Ui());
 
-        public static Vector2 UpgradeGloveSettle(Rect button, float s)
+        public static Vector2 UpgradeGloveSettle(Rect button, float s) =>
+            UpgradeGloveSettle(button, s, PhoneArea.W > 2f ? PhoneArea.W : 402f, PhoneArea.H > 2f ? PhoneArea.H : 874f, 0f, 0f);
+
+        // safeTop / safeBot are GUI insets. Below is used only when the whole
+        // quad fits in that safe field. Otherwise the hand sits beside the button.
+        public static Vector2 UpgradeGloveSettle(Rect button, float s, float fieldW, float fieldH, float safeTop, float safeBot)
         {
-            // The button's own coordinates, not PhoneArea. A test button laid out
-            // on a 780-tall field must not be aimed inside a smaller editor window.
-            float dh = GloveDh(s);
-            float w = Mathf.Max(button.xMax + dh + 48f, 8f);
-            float h = Mathf.Max(button.yMax + dh + 48f, 8f);
-            return GloveOutside(button, null, w, h, s);
+            return GloveOutside(button, null, fieldW, fieldH, s, false, safeTop, safeBot);
         }
 
-        // One seat for every coach glove. The quad's near edge sits 0.5 px outside
-        // the target. Below first; the side when below hits a forbidden rect.
-        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s)
+        // rail: the icons stack, so the hand goes to the right of the icon and
+        // points left at its outer edge, clear of the icon below.
+        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s) =>
+            GloveOutside(target, forbidden, fieldW, fieldH, s, false, 0f, 0f);
+
+        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s, bool rail, float safeTop, float safeBot)
         {
             if (target.width < 2f || target.height < 2f) return target.center;
             if (s < 0.2f) s = 0.2f;
             if (fieldW < 8f) fieldW = 402f;
             if (fieldH < 8f) fieldH = 874f;
+            if (safeTop < 0f) safeTop = 0f;
+            if (safeBot < 0f) safeBot = 0f;
+            float x0 = 0f, y0 = safeTop, x1 = fieldW, y1 = fieldH - safeBot;
+            if (y1 < y0 + 8f) { y0 = 0f; y1 = fieldH; }
             float dh = GloveDh(s);
             var uv = GloveAuditTip();
             float dw = GloveAuditDw(dh);
             float rise = (1f - uv.y) * dh;
-            float drop = uv.y * dh;
             float leftReach = uv.x * dw * 1.07f;
             float rightReach = (1f - uv.x) * dw * 1.07f;
             const float touch = 0.5f;
-            float xMid = Mathf.Clamp(target.center.x, leftReach + 2f, Mathf.Max(leftReach + 2f, fieldW - rightReach - 2f));
+            // Quad is not centered on the fingertip. This y puts the quad's
+            // vertical middle on the target's middle.
+            float yMid = target.center.y - (uv.y - 0.5f) * dh;
+            float xMid = target.center.x - (0.5f - uv.x) * dw;
             var below = new Vector2(xMid, target.yMax + touch + rise);
-            var right = new Vector2(target.xMax + touch + leftReach, target.center.y);
-            var left = new Vector2(target.xMin - touch - rightReach, target.center.y);
-            var above = new Vector2(xMid, target.yMin - touch - drop);
-            Vector2[] aims = { below, right, left, above };
-            Vector2 fallback = below;
-            for (int i = 0; i < aims.Length; i++)
-            {
-                if (GloveSeatClear(aims[i], target, forbidden, fieldW, fieldH, dh))
-                    return aims[i];
-            }
-            // Shift below sideways until the quad misses the forbidden set.
-            for (int i = 1; i <= 10; i++)
-            {
-                float dx = i * dh * 0.35f;
-                var a = new Vector2(xMid - dx, below.y);
-                if (GloveSeatClear(a, target, forbidden, fieldW, fieldH, dh)) return a;
-                a = new Vector2(xMid + dx, below.y);
-                if (GloveSeatClear(a, target, forbidden, fieldW, fieldH, dh)) return a;
-            }
-            return fallback;
+            var right = new Vector2(target.xMax + touch + leftReach, yMid);
+            var left = new Vector2(target.xMin - touch - rightReach, yMid);
+            // Slide along the touched edge so a neighbor can be missed without
+            // leaving the edge or the safe field.
+            float step = Mathf.Max(6f, dh * 0.08f);
+            Vector2 seated;
+            if (!rail && SeekGlove(below, step, 0f, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            if (SeekGlove(right, 0f, step, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            if (SeekGlove(left, 0f, step, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            return right;
         }
 
-        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float fieldW, float fieldH, float dh)
+        static bool SeekGlove(Vector2 origin, float stepX, float stepY, Rect target, Rect[] forbidden,
+            float x0, float y0, float x1, float y1, float dh, out Vector2 found)
         {
-            if (aim.x < 1f || aim.y < 1f || aim.x > fieldW - 1f || aim.y > fieldH - 1f) return false;
-            var start = aim + new Vector2(-dh * 0.5f, dh * 0.7f);
+            if (GloveSeatClear(origin, target, forbidden, x0, y0, x1, y1, dh))
+            {
+                found = origin;
+                return true;
+            }
+            for (int i = 1; i <= 24; i++)
+            {
+                var a = new Vector2(origin.x + stepX * i, origin.y + stepY * i);
+                if (GloveSeatClear(a, target, forbidden, x0, y0, x1, y1, dh))
+                {
+                    found = a;
+                    return true;
+                }
+                a = new Vector2(origin.x - stepX * i, origin.y - stepY * i);
+                if (GloveSeatClear(a, target, forbidden, x0, y0, x1, y1, dh))
+                {
+                    found = a;
+                    return true;
+                }
+            }
+            found = origin;
+            return false;
+        }
+
+        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float fieldW, float fieldH, float dh) =>
+            GloveSeatClear(aim, target, forbidden, 0f, 0f, fieldW, fieldH, dh);
+
+        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float x0, float y0, float x1, float y1, float dh)
+        {
             for (int dip = 0; dip <= 1; dip++)
             {
-                if (!GloveBoxClear(GloveAuditBox(aim, 0f, dh, dip), target, forbidden))
-                    return false;
-            }
-            for (int k = 0; k <= 4; k++)
-            {
-                var p = Vector2.Lerp(start, aim, k / 4f);
-                if (!GloveBoxClear(GloveAuditBox(p, 0f, dh, 0f), target, forbidden))
+                var box = GloveAuditBox(aim, 0f, dh, dip);
+                if (!GloveBoxClear(box, target, forbidden)) return false;
+                if (box.xMin < x0 - 0.5f || box.yMin < y0 - 0.5f || box.xMax > x1 + 0.5f || box.yMax > y1 + 0.5f)
                     return false;
             }
             return true;
@@ -6642,6 +6678,12 @@ namespace FlockFive
                 if (f.width > 2f && f.height > 2f && box.Overlaps(f)) return false;
             }
             return true;
+        }
+
+        public static bool GloveInside(Rect box, float x0, float y0, float x1, float y1)
+        {
+            return box.xMin >= x0 - 0.5f && box.yMin >= y0 - 0.5f
+                && box.xMax <= x1 + 0.5f && box.yMax <= y1 + 0.5f;
         }
 
         // The rect DrawGloveAt paints. Tests read GlovePainted after this.

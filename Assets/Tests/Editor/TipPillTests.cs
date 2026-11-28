@@ -234,21 +234,39 @@ namespace FlockFive.Editor
                     Rect[] targets = { upgrade, dailyBtn, pokerBtn, adoptBtn, watchRect, hive };
                     string[] who = { "upgrade", "daily", "poker", "adopt", "gift", "garden" };
                     string[] plates = { "album.coach", "home.daily", "poker.table", "adopt.greet", "ad.hand", "coach.line" };
+                    bool[] rails = { false, true, false, false, false, false };
+                    var rail0 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                    var rail1 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
+                    var rail2 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
+                    var rail3 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 1);
+                    var rail4 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2);
+                    float safeGuiTop = fieldH - safe.yMax;
+                    float safeGuiBot = fieldH - safe.yMin;
                     for (int c = 0; c < targets.Length; c++)
                     {
                         if (targets[c].width < 2f) continue;
                         var plateBan = FlockFiveApp.TipFrame(fieldW, fieldH, safe, plates[c]);
-                        var ban = new Rect[] { plateBan, logo, coins };
-                        var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui);
+                        var ban = new Rect[] { plateBan, logo, coins, rail0, rail1, rail2, rail3, rail4, home, restart };
+                        var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui, rails[c], safeGuiTop, safe.yMin);
                         var rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
                         bool restStored = rest == FlockFiveApp.GlovePainted;
                         var press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
+                        bool inside = FlockFiveApp.GloveInside(rest, 0f, safeGuiTop, fieldW, safeGuiBot)
+                            && FlockFiveApp.GloveInside(press, 0f, safeGuiTop, fieldW, safeGuiBot);
+                        bool banClear = true;
+                        for (int b = 0; b < ban.Length; b++)
+                        {
+                            if (ban[b].width > 2f && (rest.Overlaps(ban[b]) || press.Overlaps(ban[b])))
+                                banClear = false;
+                        }
+                        // A rail stacks, so the hand stays to the right of the icon.
+                        bool railSide = !rails[c] || rest.xMin + 0.5f >= targets[c].xMax - 0.6f;
                         bool gloveClear = restStored && press == FlockFiveApp.GlovePainted
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
-                            && !rest.Overlaps(plateBan) && !press.Overlaps(plateBan);
+                            && inside && banClear && railSide;
                         if (!gloveClear)
-                            same.Append(winW).Append(" glove ").Append(who[c]).Append("; ");
+                            same.Append(winW).Append(s == 0 ? " glove " : "+safe glove ").Append(who[c]).Append("; ");
                     }
                 }
             }
@@ -274,9 +292,15 @@ namespace FlockFive.Editor
                 var aim = FlockFiveApp.GloveOutside(deal, new Rect[] { amount, plus }, 402f, 874f, ps);
                 var body0 = FlockFiveApp.PaintGloveRect(aim, ps, 0f);
                 var body1 = FlockFiveApp.PaintGloveRect(aim, ps, 1f);
+                float dealGap = Mathf.Min(
+                    Mathf.Abs(body0.yMin - deal.yMax),
+                    Mathf.Min(Mathf.Abs(body0.xMin - deal.xMax), Mathf.Abs(deal.xMin - body0.xMax)));
                 bool onControl = !plus.Overlaps(body0) && !deal.Overlaps(body0)
                     && !plus.Overlaps(body1) && !deal.Overlaps(body1)
-                    && !plus.Contains(aim) && !deal.Contains(aim);
+                    && !plus.Contains(aim) && !deal.Contains(aim)
+                    && dealGap <= 8f
+                    && FlockFiveApp.GloveInside(body0, 0f, 0f, 402f, 874f)
+                    && FlockFiveApp.GloveInside(body1, 0f, 0f, 402f, 874f);
                 bool offAmount = !amount.Overlaps(body0) && !amount.Overlaps(body1) && !amount.Contains(aim);
                 var betPill = FlockFiveApp.TipFrame(402f, 874f, new Rect(0f, 0f, 402f, 874f), "poker.table");
                 int betCap = TipPill.Cap(874f);

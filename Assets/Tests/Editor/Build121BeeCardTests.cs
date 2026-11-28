@@ -102,7 +102,8 @@ namespace FlockFive.Editor
                     float btnW = wideW * 0.60f;
                     float y = h - 36f * s - safeBot[i] - btnH;
                     var btn = new Rect((w - btnW) * 0.5f, y, btnW, btnH);
-                    var aim = FlockFiveApp.UpgradeGloveSettle(btn, s);
+                    float safeTop = safeBot[i] > 0f ? 59f : 0f;
+                    var aim = FlockFiveApp.UpgradeGloveSettle(btn, s, w, h, safeTop, safeBot[i]);
                     var letters = FlockFiveApp.UpgradeFreeGlyph(btn);
                     float dh = FlockFiveApp.GloveDh(s);
                     var safe = new Rect(0f, 0f, w, h);
@@ -130,7 +131,9 @@ namespace FlockFive.Editor
                     bool points = (belowGap >= -0.5f && belowGap <= 8f)
                         || (rightGap >= -0.5f && rightGap <= 8f)
                         || (leftGap >= -0.5f && leftGap <= 8f);
-                    bool onButton = !btn.Contains(aim) && !body0.Overlaps(btn) && !body1.Overlaps(btn) && points;
+                    bool inside = FlockFiveApp.GloveInside(body0, 0f, safeTop, w, h - safeBot[i])
+                        && FlockFiveApp.GloveInside(body1, 0f, safeTop, w, h - safeBot[i]);
+                    bool onButton = !btn.Contains(aim) && !body0.Overlaps(btn) && !body1.Overlaps(btn) && points && inside;
                     bool offFree = !letters.Overlaps(body0) && !letters.Overlaps(body1) && !letters.Contains(aim);
                     bool pillAbove = pill.yMax <= btn.y + 0.5f && pill.height > 8f;
                     bool offTap = pillAbove
