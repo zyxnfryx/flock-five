@@ -20940,34 +20940,45 @@ namespace FlockFive
             tabLab.fontStyle = FontStyle.Bold;
             tabLab.alignment = TextAnchor.MiddleCenter;
             tabLab.wordWrap = false;
+            bool hidePager = _upgradeTutorOn;
             for (int n = 0; n < shown; n++)
             {
                 int p = first + n;
                 var tab = new Rect(tabX0 + n * (pagerHit + tabGap), tabY, pagerHit, pagerHit);
                 var box = new Rect(tab.center.x - vis * 0.5f, tab.center.y - vis * 0.5f, vis, vis);
                 bool on = p == _hivePage && !turning;
-                bool held;
-                bool hit = HitPad(tab, out held);
+                bool held = false;
+                bool hit = false;
+                if (hidePager)
+                {
+                    // Page numbers sit beside the Upgrade button. They stay hidden
+                    // while that coach is up.
+                }
+                else
+                    hit = HitPad(tab, out held);
                 if (turning || _hiveInspect >= 0 || PageSwipeAte)
                 {
                     hit = false;
                     held = false;
                 }
-                GUI.color = on
-                    ? new Color(0.95f, 0.74f, 0.22f, held ? 1f : 0.95f)
-                    : new Color(0.18f, 0.14f, 0.10f, held ? 0.92f : 0.72f);
-                GUI.DrawTexture(box, Texture2D.whiteTexture);
-                if (on)
+                if (!hidePager)
                 {
-                    GUI.color = new Color(1f, 0.94f, 0.62f, 0.9f);
-                    GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width - 4f, 3f), Texture2D.whiteTexture);
+                    GUI.color = on
+                        ? new Color(0.95f, 0.74f, 0.22f, held ? 1f : 0.95f)
+                        : new Color(0.18f, 0.14f, 0.10f, held ? 0.92f : 0.72f);
+                    GUI.DrawTexture(box, Texture2D.whiteTexture);
+                    if (on)
+                    {
+                        GUI.color = new Color(1f, 0.94f, 0.62f, 0.9f);
+                        GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width - 4f, 3f), Texture2D.whiteTexture);
+                    }
+                    GUI.color = Color.white;
+                    string num = (p + 1).ToString();
+                    int numHi = Mathf.Max(22, Mathf.RoundToInt(28f * s));
+                    tabLab.fontSize = FitFont(tabLab, num, box.width * 0.72f, box.height * 0.68f, 18, numHi);
+                    StampReadable(box, num, tabLab, AlbumInk);
                 }
-                GUI.color = Color.white;
-                string num = (p + 1).ToString();
-                int numHi = Mathf.Max(22, Mathf.RoundToInt(28f * s));
-                tabLab.fontSize = FitFont(tabLab, num, box.width * 0.72f, box.height * 0.68f, 18, numHi);
-                StampReadable(box, num, tabLab, AlbumInk);
-                if (HivePageHasFresh(p))
+                if (!hidePager && HivePageHasFresh(p))
                 {
                     float dot = Mathf.Max(7f, 6f * s);
                     GUI.color = new Color(0.93f, 0.22f, 0.16f, 0.95f);

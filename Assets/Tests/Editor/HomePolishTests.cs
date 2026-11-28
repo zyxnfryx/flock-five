@@ -1106,7 +1106,8 @@ namespace FlockFive.Editor
                 if (hi - lo > 8.01f) bobOk = false;
                 var btn = new Rect((w[i] - 180f) * 0.5f, H * 0.72f, 180f, 84f);
                 var aim = FlockFiveApp.UpgradeGloveSettle(btn);
-                if (!btn.Contains(aim)) settle = false;
+                var hand = FlockFiveApp.PaintGloveRect(aim, DeviceFit.Ui(w[i], H), 0f);
+                if (btn.Contains(aim) || hand.Overlaps(btn)) settle = false;
                 var restart = new Rect(w[i] - 80f, 16f, 64f, 64f);
                 var home = new Rect(16f, 16f, 64f, 64f);
                 bool homeHit, restartHit;

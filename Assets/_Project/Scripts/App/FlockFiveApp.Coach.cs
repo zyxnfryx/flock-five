@@ -135,7 +135,12 @@ namespace FlockFive
 
         // Center of the real control. Older cues still read this. First-garden
         // cues use CoachTapAt, which seats the fingertip on the edge.
-        public static Vector2 GloveTarget(Rect r) => r.center;
+        public static Vector2 GloveTarget(Rect r)
+        {
+            float w = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float h = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            return GloveOutside(r, null, w, h, DeviceFit.Ui(w, h));
+        }
 
         // How far the finger pokes toward the control, in GUI pixels. 8 read as
         // a still hand. The clamp shortens this only when the screen edge is close.
@@ -3339,7 +3344,21 @@ namespace FlockFive
             HudShaken(out var restartNow, out _);
             var homeNow = CornerAnchor.TopBarHome(restartNow, PhoneArea.W, PhoneArea.Safe);
             var giftNow = _gift == GiftFace.Card ? GiftCloseHit() : default;
-            var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow);
+            float handS = DeviceFit.Ui();
+            var forbid = new Rect[] { avoid, homeNow, restartNow, giftNow };
+            var aim = GloveOutside(target, forbid, PhoneArea.W, PhoneArea.H, handS);
+            float drop = GloveDh(handS) * 0.55f;
+            var rest = aim + new Vector2(0f, drop);
+            if (rest.y > PhoneArea.H - 4f) rest = aim;
+            var pose = new CoachTapPose
+            {
+                FromLeft = aim.x < target.center.x,
+                Mirror = aim.x < target.center.x,
+                Angle = 0f,
+                Rest = rest,
+                End = aim,
+                Glove = PaintGloveRect(aim, handS, 0f)
+            };
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
@@ -5835,13 +5854,13 @@ namespace FlockFive
             return new Rect(x0, y0, x1 - x0, y1 - y0);
         }
 
-        // Open gap under the coins and the piggy, above the perch and the Level cake,
-        // and between the two rail columns. The logo stays clear because this band
-        // starts under the coin row.
+        // Full class height in the open gap under the coins, above the Level cake,
+        // between the rails. A perch that sticks into that gap narrows the plate.
+        // It is never squashed: a short band picks this gap instead of shrinking.
         static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
         {
             float s = DeviceFit.Ui(fieldW, fieldH);
-            float gap = Mathf.Max(10f, 8f * s);
+            float gap = Mathf.Max(8f, 6f * s);
             var logo = HomeLogoRect(fieldW, fieldH, safe);
             var pig = SettledRailIcon(fieldW, fieldH, safe, true, 0);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
@@ -5850,18 +5869,24 @@ namespace FlockFive
             var left = HomeRailColumn(fieldW, fieldH, safe, false);
             var right = HomeRailColumn(fieldW, fieldH, safe, true);
             float top = Mathf.Max(logo.yMax, Mathf.Max(pig.yMax, coins.yMax)) + gap;
-            float bot = level.yMin - gap;
-            if (perch.height > 2f && perch.yMin > top + 8f)
-                bot = Mathf.Min(bot, perch.yMin - gap);
-            var pill = TipPill.InBand(floor, top, bot, fieldH);
-            float x0 = left.xMax + gap;
-            float x1 = right.xMin - gap;
-            if (x1 - x0 > 80f)
+            float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+            float x0 = left.width > 2f ? left.xMax + gap : floor.x;
+            float x1 = right.width > 2f ? right.xMin - gap : floor.xMax;
+            float y = perchTop - gap - floor.height;
+            bool above = y >= top - 0.5f && y + floor.height <= level.yMin - gap;
+            if (!above)
             {
-                pill.x = x0;
-                pill.width = x1 - x0;
+                y = level.yMin - gap - floor.height;
+                if (y < top) y = top;
+                if (perch.width > 2f)
+                    x1 = Mathf.Min(x1, perch.xMin - gap);
             }
-            return pill;
+            if (x1 - x0 < 80f)
+            {
+                x0 = floor.x;
+                x1 = floor.xMax;
+            }
+            return new Rect(x0, y, x1 - x0, floor.height);
         }
 
         // Bee, badger, and the popup coaches: under the top HUD on their own page.
@@ -5887,8 +5912,11 @@ namespace FlockFive
             float gap = Mathf.Max(12f, 10f * s);
             float bandTop = card.yMax + gap;
             float bandBot = badge.y - TipPill.GloveClear(fieldH);
-            if (bandBot < bandTop + 8f) bandBot = bandTop + 8f;
-            return TipPill.InBand(floor, bandTop, bandBot, fieldH);
+            if (bandBot - bandTop >= floor.height)
+                return new Rect(floor.x, bandBot - floor.height, floor.width, floor.height);
+            float y = card.yMin - gap - floor.height;
+            if (y < 8f) y = 8f;
+            return new Rect(floor.x, y, floor.width, floor.height);
         }
 
         // Question band inside the restart confirm card, above Yes / No.
@@ -5920,7 +5948,15 @@ namespace FlockFive
             if (closeX.width > 2f && closeX.yMin > (card.height > 2f ? card.center.y : fieldH * 0.5f))
                 below = Mathf.Max(below, closeX.yMax);
             below += 10f;
-            return TipPill.PlaceGarden(fieldW, fieldH, TipPill.SafeBottom(fieldH, safe), safe, below);
+            var pill = TipPill.PlaceGarden(fieldW, fieldH, TipPill.SafeBottom(fieldH, safe), safe, below);
+            float need = TipPill.Height(fieldH);
+            if (pill.height + 0.5f >= need) return pill;
+            float floorY = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
+            float y = floorY - need;
+            if (y >= below)
+                return new Rect(pill.x, y, pill.width, need);
+            float sideW = Mathf.Min(pill.width, fieldW * 0.42f);
+            return new Rect(8f, below, sideW, need);
         }
 
         void DrawTipFamily(string text, float fade, string spot)
@@ -6489,9 +6525,9 @@ namespace FlockFive
         {
             var button = plus.width >= 8f ? plus : deal;
             if (button.width < 4f || button.height < 4f) return button.center;
-            float x = button.xMax - Mathf.Max(4f, button.width * 0.2f);
-            if (x < button.xMin + 4f) x = button.center.x;
-            return new Vector2(x, button.center.y);
+            float w = PhoneArea.W > 2f ? PhoneArea.W : Mathf.Max(button.xMax + 80f, 402f);
+            float h = PhoneArea.H > 2f ? PhoneArea.H : Mathf.Max(button.yMax + 80f, 874f);
+            return GloveOutside(button, null, w, h, DeviceFit.Ui(w, h));
         }
 
         // Bold advance in ems. Uppercase is wider than lowercase; a space is a third of an em.
@@ -6546,37 +6582,92 @@ namespace FlockFive
 
         public static Vector2 UpgradeGloveSettle(Rect button) => UpgradeGloveSettle(button, DeviceFit.Ui());
 
-        // Fingertip on the bottom rim, just to the right of FREE. The quad hangs
-        // below that point and reaches left of it, so the aim is pushed until
-        // both rest and press boxes sit under the glyph, not on it.
         public static Vector2 UpgradeGloveSettle(Rect button, float s)
         {
-            if (button.width < 4f || button.height < 4f) return button.center;
+            float w = PhoneArea.W > 2f ? PhoneArea.W : Mathf.Max(button.xMax + 80f, 402f);
+            float h = PhoneArea.H > 2f ? PhoneArea.H : Mathf.Max(button.yMax + 80f, 874f);
+            return GloveOutside(button, null, w, h, s);
+        }
+
+        // One seat for every coach glove. The whole quad (rest and press) stays
+        // outside the target and every forbidden rect. The fingertip points at
+        // the outer edge from below, or from the side when the field has no
+        // room under the control.
+        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s)
+        {
+            if (target.width < 2f || target.height < 2f) return target.center;
             if (s < 0.2f) s = 0.2f;
-            var free = UpgradeFreeGlyph(button);
+            if (fieldW < 8f) fieldW = 402f;
+            if (fieldH < 8f) fieldH = 874f;
             float dh = GloveDh(s);
-            var tip = GloveAuditTip();
+            var uv = GloveAuditTip();
             float dw = GloveAuditDw(dh);
-            float reach = tip.x * dw * 1.07f;
-            float rise = (1f - tip.y) * dh;
-            float x = free.xMax + 3f;
-            float y = button.yMax - 4f;
-            if (y - rise < free.yMax + 3f)
-                y = free.yMax + 3f + rise;
-            float xHi = button.xMax - 1.5f;
-            float yHi = button.yMax - 1.5f;
-            if (x > xHi) x = xHi;
-            if (x < button.xMin + 4f) x = button.xMin + 4f;
-            if (y > yHi) y = yHi;
-            if (y < button.yMin + 4f) y = yHi;
-            // If the left lobe still crosses FREE, drop the tip until the hand is under the ink.
-            float left = x - reach;
-            if (left < free.xMax && y - rise < free.yMax + 3f)
+            float rise = (1f - uv.y) * dh;
+            float leftReach = uv.x * dw * 1.07f;
+            float rightReach = (1f - uv.x) * dw * 1.07f;
+            float gap = 3f;
+            float yBelow = target.yMax + gap + rise;
+            float xMid = target.center.x;
+            if (GloveSeatClear(new Vector2(xMid, yBelow), target, forbidden, fieldW, fieldH, dh))
+                return new Vector2(xMid, yBelow);
+            for (int i = 1; i <= 8; i++)
             {
-                y = free.yMax + 3f + rise;
-                if (y > yHi) y = yHi;
+                float dx = i * dh * 0.2f;
+                var left = new Vector2(xMid - dx, yBelow);
+                if (GloveSeatClear(left, target, forbidden, fieldW, fieldH, dh)) return left;
+                var right = new Vector2(xMid + dx, yBelow);
+                if (GloveSeatClear(right, target, forbidden, fieldW, fieldH, dh)) return right;
             }
-            return new Vector2(x, y);
+            float ySide = Mathf.Clamp(target.center.y, rise + gap, Mathf.Max(rise + gap, fieldH - uv.y * dh - gap));
+            var beside = new Vector2(target.xMax + gap + leftReach, ySide);
+            if (GloveSeatClear(beside, target, forbidden, fieldW, fieldH, dh)) return beside;
+            beside = new Vector2(target.xMin - gap - rightReach, ySide);
+            if (GloveSeatClear(beside, target, forbidden, fieldW, fieldH, dh)) return beside;
+            return new Vector2(target.xMax + gap + leftReach, ySide);
+        }
+
+        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float fieldW, float fieldH, float dh)
+        {
+            if (aim.x < 1f || aim.y < 1f || aim.x > fieldW - 1f || aim.y > fieldH - 1f) return false;
+            var start = aim + new Vector2(-dh * 0.5f, dh * 0.7f);
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                if (!GloveBoxClear(GloveAuditBox(aim, 0f, dh, dip), target, forbidden, fieldW, fieldH))
+                    return false;
+            }
+            for (int k = 0; k <= 4; k++)
+            {
+                var p = Vector2.Lerp(start, aim, k / 4f);
+                if (!GloveBoxClear(GloveAuditBox(p, 0f, dh, 0f), target, forbidden, fieldW, fieldH))
+                    return false;
+            }
+            return true;
+        }
+
+        static bool GloveBoxClear(Rect box, Rect target, Rect[] forbidden, float fieldW, float fieldH)
+        {
+            if (box.xMin < -1f || box.yMin < -1f || box.xMax > fieldW + 1f || box.yMax > fieldH + 1f)
+                return false;
+            if (target.width > 2f && box.Overlaps(target)) return false;
+            if (forbidden == null) return true;
+            for (int i = 0; i < forbidden.Length; i++)
+            {
+                var f = forbidden[i];
+                if (f.width > 2f && f.height > 2f && box.Overlaps(f)) return false;
+            }
+            return true;
+        }
+
+        // The rect DrawGloveAt paints. Tests read GlovePainted after this.
+        public static Rect GlovePainted;
+        public static Vector2 GlovePaintedAim;
+
+        public static Rect PaintGloveRect(Vector2 aim, float s, float dip)
+        {
+            var box = GloveAuditBox(aim, 0f, GloveDh(s), dip);
+            GlovePainted = box;
+            GlovePaintedAim = aim;
+            return box;
         }
 
         // The rect DrawTipFamily paints, and the last one it stored.
@@ -6628,6 +6719,8 @@ namespace FlockFive
             float squash = 1f - 0.12f * dip;
             float sx = (mirror ? -widen : widen);
             var drawn = ScreenGloveRect(pivot, ang, dh, dip, mirror);
+            GlovePainted = drawn;
+            GlovePaintedAim = pivot;
             bool haveBox = drawn.width > 2f && drawn.height > 2f;
             if (haveBox && alpha > 0.05f) { _gloveBody = drawn; _gloveBodyFrame = Time.frameCount; GloveBodyAlpha = alpha; }
             var prev = GUI.matrix;

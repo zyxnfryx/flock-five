@@ -910,6 +910,14 @@ namespace FlockFive
                 DevOpenPokerTable();
                 return;
             }
+            // keepTips alone is the home adopt tip. A garden force still loads.
+            if (plan.KeepTips && !plan.ForceFeeder && !plan.ForceNap && !plan.ForceClear
+                && !plan.ForceRewards && !plan.ForceRestart && !plan.ForceGiftYours && !plan.PastBadger)
+            {
+                DevOpenHomeTip("intro");
+                Debug.Log("FF_DEV_FORCE keepTips=1 home=adopt");
+                return;
+            }
             Debug.Log("FF_DEV_LEVEL display=" + (plan.Index + 1) + " keepBee=" + (plan.KeepBee ? 1 : 0)
                 + " keepFire=" + (plan.KeepFire ? 1 : 0));
             if (!LevelCurtain.Armed) LevelCurtain.Arm(AdPause.Unscaled);

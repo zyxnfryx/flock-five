@@ -1069,17 +1069,9 @@ namespace FlockFive
         // far enough left that the finger sits beside the label.
         public static Vector2 DailyClaimGloveSeat(Rect disc)
         {
-            var word = DailyClaimWordCenter(disc);
-            var aim = new Vector2(word.x - disc.width * DailyClaimGloveBeside, word.y);
-            // On the claim face. A fingertip past the left edge covers nothing
-            // and falls off a 360-wide phone.
-            float minX = Mathf.Max(8f, disc.xMin + 4f);
-            float maxX = Mathf.Max(minX, disc.xMax - 4f);
-            float minY = Mathf.Max(8f, disc.yMin + 4f);
-            float maxY = Mathf.Max(minY, disc.yMax - 4f);
-            aim.x = Mathf.Clamp(aim.x, minX, maxX);
-            aim.y = Mathf.Clamp(aim.y, minY, maxY);
-            return aim;
+            float w = Mathf.Max(disc.xMax + 160f, 402f);
+            float h = Mathf.Max(disc.yMax + 180f, 874f);
+            return GloveOutside(disc, null, w, h, DeviceFit.Ui(w, h));
         }
 
         // Claim step. Fingertip is beside the word, on the pedestal face.

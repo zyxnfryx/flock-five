@@ -18,14 +18,17 @@ namespace FlockFive.Editor
 
             var bird = new Rect(120f, 400f, 80f, 90f);
             var landed = FlockFiveApp.GloveTarget(bird);
+            var birdHand = FlockFiveApp.PaintGloveRect(landed, 1f, 0f);
             Check("adopt-glove-aims-landed-bird",
-                bird.Contains(landed),
+                !bird.Contains(landed) && !birdHand.Overlaps(bird)
+                    && (birdHand.yMin <= bird.yMax + 8f || birdHand.xMin <= bird.xMax + 8f),
                 landed.ToString());
 
             var daily = new Rect(24f, 280f, 72f, 72f);
             var dailyAim = FlockFiveApp.GloveTarget(daily);
+            var dailyHand = FlockFiveApp.PaintGloveRect(dailyAim, 1f, 0f);
             Check("daily-glove-on-icon",
-                daily.Contains(dailyAim) && !new Rect(24f, 360f, 200f, 80f).Contains(dailyAim),
+                !daily.Contains(dailyAim) && !dailyHand.Overlaps(daily),
                 dailyAim.ToString());
 
             string dailyLine = "Tap Daily\nfor a bonus!";
@@ -35,8 +38,10 @@ namespace FlockFive.Editor
 
             var claim = new Rect(40f, 500f, 160f, 120f);
             var claimSeat = FlockFiveApp.DailyClaimGloveSeat(claim);
+            var claimHand = FlockFiveApp.PaintGloveRect(claimSeat, 1f, 0f);
             Check("claim-glove-on-button",
-                claim.Contains(claimSeat) && claimSeat.x >= 8f && claimSeat.y >= 8f,
+                !claim.Contains(claimSeat) && !claimHand.Overlaps(claim)
+                    && claimSeat.x >= 8f && claimSeat.y >= 8f,
                 claimSeat.ToString());
 
             var go = new GameObject("inspector-262");

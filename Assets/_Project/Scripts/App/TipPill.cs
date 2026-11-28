@@ -168,7 +168,15 @@ namespace FlockFive
             float bandBot = safeFloor;
             if (gapFloor - pill.height >= bandTop)
                 bandBot = gapFloor;
-            return DodgeHive(InBand(pill, bandTop, bandBot, fieldH), fieldW, fieldH, safe);
+            var seated = DodgeHive(InBand(pill, bandTop, bandBot, fieldH), fieldW, fieldH, safe);
+            float floorH = MinBandHeight(fieldH);
+            if (seated.height + 0.5f < floorH)
+            {
+                float y = seated.yMax - floorH;
+                if (y < 4f) y = 4f;
+                seated = new Rect(seated.x, y, seated.width, floorH);
+            }
+            return Snap(seated);
         }
 
         // A full-width plate in the ground band meets the corner hive. Keep the

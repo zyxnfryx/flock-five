@@ -214,9 +214,47 @@ namespace FlockFive.Editor
                     float ui = DeviceFit.Ui(fieldW, fieldH);
                     var album = FlockFiveApp.SeatedInspectCard(fieldW, fieldH, inset, ui);
                     var albumPill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
-                    if (albumPill.yMin < album.yMax + 8f)
+                    bool albumGap = !albumPill.Overlaps(album)
+                        && (albumPill.yMin >= album.yMax + 8f || albumPill.yMax <= album.yMin - 8f);
+                    if (!albumGap)
                         same.Append(winW).Append(" album-gap ").Append(albumPill.yMin.ToString("0"))
                             .Append("/").Append(album.yMax.ToString("0")).Append("; ");
+                    for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
+                    {
+                        string id = FlockFiveApp.TipSpots[p];
+                        float need = FlockFiveApp.GardenTip(id)
+                            ? TipPill.MinBandHeight(fieldH) : TipPill.Height(fieldH);
+                        var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
+                        if (tall.height + 0.5f >= need) continue;
+                        same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
+                            .Append(" short ").Append(tall.height.ToString("0"))
+                            .Append("/").Append(need.ToString("0")).Append("; ");
+                    }
+                    float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
+                    var upgrade = new Rect((fieldW - fieldW * 0.46f) * 0.5f, fieldH - safe.yMin - 36f * ui - btnH, fieldW * 0.46f, btnH);
+                    var dailyBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                    var pokerBtn = new Rect(fieldW * 0.62f, fieldH * 0.72f, 72f, 72f);
+                    var adoptBtn = new Rect(perch.x, perch.y, Mathf.Max(48f, perch.width * 0.35f), Mathf.Max(48f, perch.height * 0.45f));
+                    FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out _, out var watch, out _);
+                    CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
+                    Rect[] targets = { upgrade, dailyBtn, pokerBtn, adoptBtn, watch, hive };
+                    string[] who = { "upgrade", "daily", "poker", "adopt", "gift", "garden" };
+                    string[] plates = { "album.coach", "home.daily", "poker.table", "adopt.greet", "ad.hand", "coach.line" };
+                    for (int c = 0; c < targets.Length; c++)
+                    {
+                        if (targets[c].width < 2f) continue;
+                        var plateBan = FlockFiveApp.TipFrame(fieldW, fieldH, safe, plates[c]);
+                        var ban = new Rect[] { plateBan, logo, coins };
+                        var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui);
+                        var rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
+                        var press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
+                        bool clear = rest == FlockFiveApp.GlovePainted
+                            && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
+                            && !targets[c].Contains(aim)
+                            && !rest.Overlaps(plateBan) && !press.Overlaps(plateBan);
+                        if (!clear)
+                            same.Append(winW).Append(" glove ").Append(who[c]).Append("; ");
+                    }
                 }
             }
             DeviceFit.TestWindow = keepFit;
@@ -238,13 +276,13 @@ namespace FlockFive.Editor
                 float side = Mathf.Clamp(30f * ps, 26f, 36f * ps);
                 var plus = new Rect(deal.x - 12f - side, deal.center.y - side * 0.5f, side, side);
                 var amount = new Rect(plus.x - 10f - 140f, plus.y, 140f, side);
-                var aim = FlockFiveApp.PokerBetGloveAim(plus, deal);
-                float dh = FlockFiveApp.GloveDh(ps);
-                float ang = FlockFiveApp.GloveAuditBelowDeg;
-                var body0 = FlockFiveApp.GloveAuditBox(aim, ang, dh, 0f);
-                var body1 = FlockFiveApp.GloveAuditBox(aim, ang, dh, 1f);
-                bool onControl = plus.Contains(aim) || deal.Contains(aim);
-                bool offAmount = !amount.Contains(aim) && !body0.Overlaps(amount) && !body1.Overlaps(amount);
+                var aim = FlockFiveApp.GloveOutside(plus.width >= 8f ? plus : deal, new Rect[] { amount }, 402f, 874f, ps);
+                var body0 = FlockFiveApp.PaintGloveRect(aim, ps, 0f);
+                var body1 = FlockFiveApp.PaintGloveRect(aim, ps, 1f);
+                bool onControl = !plus.Overlaps(body0) && !deal.Overlaps(body0)
+                    && !plus.Overlaps(body1) && !deal.Overlaps(body1)
+                    && !plus.Contains(aim) && !deal.Contains(aim);
+                bool offAmount = !amount.Overlaps(body0) && !amount.Overlaps(body1) && !amount.Contains(aim);
                 var betPill = FlockFiveApp.TipFrame(402f, 874f, new Rect(0f, 0f, 402f, 874f), "poker.table");
                 int betCap = TipPill.Cap(874f);
                 float betCol = TipPill.InnerWidth(betPill, betCap);

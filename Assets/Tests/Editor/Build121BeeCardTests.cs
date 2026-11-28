@@ -124,8 +124,14 @@ namespace FlockFive.Editor
                     float apart = (start - aim).magnitude;
                     var body0 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 0f);
                     var body1 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 1f);
-                    bool onButton = btn.Contains(aim) && body0.Overlaps(btn) && body1.Overlaps(btn);
-                    bool offFree = !letters.Contains(aim) && !body0.Overlaps(letters) && !body1.Overlaps(letters);
+                    float belowGap = body0.yMin - btn.yMax;
+                    float rightGap = body0.xMin - btn.xMax;
+                    float leftGap = btn.xMin - body0.xMax;
+                    bool points = (belowGap >= -0.5f && belowGap <= 8f)
+                        || (rightGap >= -0.5f && rightGap <= 8f)
+                        || (leftGap >= -0.5f && leftGap <= 8f);
+                    bool onButton = !btn.Contains(aim) && !body0.Overlaps(btn) && !body1.Overlaps(btn) && points;
+                    bool offFree = !letters.Overlaps(body0) && !letters.Overlaps(body1) && !letters.Contains(aim);
                     bool pillAbove = pill.yMax <= btn.y + 0.5f && pill.height > 8f;
                     bool offTap = pillAbove
                         && !body0.Overlaps(words) && !body1.Overlaps(words)
