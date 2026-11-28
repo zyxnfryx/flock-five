@@ -3344,21 +3344,11 @@ namespace FlockFive
             HudShaken(out var restartNow, out _);
             var homeNow = CornerAnchor.TopBarHome(restartNow, PhoneArea.W, PhoneArea.Safe);
             var giftNow = _gift == GiftFace.Card ? GiftCloseHit() : default;
-            float handS = DeviceFit.Ui();
-            var forbid = new Rect[] { avoid, homeNow, restartNow, giftNow };
-            var aim = GloveOutside(target, forbid, PhoneArea.W, PhoneArea.H, handS);
-            float drop = GloveDh(handS) * 0.55f;
-            var rest = aim + new Vector2(0f, drop);
-            if (rest.y > PhoneArea.H - 4f) rest = aim;
-            var pose = new CoachTapPose
-            {
-                FromLeft = aim.x < target.center.x,
-                Mirror = aim.x < target.center.x,
-                Angle = 0f,
-                Rest = rest,
-                End = aim,
-                Glove = PaintGloveRect(aim, handS, 0f)
-            };
+            // Side poke: flat hand, the old travel and dip, fingertip on the
+            // target's outer edge. GloveOutside is the below-or-beside seat for
+            // the other coaches. This path is the one the garden and rail tests
+            // measure.
+            var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow);
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
