@@ -1111,12 +1111,12 @@ namespace FlockFive.Editor
                 float belowGap = hand.yMin - btn.yMax;
                 float rightGap = hand.xMin - btn.xMax;
                 float leftGap = btn.xMin - hand.xMax;
-                bool near = (belowGap >= 0f && belowGap <= 4f)
+                bool nearEdgePx = (belowGap >= 0f && belowGap <= 4f)
                     || (rightGap >= 0f && rightGap <= 4f)
                     || (leftGap >= 0f && leftGap <= 4f);
                 bool offLabels = !hand.Overlaps(freeWord) && !freeWord.Contains(aim)
                     && !hand.Overlaps(upWord) && !upWord.Contains(aim);
-                if (btn.Contains(aim) || hand.Overlaps(btn) || !near
+                if (btn.Contains(aim) || hand.Overlaps(btn) || !nearEdgePx
                     || !FlockFiveApp.GloveInside(hand, 0f, 0f, w[i], H)
                     || !offLabels)
                     settle = false;

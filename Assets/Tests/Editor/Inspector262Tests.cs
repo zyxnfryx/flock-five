@@ -2881,7 +2881,6 @@ namespace FlockFive.Editor
             };
         }
 
-        // Editor HitPad with whatever Event.current is. No draw.
         static bool GloveNearEdge(Rect hand, Rect target, float limit)
         {
             float below = hand.yMin - target.yMax;
@@ -2892,6 +2891,7 @@ namespace FlockFive.Editor
                 || (left >= 0f && left <= limit);
         }
 
+        // Editor HitPad with whatever Event.current is. No draw.
         static bool HitPadQuiet(Rect r)
         {
             var hit = typeof(FlockFiveApp).GetMethod("HitPad", BindingFlags.NonPublic | BindingFlags.Static, null,
