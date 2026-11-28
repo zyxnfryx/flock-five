@@ -93,8 +93,8 @@ namespace FlockFive.Editor
                     {
                         var framed = FlockFiveApp.TipFrame(fieldW, fieldH, safe, seats[seat]);
                         int plateCap = TipPill.CapForPlate(fieldH, framed.height);
-                        bool sizeOk = framed.height <= classH + 0.5f && framed.height >= 8f
-                            && framed.yMin > fieldH * 0.45f;
+                        bool lower = seats[seat] == "ad.hand" || framed.yMin > fieldH * 0.45f;
+                        bool sizeOk = framed.height <= classH + 0.5f && framed.height >= 8f && lower;
                         bool capOk = plateCap >= TipPill.CapFloor(fieldH)
                             && plateCap <= classCap;
                         bool aboveSafe = framed.yMax <= fieldH - safeBot - 3f;
@@ -167,19 +167,13 @@ namespace FlockFive.Editor
                     FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out var closeX);
                     CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out _);
                     var home = CornerAnchor.TopBarHome(restart, fieldW, safe, fieldH);
-                    float below = 8f;
-                    if (card.height > 2f) below = Mathf.Max(below, card.yMax);
-                    if (watch.height > 2f) below = Mathf.Max(below, watch.yMax);
-                    if (closeX.width > 2f && closeX.yMin > card.center.y)
-                        below = Mathf.Max(below, closeX.yMax);
-                    below += 10f;
-                    var expect = TipPill.PlaceGarden(fieldW, fieldH, TipPill.SafeBottom(fieldH, safe), safe, below);
                     var coach = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "ad.hand");
-                    bool clear = coach == expect
+                    bool clear = coach.yMax <= card.yMin - 8f
                         && !coach.Overlaps(card) && !coach.Overlaps(watch) && !coach.Overlaps(closeX)
                         && (restart.width < 2f || !coach.Overlaps(restart))
                         && (home.width < 2f || !coach.Overlaps(home))
-                        && coach.yMax <= fieldH - safeBot - 3f;
+                        && coach.yMax <= fieldH - safeBot - 3f
+                        && coach.height + 0.5f >= TipPill.MinBandHeight(fieldH);
                     if (!clear)
                         giftBad.Append(winW).Append(s == 0 ? "" : "+safe")
                             .Append(" y=").Append(coach.y.ToString("0"))
@@ -222,7 +216,7 @@ namespace FlockFive.Editor
                     for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
                     {
                         string id = FlockFiveApp.TipSpots[p];
-                        float need = FlockFiveApp.GardenTip(id)
+                        float need = FlockFiveApp.GardenTip(id) || id == "ad.hand"
                             ? TipPill.MinBandHeight(fieldH) : TipPill.Height(fieldH);
                         var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
                         if (tall.height + 0.5f >= need) continue;
@@ -247,8 +241,9 @@ namespace FlockFive.Editor
                         var ban = new Rect[] { plateBan, logo, coins };
                         var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui);
                         var rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
+                        bool restStored = rest == FlockFiveApp.GlovePainted;
                         var press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
-                        bool gloveClear = rest == FlockFiveApp.GlovePainted
+                        bool gloveClear = restStored && press == FlockFiveApp.GlovePainted
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
                             && !rest.Overlaps(plateBan) && !press.Overlaps(plateBan);
@@ -276,7 +271,7 @@ namespace FlockFive.Editor
                 float side = Mathf.Clamp(30f * ps, 26f, 36f * ps);
                 var plus = new Rect(deal.x - 12f - side, deal.center.y - side * 0.5f, side, side);
                 var amount = new Rect(plus.x - 10f - 140f, plus.y, 140f, side);
-                var aim = FlockFiveApp.GloveOutside(plus.width >= 8f ? plus : deal, new Rect[] { amount }, 402f, 874f, ps);
+                var aim = FlockFiveApp.GloveOutside(deal, new Rect[] { amount, plus }, 402f, 874f, ps);
                 var body0 = FlockFiveApp.PaintGloveRect(aim, ps, 0f);
                 var body1 = FlockFiveApp.PaintGloveRect(aim, ps, 1f);
                 bool onControl = !plus.Overlaps(body0) && !deal.Overlaps(body0)
