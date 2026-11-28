@@ -98,16 +98,19 @@ namespace FlockFive.Editor
                         bool capOk = plateCap >= TipPill.CapFloor(fieldH)
                             && plateCap <= classCap;
                         bool aboveSafe = framed.yMax <= fieldH - safeBot - 3f;
-                        // ad.hand sits inside the gift card. The top branch rows pass
-                        // behind that card. Feeder, gift limbs, signs, hive, Home, and
-                        // Restart are still hits, and so is any row the plate meets
-                        // outside the card.
+                        // ad.hand sits inside the gift card. Play-row limbs behind that
+                        // card are not hits. The feeder is the last rect: on 820+safe
+                        // its lower edge crosses the plate, and that crossing is
+                        // skipped only when it lies inside the card. Gift limbs,
+                        // signs, hive, Home, Restart, and any art met outside the
+                        // card still fail.
+                        Rect giftHost = default;
                         bool inGiftCard = false;
                         if (seats[seat] == "ad.hand")
                         {
-                            FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out var giftCard, out _, out _);
-                            inGiftCard = framed.xMin >= giftCard.xMin - 0.6f && framed.xMax <= giftCard.xMax + 0.6f
-                                && framed.yMin >= giftCard.yMin - 0.6f && framed.yMax <= giftCard.yMax + 0.6f;
+                            FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out giftHost, out _, out _);
+                            inGiftCard = framed.xMin >= giftHost.xMin - 0.6f && framed.xMax <= giftHost.xMax + 0.6f
+                                && framed.yMin >= giftHost.yMin - 0.6f && framed.yMax <= giftHost.yMax + 0.6f;
                         }
                         bool hit = false;
                         int hitAt = -1;
@@ -115,7 +118,21 @@ namespace FlockFive.Editor
                         for (int a = 0; a < artN; a++)
                         {
                             if (art[a].width <= 2f || !framed.Overlaps(art[a])) continue;
+                            // Play rows behind the card. The feeder is the last rect.
+                            // On 820+safe its lower edge crosses the plate, and that
+                            // crossing sits inside the opaque card, so it is skipped
+                            // only then. A feeder the plate meets outside the card still fails.
                             if (inGiftCard && a < rowSlots) continue;
+                            if (inGiftCard && a == artN - 1)
+                            {
+                                float ix0 = Mathf.Max(framed.xMin, art[a].xMin);
+                                float iy0 = Mathf.Max(framed.yMin, art[a].yMin);
+                                float ix1 = Mathf.Min(framed.xMax, art[a].xMax);
+                                float iy1 = Mathf.Min(framed.yMax, art[a].yMax);
+                                bool underCard = ix0 >= giftHost.xMin - 0.6f && iy0 >= giftHost.yMin - 0.6f
+                                    && ix1 <= giftHost.xMax + 0.6f && iy1 <= giftHost.yMax + 0.6f;
+                                if (underCard) continue;
+                            }
                             hit = true;
                             hitAt = a;
                             break;
@@ -197,6 +214,9 @@ namespace FlockFive.Editor
                         && (restart.width < 2f || !coach.Overlaps(restart))
                         && (home.width < 2f || !coach.Overlaps(home))
                         && coach.yMax <= fieldH - safeBot - 3f;
+                    if (winW == 820 && safeTop > 0f)
+                        Check("ad-hand-inside-card-820-safe", insideCard && aboveDisc && fullClass && clearX,
+                            "plate " + coach + " card " + card + " disc " + watch + " x " + closeX);
                     if (!clear)
                         giftBad.Append(winW).Append(s == 0 ? "" : "+safe")
                             .Append(" y=").Append(coach.y.ToString("0"))
