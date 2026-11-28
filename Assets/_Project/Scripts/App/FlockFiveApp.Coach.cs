@@ -5876,6 +5876,12 @@ namespace FlockFive
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
+            // The Daily glove sits just right of the left rail. On a phone the
+            // coin row reaches that column, so the hand drops below the coins.
+            // Keep the words to the right of the glove when they still have room.
+            float gloveCol = (left.width > 2f ? left.xMax : x0) + GloveAuditDw(GloveDh(s)) + 10f;
+            if (gloveCol > x0 && x1 - gloveCol >= 80f)
+                x0 = gloveCol;
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
         }
 
