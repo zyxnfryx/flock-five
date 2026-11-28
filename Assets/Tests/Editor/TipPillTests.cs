@@ -98,16 +98,33 @@ namespace FlockFive.Editor
                         bool capOk = plateCap >= TipPill.CapFloor(fieldH)
                             && plateCap <= classCap;
                         bool aboveSafe = framed.yMax <= fieldH - safeBot - 3f;
+                        // ad.hand sits inside the gift card. The top branch rows pass
+                        // behind that card. Feeder, gift limbs, signs, hive, Home, and
+                        // Restart are still hits, and so is any row the plate meets
+                        // outside the card.
+                        bool inGiftCard = false;
+                        if (seats[seat] == "ad.hand")
+                        {
+                            FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out var giftCard, out _, out _);
+                            inGiftCard = framed.xMin >= giftCard.xMin - 0.6f && framed.xMax <= giftCard.xMax + 0.6f
+                                && framed.yMin >= giftCard.yMin - 0.6f && framed.yMax <= giftCard.yMax + 0.6f;
+                        }
                         bool hit = false;
+                        int hitAt = -1;
+                        int rowSlots = WorldBuilder.Rows * 2;
                         for (int a = 0; a < artN; a++)
                         {
-                            if (art[a].width > 2f && framed.Overlaps(art[a])) { hit = true; break; }
+                            if (art[a].width <= 2f || !framed.Overlaps(art[a])) continue;
+                            if (inGiftCard && a < rowSlots) continue;
+                            hit = true;
+                            hitAt = a;
+                            break;
                         }
                         if (sizeOk && capOk && aboveSafe && !hit && artN > 12) continue;
                         bad.Append(winW).Append(s == 0 ? "" : "+safe").Append(" ").Append(seats[seat])
                             .Append(" y=").Append(framed.y.ToString("0"))
                             .Append("-").Append(framed.yMax.ToString("0"))
-                            .Append(hit ? " overlaps" : "")
+                            .Append(hit ? " overlaps a=" + hitAt : "")
                             .Append(aboveSafe ? "" : " low")
                             .Append(capOk ? "" : " cap")
                             .Append(" art=").Append(artN).Append("; ");
