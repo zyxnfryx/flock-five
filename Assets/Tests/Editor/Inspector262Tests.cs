@@ -16,19 +16,26 @@ namespace FlockFive.Editor
                 Debug.Log("[inspector-262] " + (ok ? "PASS " : "FAIL ") + name + " " + detail);
             }
 
+            float gloveW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float gloveH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            float gloveS = DeviceFit.Ui(gloveW, gloveH);
             var bird = new Rect(120f, 400f, 80f, 90f);
             var landed = FlockFiveApp.GloveTarget(bird);
-            var birdHand = FlockFiveApp.PaintGloveRect(landed, 1f, 0f);
+            var birdHand = FlockFiveApp.PaintGloveRect(landed, gloveS, 0f);
             Check("adopt-glove-aims-landed-bird",
                 !bird.Contains(landed) && !birdHand.Overlaps(bird)
+                    && GloveNearEdge(birdHand, bird, 4f)
+                    && FlockFiveApp.GloveInside(birdHand, 0f, 0f, gloveW, gloveH)
                     && (birdHand.yMin <= bird.yMax + 8f || birdHand.xMin <= bird.xMax + 8f),
                 landed.ToString());
 
             var daily = new Rect(24f, 280f, 72f, 72f);
             var dailyAim = FlockFiveApp.GloveTarget(daily);
-            var dailyHand = FlockFiveApp.PaintGloveRect(dailyAim, 1f, 0f);
+            var dailyHand = FlockFiveApp.PaintGloveRect(dailyAim, gloveS, 0f);
             Check("daily-glove-on-icon",
-                !daily.Contains(dailyAim) && !dailyHand.Overlaps(daily),
+                !daily.Contains(dailyAim) && !dailyHand.Overlaps(daily)
+                    && GloveNearEdge(dailyHand, daily, 4f)
+                    && FlockFiveApp.GloveInside(dailyHand, 0f, 0f, gloveW, gloveH),
                 dailyAim.ToString());
 
             string dailyLine = "Tap Daily\nfor a bonus!";
@@ -38,9 +45,13 @@ namespace FlockFive.Editor
 
             var claim = new Rect(40f, 500f, 160f, 120f);
             var claimSeat = FlockFiveApp.DailyClaimGloveSeat(claim);
-            var claimHand = FlockFiveApp.PaintGloveRect(claimSeat, 1f, 0f);
+            float claimW = Mathf.Max(claim.xMax + 160f, 402f);
+            float claimH = Mathf.Max(claim.yMax + 180f, 874f);
+            var claimHand = FlockFiveApp.PaintGloveRect(claimSeat, DeviceFit.Ui(claimW, claimH), 0f);
             Check("claim-glove-on-button",
                 !claim.Contains(claimSeat) && !claimHand.Overlaps(claim)
+                    && GloveNearEdge(claimHand, claim, 4f)
+                    && FlockFiveApp.GloveInside(claimHand, 0f, 0f, claimW, claimH)
                     && claimSeat.x >= 8f && claimSeat.y >= 8f,
                 claimSeat.ToString());
 
@@ -2871,6 +2882,16 @@ namespace FlockFive.Editor
         }
 
         // Editor HitPad with whatever Event.current is. No draw.
+        static bool GloveNearEdge(Rect hand, Rect target, float limit)
+        {
+            float below = hand.yMin - target.yMax;
+            float right = hand.xMin - target.xMax;
+            float left = target.xMin - hand.xMax;
+            return (below >= 0f && below <= limit)
+                || (right >= 0f && right <= limit)
+                || (left >= 0f && left <= limit);
+        }
+
         static bool HitPadQuiet(Rect r)
         {
             var hit = typeof(FlockFiveApp).GetMethod("HitPad", BindingFlags.NonPublic | BindingFlags.Static, null,

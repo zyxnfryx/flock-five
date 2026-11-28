@@ -1105,9 +1105,21 @@ namespace FlockFive.Editor
                 }
                 if (hi - lo > 8.01f) bobOk = false;
                 var btn = new Rect((w[i] - 180f) * 0.5f, H * 0.72f, 180f, 84f);
-                var aim = FlockFiveApp.UpgradeGloveSettle(btn);
-                var hand = FlockFiveApp.PaintGloveRect(aim, DeviceFit.Ui(w[i], H), 0f);
-                if (btn.Contains(aim) || hand.Overlaps(btn)) settle = false;
+                var aim = FlockFiveApp.UpgradeGloveSettle(btn, s, w[i], H, 0f, 0f);
+                var hand = FlockFiveApp.PaintGloveRect(aim, s, 0f);
+                FlockFiveApp.UpgradeWordBoxes(btn, out var upWord, out var freeWord);
+                float belowGap = hand.yMin - btn.yMax;
+                float rightGap = hand.xMin - btn.xMax;
+                float leftGap = btn.xMin - hand.xMax;
+                bool near = (belowGap >= 0f && belowGap <= 4f)
+                    || (rightGap >= 0f && rightGap <= 4f)
+                    || (leftGap >= 0f && leftGap <= 4f);
+                bool offLabels = !hand.Overlaps(freeWord) && !freeWord.Contains(aim)
+                    && !hand.Overlaps(upWord) && !upWord.Contains(aim);
+                if (btn.Contains(aim) || hand.Overlaps(btn) || !near
+                    || !FlockFiveApp.GloveInside(hand, 0f, 0f, w[i], H)
+                    || !offLabels)
+                    settle = false;
                 var restart = new Rect(w[i] - 80f, 16f, 64f, 64f);
                 var home = new Rect(16f, 16f, 64f, 64f);
                 bool homeHit, restartHit;
@@ -1126,8 +1138,8 @@ namespace FlockFive.Editor
                 catch (System.Exception hopEx) { Check("player-glove-tap-advances", false, ThrowText(hopEx)); }
             try { Check("player-glove-bob-extent", bobOk, "peak to peak"); }
                 catch (System.Exception hopEx) { Check("player-glove-bob-extent", false, ThrowText(hopEx)); }
-            try { Check("upgrade-settle-inside-button", settle, "820 402 412"); }
-                catch (System.Exception hopEx) { Check("upgrade-settle-inside-button", false, ThrowText(hopEx)); }
+            try { Check("upgrade-settle-at-button-edge", settle, "820 402 412"); }
+                catch (System.Exception hopEx) { Check("upgrade-settle-at-button-edge", false, ThrowText(hopEx)); }
             try { Check("lesson-hud-acts", hud, "home restart"); }
                 catch (System.Exception hopEx) { Check("lesson-hud-acts", false, ThrowText(hopEx)); }
             try { Check("caption-gone-after-4-5s", gone, "unscaled"); }

@@ -260,11 +260,17 @@ namespace FlockFive.Editor
                                 banClear = false;
                         }
                         // A rail stacks, so the hand stays to the right of the icon.
+                        float belowGap = rest.yMin - targets[c].yMax;
+                        float rightGap = rest.xMin - targets[c].xMax;
+                        float leftGap = targets[c].xMin - rest.xMax;
+                        bool nearEdge = (belowGap >= 0f && belowGap <= 4f)
+                            || (rightGap >= 0f && rightGap <= 4f)
+                            || (leftGap >= 0f && leftGap <= 4f);
                         bool railSide = !rails[c] || rest.xMin + 0.5f >= targets[c].xMax - 0.6f;
                         bool gloveClear = restStored && press == FlockFiveApp.GlovePainted
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
-                            && inside && banClear && railSide;
+                            && inside && banClear && railSide && nearEdge;
                         if (!gloveClear)
                             same.Append(winW).Append(s == 0 ? " glove " : "+safe glove ").Append(who[c]).Append("; ");
                     }
