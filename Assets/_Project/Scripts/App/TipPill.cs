@@ -152,6 +152,11 @@ namespace FlockFive
         // limb, above the bottom safe inset. A short band shrinks the plate.
         // It does not move up onto the feeders.
         public static Rect PlaceGarden(float fieldW, float fieldH, float safeBottom, Rect safe)
+            => PlaceGarden(fieldW, fieldH, safeBottom, safe, -1f);
+
+        // belowY, when set, keeps the plate under that GUI edge as well as under
+        // the branches (the gift coach sits under the Watch disc).
+        public static Rect PlaceGarden(float fieldW, float fieldH, float safeBottom, Rect safe, float belowY)
         {
             var pill = Place(fieldW, fieldH, safeBottom, Band.Floor);
             CornerAnchor.GardenArtSpan(fieldW, fieldH, safe, out _, out float artBottom, out _);
@@ -159,6 +164,7 @@ namespace FlockFive
             float safeFloor = fieldH - safeBottom - 4f;
             float gapFloor = fieldH - safeBottom - Gap(fieldH);
             float bandTop = artBottom + air;
+            if (belowY > bandTop) bandTop = belowY;
             float bandBot = safeFloor;
             if (gapFloor - pill.height >= bandTop)
                 bandBot = gapFloor;

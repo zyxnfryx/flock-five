@@ -12007,8 +12007,7 @@ namespace FlockFive
                 DrawPopupButton(yesR, yesHeld, PopupTint.Green);
                 DrawPopupWord(noR, "No", st, s);
                 DrawPopupWord(yesR, "Yes", st, s);
-                var ask = new Rect(inner.x, inner.y, inner.width, Mathf.Max(8f, noR.y - 8f * s - inner.y));
-                DrawTipFamily(CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask", -1f, ask);
+                DrawTipFamily(CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
                 if (no) { _restartAsk = RestartAsk.None; Sfx.CardTap(); return; }
                 if (yes)
                 {
@@ -16393,7 +16392,7 @@ namespace FlockFive
 
         // Standard caption for a poker page step. clearTop is the top of the
         // bet and deal controls (GUI y, down). The bet and hold lines sit above it.
-        void DrawPokerStandardLine(string line, float s, float clearTop = -1f)
+        void DrawPokerStandardLine(string line, float s)
         {
             if (CoachResetHolds()) return;
             var r = PokerCaptionSeat(line, s, out bool topAlign);
@@ -16403,7 +16402,7 @@ namespace FlockFive
             bool pin = PokerStepPinned(PokerStepAnchor(line));
             var seat = pin ? r : SeatTutorialCaption(line, s, r.y, r.width, r.height, r.y, r.x);
             CapSpot(line == PokerBackLine ? "poker.back" : "poker.table");
-            PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign, clearTop);
+            PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign);
         }
 
         // Above the cards: from ceilingY down to the top of the card reach (held cards and the
@@ -16433,13 +16432,7 @@ namespace FlockFive
                 && PlayerPrefs.GetInt(CoachPokerDealtKey, 0) == 0)
                 line = PokerBetLine;
             if (line != null)
-            {
-                // Bet and hold sit above the − / + / DEAL / DRAW row. The glove
-                // points at that row from outside the pill.
-                float clear = (line == PokerBetLine || line == PokerHoldLine)
-                    ? PokerCoachClear(PhoneArea.W, PhoneArea.H, PhoneArea.Safe) : -1f;
-                DrawPokerStandardLine(line, s, clear);
-            }
+                DrawPokerStandardLine(line, s);
             DrawTutorOverlay(s);
         }
 
@@ -16481,7 +16474,7 @@ namespace FlockFive
             _pokerDealAim = DealPlatformAim(actR);
             _pokerDealTap = actR;
             _pokerDealAimOk = disc.width > 2f;
-            DrawPokerStandardLine(PokerBetLine, s, PokerCoachClear(PhoneArea.W, PhoneArea.H, PhoneArea.Safe));
+            DrawPokerStandardLine(PokerBetLine, s);
             DrawTutorOverlay(s);
         }
 
@@ -20770,12 +20763,8 @@ namespace FlockFive
                 float limit = PhoneArea.H - Mathf.Max(34f, PhoneArea.Safe.yMin) - 8f;
                 seat.y = below + h <= limit ? below : Mathf.Max(8f, card.yMin - gap - h);
             }
-            // Upgrade sits above the FREE button. Other album lines use the seat
-            // computed above, not the garden ground.
-            float clear = step < 0 && _upgradeBtnR.width > 8f
-                ? _upgradeBtnR.y - TipPill.GloveClear(PhoneArea.H) : -1f;
             CapSpot("album.coach");
-            PaintCoachCaption(line, seat, s, 12, Mathf.RoundToInt(28f * s), default, false, StandardCaptionSlack, false, clear);
+            PaintCoachCaption(line, seat, s, 12, Mathf.RoundToInt(28f * s), default, false, StandardCaptionSlack);
         }
 
         void DrawHivePage()
@@ -23536,8 +23525,7 @@ namespace FlockFive
                         _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
                     var tipM = GUI.matrix;
                     GUI.matrix = PhoneArea.GuiBase;
-                    var gap = GiftCoachGap(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s, card, cta, xBtn);
-                    DrawTipFamily(AdHandLine, EaseOutCubic(_coachFade), "ad.hand", -1f, gap);
+                    DrawTipFamily(AdHandLine, EaseOutCubic(_coachFade), "ad.hand");
                     GUI.matrix = tipM;
                 }
                 DrawTutorOverlay(s);
@@ -23806,51 +23794,69 @@ namespace FlockFive
             GUI.color = Color.white;
         }
 
+        // Card, Watch disc, and close X from the window alone. TipFrame("ad.hand")
+        // and the gift card paint both use this.
+        public static void GiftOfferBoxes(float w, float h, Rect safe, out Rect card, out Rect watch, out Rect closeX)
+        {
+            float s = DeviceFit.Ui(w, h);
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float insetL = Mathf.Max(12f * s, safe.xMin + 8f);
+            float insetR = Mathf.Max(12f * s, w - safe.xMax + 8f);
+            float span = w - insetL - insetR;
+            if (span < 8f) span = 8f;
+            float cardW = Mathf.Min(span, Mathf.Min(w * 0.88f, 600f * s));
+            if (cardW < 240f && 240f <= span) cardW = 240f;
+            if (cardW > span) cardW = span;
+            if (cardW < 8f) cardW = 8f;
+            float cardH = cardW * (501f / 780f);
+            float flowerSz = cardW * 0.62f;
+            float flowerCap = w * 0.58f;
+            if (flowerSz > flowerCap) flowerSz = flowerCap;
+            float flowerFloor = 120f * Mathf.Max(1f, s);
+            if (flowerSz < flowerFloor) flowerSz = flowerFloor;
+            float flowerSpan = w - 24f;
+            if (flowerSpan < 8f) flowerSpan = 8f;
+            if (flowerSz > flowerSpan) flowerSz = flowerSpan;
+            float overlap = flowerSz * 0.15f;
+            float stackH = cardH + flowerSz - overlap;
+            float hud = TopHudBox(h, safe, 0f) + 8f * s;
+            float bot = h - Mathf.Max(8f, safe.yMin + 6f);
+            float room = bot - hud - stackH;
+            float y = hud + (room > 0f ? room * 0.32f : 0f);
+            if (y + stackH > bot) y = bot - stackH;
+            if (y < hud) y = hud;
+            card = new Rect(insetL + (span - cardW) * 0.5f, y, cardW, cardH);
+            watch = new Rect((w - flowerSz) * 0.5f, card.yMax - overlap, flowerSz, flowerSz);
+            if (watch.yMax > bot)
+            {
+                float shift = watch.yMax - bot;
+                card.y -= shift;
+                watch.y -= shift;
+            }
+            if (card.y < hud)
+            {
+                float push = hud - card.y;
+                float room2 = bot - watch.yMax;
+                if (push > room2) push = room2 > 0f ? room2 : 0f;
+                card.y += push;
+                watch.y += push;
+            }
+            float xSz = Mathf.Max(48f * s, 44f);
+            closeX = new Rect(w - Mathf.Max(14f, w - safe.xMax + 8f) - xSz, TopHudBox(h, safe, 0f), xSz, xSz);
+            CornerAnchor.Garden(w, h, safe, out _, out _, out _, out var restart, out _);
+            if (restart.width > 2f && closeX.Overlaps(restart))
+            {
+                float sz = Mathf.Max(36f, closeX.width);
+                closeX = new Rect(Mathf.Max(0f, closeX.xMax - sz), restart.yMax + 4f, sz, sz);
+            }
+        }
+
         // Card plus the flower the Watch label sits on. Shared with the ad-hand aim
         // and the VIP offer.
         static void GiftCardLayout(float s, out Rect card, out Rect flower)
         {
-            float cardW = StandardPopupWidth(s);
-            float cardH = cardW * (501f / 780f);
-            float flowerSz = PopupButtonSize(s, cardW);
-            // Same overlap the daily claim uses. The disc still clears the plaque.
-            float overlap = PopupCtaOverlap(flowerSz, 0f);
-            float stackH = cardH + flowerSz - overlap;
-            var placed = PlacePopup(s, cardW, stackH, 0.32f);
-            card = new Rect(placed.x, placed.y, cardW, cardH);
-            flower = new Rect((PhoneArea.W - flowerSz) * 0.5f, card.yMax - overlap, flowerSz, flowerSz);
-            float bot = PhoneArea.H - Mathf.Max(8f, PhoneArea.Safe.yMin + 6f);
-            if (flower.yMax > bot)
-            {
-                float shift = flower.yMax - bot;
-                card.y -= shift;
-                flower.y -= shift;
-            }
-            float hud = TopHud() + 8f * s;
-            if (card.y < hud)
-            {
-                float push = hud - card.y;
-                float room = bot - flower.yMax;
-                if (push > room) push = room > 0f ? room : 0f;
-                card.y += push;
-                flower.y += push;
-            }
-        }
-
-        // Free band under the gift card and the Watch disc, above the safe floor.
-        // The coach plate is fitted into this band so it misses the panel, the
-        // cake, the X, and the top HUD.
-        public static Rect GiftCoachGap(float w, float h, Rect safe, float s, Rect card, Rect watch, Rect closeX)
-        {
-            float top = 8f;
-            if (card.height > 2f) top = Mathf.Max(top, card.yMax);
-            if (watch.height > 2f) top = Mathf.Max(top, watch.yMax);
-            if (closeX.width > 2f && closeX.yMin > (card.height > 2f ? card.center.y : h * 0.5f))
-                top = Mathf.Max(top, closeX.yMax);
-            top += 10f * (s > 0.2f ? s : 1f);
-            float bot = h - Mathf.Max(8f, TipPill.SafeBottom(h, safe) + 4f);
-            if (bot < top + 8f) bot = top + 8f;
-            return new Rect(0f, top, w, bot - top);
+            GiftOfferBoxes(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, out card, out flower, out _);
         }
 
         // Same stack as GiftCardLayout. The bonus sign stays at that higher

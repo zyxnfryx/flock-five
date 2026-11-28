@@ -545,8 +545,6 @@ namespace FlockFive
         string _tipLast;
         float _tipLastFade;
         string _tipLastSpot;
-        float _tipLastClear;
-        Rect _tipLastAnchor;
         float _tipOut;
         bool _tipTail;
         float _coachGiftUntil = -1f;
@@ -5703,7 +5701,7 @@ namespace FlockFive
             return HomeBannerTop(screenH, safe, s);
         }
 
-        void PaintCoachCaption(string text, Rect r, float s, int lo, int hi, Vector2 platePad = default, bool opaque = false, float slack = 1f, bool topAlign = false, float clearTop = -1f)
+        void PaintCoachCaption(string text, Rect r, float s, int lo, int hi, Vector2 platePad = default, bool opaque = false, float slack = 1f, bool topAlign = false)
         {
             // Shared caption paint. Every lesson draws through here, so a reset
             // cuts the plate before a stale rect or a leftover alpha can flash.
@@ -5743,53 +5741,107 @@ namespace FlockFive
             // The old seat still runs the banner/snug gate (glove, counters). The
             // pixels are the shared pill: one height, one radius, one band.
             CaptionBannerFits(text, drawR, s, out _, out _);
-            DrawTipFamily(text, fade, tipSpot, clearTop, drawR);
+            DrawTipFamily(text, fade, tipSpot);
         }
 
-        // Garden plates only. Home, daily, album, badger, adopt, and the poker
-        // table each have their own seat and must not use the garden ground.
+        // One seat per spot. Callers do not pass a rect: this looks up the layout.
+        public static readonly string[] TipSpots =
+        {
+            "coach.line", "coach.rule", "gift.yours", "ad.hand",
+            "poker.table", "poker.back", "album.coach",
+            "home.intro", "home.daily", "home.poker", "home.anchored",
+            "daily.claim", "adopt.greet", "bee.garden",
+            "badger.caption", "badger.lesson", "badger.pick",
+            "restart.ask", "vip.welcome", "offer.clearads",
+        };
+
         public static bool GardenTip(string spot)
         {
             return spot == "coach.line" || spot == "coach.rule" || spot == "gift.yours";
         }
 
-        // The plate a tip paints. Garden spots use the ground band. poker.table
-        // and any clearTop sit above that control (TipPill.Above). Every other
-        // spot uses the seat its own page already computed.
-        public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot, float clearTop = -1f, Rect anchor = default)
+        // The plate a tip paints. Screen size and safe area are the only inputs.
+        public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
         {
             float bot = TipPill.SafeBottom(fieldH, safe);
             if (TipPill.BandFor(spot) == TipPill.Band.Raised)
                 return TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Raised);
             var floor = TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Floor);
-            if (spot == "poker.table" && clearTop <= 1f)
-                clearTop = PokerCoachClear(fieldW, fieldH, safe);
-            if (clearTop > 1f)
-                return TipPill.Above(floor, clearTop, fieldH);
-            if (spot == "ad.hand" && anchor.height > 2f)
-                return TipPill.InBand(floor, anchor.y, anchor.yMax, fieldH);
+            if (spot == "poker.table" || spot == "poker.back")
+                return TipPill.Above(floor, PokerCoachClear(fieldW, fieldH, safe), fieldH);
+            if (spot == "ad.hand")
+                return GiftHandSeat(fieldW, fieldH, safe);
+            if (spot == "album.coach")
+                return AlbumCoachSeat(fieldW, fieldH, safe, floor);
+            if (spot == "restart.ask")
+                return RestartAskSeat(fieldW, fieldH, safe, floor, bot);
             if (GardenTip(spot) || string.IsNullOrEmpty(spot))
                 return TipPill.PlaceGarden(fieldW, fieldH, bot, safe);
-            if (anchor.width > 2f && anchor.height > 2f)
-                return TipPill.AtAnchor(floor, anchor, fieldH, bot);
-            return floor;
+            return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
 
-        void DrawTipFamily(string text, float fade, string spot, float clearTop = -1f, Rect anchor = default)
+        // Home, daily, adopt, bee, badger, and the popup coaches: under the top
+        // HUD on their own page, not on the garden ground.
+        static Rect PageSeat(float fieldW, float fieldH, Rect safe, Rect floor, float safeBottom)
+        {
+            float y = TopHudBox(fieldH, safe, 0f) + 16f;
+            return TipPill.AtAnchor(floor, new Rect(floor.x, y, floor.width, 4f), fieldH, safeBottom);
+        }
+
+        // Upgrade button top, from the same sizes the album CTA uses.
+        static Rect AlbumCoachSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        {
+            float s = DeviceFit.Ui(fieldW, fieldH);
+            float btnH = Mathf.Max(84f, 92f * Mathf.Min(s, 1.35f));
+            float btnTop = fieldH - Mathf.Max(12f, TipPill.SafeBottom(fieldH, safe) + 6f) - btnH;
+            return TipPill.Above(floor, btnTop - TipPill.GloveClear(fieldH), fieldH);
+        }
+
+        // Question band inside the restart confirm card, above Yes / No.
+        static Rect RestartAskSeat(float fieldW, float fieldH, Rect safe, Rect floor, float safeBottom)
+        {
+            float s = DeviceFit.Ui(fieldW, fieldH);
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, fieldW, fieldH);
+            float insetL = Mathf.Max(12f * s, safe.xMin + 8f);
+            float insetR = Mathf.Max(12f * s, fieldW - safe.xMax + 8f);
+            float span = fieldW - insetL - insetR;
+            if (span < 8f) span = 8f;
+            float cardW = Mathf.Min(span, Mathf.Min(fieldW * 0.88f, 600f * s));
+            float cardH = Mathf.Max(220f * s, cardW * 0.46f);
+            float hud = TopHudBox(fieldH, safe, 0f) + 4f * s;
+            float bot = fieldH - Mathf.Max(8f, safe.yMin + 4f);
+            float room = bot - hud - cardH;
+            float y = hud + (room > 0f ? room * 0.42f : 0f);
+            return TipPill.AtAnchor(floor, new Rect(insetL, y + 12f * s, cardW, 4f), fieldH, safeBottom);
+        }
+
+        // Under the Watch disc and the gift panel, still in the garden ground.
+        static Rect GiftHandSeat(float fieldW, float fieldH, Rect safe)
+        {
+            GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out var closeX);
+            float below = 8f;
+            if (card.height > 2f) below = Mathf.Max(below, card.yMax);
+            if (watch.height > 2f) below = Mathf.Max(below, watch.yMax);
+            if (closeX.width > 2f && closeX.yMin > (card.height > 2f ? card.center.y : fieldH * 0.5f))
+                below = Mathf.Max(below, closeX.yMax);
+            below += 10f;
+            return TipPill.PlaceGarden(fieldW, fieldH, TipPill.SafeBottom(fieldH, safe), safe, below);
+        }
+
+        void DrawTipFamily(string text, float fade, string spot)
         {
             if (string.IsNullOrEmpty(text)) return;
             float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
             float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
             var safe = PhoneArea.Safe;
-            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot, clearTop, anchor));
+            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
                 _tipLast = text;
                 _tipLastFade = fade;
                 _tipLastSpot = spot;
-                _tipLastClear = clearTop;
-                _tipLastAnchor = anchor;
                 _tipOut = 0f;
             }
             int cap = TipPill.Cap(fieldH);
@@ -5853,7 +5905,7 @@ namespace FlockFive
                 return;
             }
             _tipTail = true;
-            try { DrawTipFamily(_tipLast, _tipLastFade * (1f - _tipOut), _tipLastSpot, _tipLastClear, _tipLastAnchor); }
+            try { DrawTipFamily(_tipLast, _tipLastFade * (1f - _tipOut), _tipLastSpot); }
             finally { _tipTail = false; }
         }
 

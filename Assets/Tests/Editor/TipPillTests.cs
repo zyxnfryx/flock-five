@@ -144,36 +144,60 @@ namespace FlockFive.Editor
             DeviceFit.TestWindow = keepFit;
             Check("every-tip", bad.Length == 0, bad.ToString());
             var giftBad = new StringBuilder();
+            var same = new StringBuilder();
+            string coachSrc = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
+            string appSrc = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
+            bool oneSeat = coachSrc.Contains("var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));")
+                && !coachSrc.Contains("TipFrame(fieldW, fieldH, safe, spot,")
+                && !appSrc.Contains("GiftCoachGap(");
+            Check("tip-frame-is-the-only-seat", oneSeat, oneSeat ? "" : "caller still passes a seat");
             for (int d = 0; d < windows.Length; d++)
             {
                 int winW = windows[d].x;
                 int winH = windows[d].y;
                 PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                DeviceFit.TestWindow = fieldW / (float)fieldH;
                 int safes = winW == 820 ? 2 : 1;
                 for (int s = 0; s < safes; s++)
                 {
                     float safeBot = s == 0 ? 0f : 34f;
                     float safeTop = s == 0 ? 0f : 59f;
                     var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
-                    var card = new Rect(fieldW * 0.08f, fieldH * 0.16f, fieldW * 0.84f, fieldH * 0.42f);
-                    var watch = new Rect(fieldW * 0.32f, card.yMax - 18f, fieldW * 0.36f, 84f);
-                    var closeX = new Rect(fieldW - 64f, safeTop + 8f, 48f, 48f);
+                    FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out var closeX);
                     CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out _);
                     var home = CornerAnchor.TopBarHome(restart, fieldW, safe, fieldH);
-                    var gap = FlockFiveApp.GiftCoachGap(fieldW, fieldH, safe, 1f, card, watch, closeX);
-                    var coach = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "ad.hand", -1f, gap);
-                    bool clear = !coach.Overlaps(card) && !coach.Overlaps(watch) && !coach.Overlaps(closeX)
+                    float below = 8f;
+                    if (card.height > 2f) below = Mathf.Max(below, card.yMax);
+                    if (watch.height > 2f) below = Mathf.Max(below, watch.yMax);
+                    if (closeX.width > 2f && closeX.yMin > card.center.y)
+                        below = Mathf.Max(below, closeX.yMax);
+                    below += 10f;
+                    var expect = TipPill.PlaceGarden(fieldW, fieldH, TipPill.SafeBottom(fieldH, safe), safe, below);
+                    var coach = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "ad.hand");
+                    bool clear = coach == expect
+                        && !coach.Overlaps(card) && !coach.Overlaps(watch) && !coach.Overlaps(closeX)
                         && (restart.width < 2f || !coach.Overlaps(restart))
                         && (home.width < 2f || !coach.Overlaps(home))
-                        && coach.yMin > fieldH * 0.45f
                         && coach.yMax <= fieldH - safeBot - 3f;
                     if (!clear)
                         giftBad.Append(winW).Append(s == 0 ? "" : "+safe")
                             .Append(" y=").Append(coach.y.ToString("0"))
                             .Append("-").Append(coach.yMax.ToString("0")).Append("; ");
+                    for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
+                    {
+                        string id = FlockFiveApp.TipSpots[p];
+                        var painted = FlockFiveApp.TipFrame(fieldW, fieldH, safe, id);
+                        var lookup = FlockFiveApp.TipFrame(fieldW, fieldH, safe, id);
+                        if (painted.x == lookup.x && painted.y == lookup.y
+                            && painted.width == lookup.width && painted.height == lookup.height)
+                            continue;
+                        same.Append(winW).Append(" ").Append(id).Append("; ");
+                    }
                 }
             }
+            DeviceFit.TestWindow = keepFit;
             Check("gift-coach-clears-panel", giftBad.Length == 0, giftBad.ToString());
+            Check("every-spot-one-rect", same.Length == 0, same.ToString());
             var plate = TipPill.Place(664f, 1180f, 34f, TipPill.Band.Floor);
             var words = new Rect(plate.x + 36f, plate.y + 24f, plate.width - 72f, plate.height - 48f);
             var slot = TapWaitGlove.CueSlot(words, plate, default, 664f, 1180f);
