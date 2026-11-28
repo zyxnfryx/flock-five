@@ -23387,6 +23387,10 @@ namespace FlockFive
                 QuietFrameFlowers(card);
             }
 
+            // The Watch-ad tip owns this band. Leave the sign's own sentence off
+            // so the pill is not painted over "Watch AD for an extra branch".
+            if (!(_adHand && !_freezeOffer))
+            {
             var plate = new Rect(
                 card.x + card.width * 0.13f,
                 card.y + card.height * 0.22f,
@@ -23456,6 +23460,7 @@ namespace FlockFive
                 DrawIceCrystals(card, s, frostA);
             else
                 DrawGiftMarquee(plate, s, t, 1f, -1f, 0f, 10, 0.048f, false, 0.16f, 0f, card);
+            }
 
             if (_freezeOffer)
             {

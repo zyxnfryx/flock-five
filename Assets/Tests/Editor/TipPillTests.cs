@@ -168,12 +168,18 @@ namespace FlockFive.Editor
                     CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out _);
                     var home = CornerAnchor.TopBarHome(restart, fieldW, safe, fieldH);
                     var coach = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "ad.hand");
-                    bool clear = coach.yMax <= card.yMin - 8f
-                        && !coach.Overlaps(card) && !coach.Overlaps(watch) && !coach.Overlaps(closeX)
+                    const float cardMargin = 12f;
+                    bool insideCard = coach.xMin >= card.xMin + cardMargin - 0.6f
+                        && coach.xMax <= card.xMax - cardMargin + 0.6f
+                        && coach.yMin >= card.yMin - 0.6f
+                        && coach.yMax <= card.yMax + 0.6f;
+                    bool aboveDisc = coach.yMax <= watch.yMin - 8f && !coach.Overlaps(watch);
+                    bool clearX = closeX.width < 2f || !coach.Overlaps(closeX);
+                    bool fullClass = Mathf.Abs(coach.height - TipPill.Height(fieldH)) < 0.6f;
+                    bool clear = insideCard && aboveDisc && clearX && fullClass
                         && (restart.width < 2f || !coach.Overlaps(restart))
                         && (home.width < 2f || !coach.Overlaps(home))
-                        && coach.yMax <= fieldH - safeBot - 3f
-                        && coach.height + 0.5f >= TipPill.MinBandHeight(fieldH);
+                        && coach.yMax <= fieldH - safeBot - 3f;
                     if (!clear)
                         giftBad.Append(winW).Append(s == 0 ? "" : "+safe")
                             .Append(" y=").Append(coach.y.ToString("0"))
@@ -216,7 +222,7 @@ namespace FlockFive.Editor
                     for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
                     {
                         string id = FlockFiveApp.TipSpots[p];
-                        float need = FlockFiveApp.GardenTip(id) || id == "ad.hand"
+                        float need = FlockFiveApp.GardenTip(id)
                             ? TipPill.MinBandHeight(fieldH) : TipPill.Height(fieldH);
                         var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
                         if (tall.height + 0.5f >= need) continue;

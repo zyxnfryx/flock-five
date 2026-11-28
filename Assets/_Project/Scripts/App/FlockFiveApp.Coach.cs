@@ -5924,31 +5924,24 @@ namespace FlockFive
             return TipPill.AtAnchor(floor, new Rect(insetL, y + 12f * s, cardW, 4f), fieldH, safeBottom);
         }
 
-        // Above the gift panel and under the logo. The ground seat kept landing
-        // on the branches once the plate was a full class tall.
+        // Inside the gift card, just above the Watch disc. Full class height.
+        // The band above the disc is taller than the class pill, and it sits
+        // under the feeder tray.
         static Rect GiftHandSeat(float fieldW, float fieldH, Rect safe)
         {
-            GiftOfferBoxes(fieldW, fieldH, safe, out var card, out _, out var closeX);
-            float hud = TopHudBox(fieldH, safe, 0f) + 8f;
-            float need = TipPill.Height(fieldH);
-            float bottom = card.yMin - 8f;
-            float y = bottom - need;
-            if (y < hud) y = hud;
-            float height = bottom - y;
-            if (height < 8f) height = 8f;
-            float width = Mathf.Min(fieldW - 2f * TipPill.MinInset(fieldW), fieldW * 0.62f);
-            float x = (fieldW - width) * 0.5f;
-            float x1 = x + width;
-            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out _);
-            var home = CornerAnchor.TopBarHome(restart, fieldW, safe, fieldH);
-            if (home.width > 2f && y < home.yMax && y + height > home.yMin)
-                x = Mathf.Max(x, home.xMax + 8f);
-            if (restart.width > 2f && y < restart.yMax && y + height > restart.yMin)
-                x1 = Mathf.Min(x1, restart.xMin - 8f);
-            if (closeX.width > 2f && y < closeX.yMax && y + height > closeX.yMin)
-                x1 = Mathf.Min(x1, closeX.xMin - 8f);
-            if (x1 - x < 48f) x1 = x + 48f;
-            return new Rect(x, y, x1 - x, height);
+            GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out var closeX);
+            const float margin = 12f;
+            float height = TipPill.Height(fieldH);
+            float x = card.x + margin;
+            float width = card.width - margin * 2f;
+            if (width < 48f) width = Mathf.Max(8f, card.width);
+            float y = watch.yMin - 8f - height;
+            if (y < card.y + margin) y = card.y + margin;
+            if (y + height > card.yMax - margin) y = card.yMax - margin - height;
+            if (closeX.width > 2f && y < closeX.yMax && y + height > closeX.yMin
+                && x + width > closeX.xMin - 8f)
+                width = Mathf.Max(48f, closeX.xMin - 8f - x);
+            return new Rect(x, y, width, height);
         }
 
         void DrawTipFamily(string text, float fade, string spot)
