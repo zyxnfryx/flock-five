@@ -370,7 +370,17 @@ namespace FlockFive.Editor
             var draw = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forcePoker=draw", 50);
             Check("plan-force-poker-draw", draw.SkipOnboarding && draw.ForcePokerDraw && !draw.OpenPoker, "index " + draw.Index);
             var drawJunk = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forcePoker=1", 50);
-            Check("plan-poker-draw-word", !drawJunk.ForcePokerDraw, "index " + drawJunk.Index);
+            Check("plan-poker-draw-word", !drawJunk.ForcePokerDraw && !drawJunk.ForcePokerBet, "index " + drawJunk.Index);
+            var bet = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forcePoker=bet", 50);
+            Check("plan-force-poker-bet", bet.ForcePokerBet && !bet.ForcePokerDraw && !bet.OpenPoker, "index " + bet.Index);
+            var homeDaily = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceHome=daily", 50);
+            Check("plan-force-home-daily", homeDaily.ForceHome == "daily", homeDaily.ForceHome ?? "");
+            var homePoker = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceHome=poker", 50);
+            Check("plan-force-home-poker", homePoker.ForceHome == "poker", homePoker.ForceHome ?? "");
+            var homeIntro = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceHome=intro", 50);
+            Check("plan-force-home-intro", homeIntro.ForceHome == "intro", homeIntro.ForceHome ?? "");
+            var homeJunk = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceHome=garden", 50);
+            Check("plan-force-home-word", string.IsNullOrEmpty(homeJunk.ForceHome), homeJunk.ForceHome ?? "");
             var up = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceUpgrade=1", 50);
             Check("plan-force-upgrade", up.ForceUpgrade && !up.ForceGiftYours, "index " + up.Index);
             var yours = DevLevelSkip.Plan("http://h/?skipOnboarding=1&forceGift=yours", 50);

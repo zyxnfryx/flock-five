@@ -885,6 +885,16 @@ namespace FlockFive
                 Debug.Log("FF_DEV_FORCE daily=1 home=1");
                 return;
             }
+            if (!string.IsNullOrEmpty(plan.ForceHome))
+            {
+                DevOpenHomeTip(plan.ForceHome);
+                return;
+            }
+            if (plan.ForcePokerBet)
+            {
+                DevOpenPokerBet();
+                return;
+            }
             if (plan.ForcePokerDraw)
             {
                 DevOpenPokerHold();
@@ -1039,6 +1049,83 @@ namespace FlockFive
         // dealt prefs are stamped and this visit is the lesson hand, so the
         // Back gate holds the result instead of settling it away. The home
         // poker intro was already stamped with the cascade.
+        // DEV-ONLY. Home, on one tip. intro is the adopt greet. daily and poker
+        // stamp the bird named so that tip is the one on screen.
+        void DevOpenHomeTip(string which)
+        {
+            _splash = true;
+            _home = HomeFace.Splash;
+            _dailyAskOpen = false;
+            _adoptLive = false;
+            _adoptOwed = false;
+            _adoptStep = AdoptStep.Off;
+            if (which == "daily" || which == "poker")
+            {
+                PlayerPrefs.SetInt(AvatarAdoptedPref, 1);
+                PlayerPrefs.SetInt(AvatarNamedPref, 1);
+                _birdSettledOnBranch = true;
+                _avatarPlaced = true;
+                _hiveIntro = false;
+                _dailyIntro = false;
+                _pokerIntro = false;
+                if (which == "daily")
+                {
+                    PlayerPrefs.DeleteKey(CoachDailyKey);
+                    PlayerPrefs.SetInt(CoachPokerKey, 1);
+                    PlayerPrefs.SetInt(CoachHiveKey, 1);
+                    _dailyIntro = true;
+                    _dailyIntroLive = true;
+                }
+                else
+                {
+                    PlayerPrefs.SetInt(CoachDailyKey, 1);
+                    PlayerPrefs.DeleteKey(CoachPokerKey);
+                    PlayerPrefs.SetInt(CoachHiveKey, 1);
+                    _pokerIntro = true;
+                    _pokerIntroLive = true;
+                }
+                PlayerPrefs.Save();
+                Debug.Log("FF_DEV_FORCE home=" + which);
+                return;
+            }
+            PlayerPrefs.DeleteKey(AvatarAdoptedPref);
+            PlayerPrefs.DeleteKey(AvatarNamedPref);
+            PlayerPrefs.Save();
+            _adoptOwed = true;
+            _birdSettledOnBranch = false;
+            _avatarPlaced = false;
+            Debug.Log("FF_DEV_FORCE home=intro");
+        }
+
+        // DEV-ONLY. Idle table, nothing dealt, so the bet tip is the plate.
+        void DevOpenPokerBet()
+        {
+            PlayerPrefs.DeleteKey(CoachPokerPageKey);
+            PlayerPrefs.DeleteKey(CoachPokerDealtKey);
+            PlayerPrefs.Save();
+            _pokerLessonHand = false;
+            _pokerPageOn = true;
+            _pokerPageStep = 1;
+            _pokerDealHint = true;
+            _pokerDealAimOk = false;
+            _pokerIntro = false;
+            _pokerIntroLive = false;
+            _pokerPayOpen = false;
+            _fivesOpen = false;
+            _pokerStamp = false;
+            _pokerMotion = PokerMotion.None;
+            _pokerWinT = -1f;
+            _splash = true;
+            _home = HomeFace.Poker;
+            NotePokerIntroLeft(false);
+            BirdPoker.Boot();
+            BirdPoker.BeginVisit();
+            BirdPoker.SyncBet();
+            LessonLine(PokerBetLine);
+            Debug.Log("FF_DEV_FORCE poker=bet phase=" + BirdPoker.PhaseNow
+                + " coins=" + Purse.Coins);
+        }
+
         // DEV-ONLY. One dealt hand, not drawn, so the hold / DRAW tip is the plate.
         void DevOpenPokerHold()
         {

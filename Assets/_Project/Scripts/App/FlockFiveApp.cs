@@ -20988,8 +20988,13 @@ namespace FlockFive
             var bookR = new Rect(bkL, grid.BookY, bkR - bkL, pagerLab);
             _albumBookR = new Rect(0f, bookR.y, PhoneArea.W, bookR.height);
             ofSt.fontSize = FitFont(ofSt, ofBook, bookR.width * 0.92f, bookR.height * 0.86f, typeFloor, bookHi);
-            DrawAlbumBanner(bookR, false);
-            StampReadable(bookR, ofBook, ofSt, AlbumInk);
+            // The Upgrade coach's button sits on this strip. Hide the "Page … found"
+            // banner while that glove is up so the ends don't peek out beside FREE.
+            if (!_upgradeTutorOn)
+            {
+                DrawAlbumBanner(bookR, false);
+                StampReadable(bookR, ofBook, ofSt, AlbumInk);
+            }
             _albumPagerR = new Rect(tabX0, tabY, tabsW, pagerHit);
             _albumPagerOk = shown > 0 && tabsW > 8f;
             if (_albumTutorOn && _albumTutorStep >= 3 && pages < 2)

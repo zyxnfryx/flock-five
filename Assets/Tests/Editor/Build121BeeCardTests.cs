@@ -84,11 +84,14 @@ namespace FlockFive.Editor
             {
                 var screens = new[]
                 {
-                    new Vector2(820f, 1180f),
+                    new Vector2(360f, 780f),
                     new Vector2(402f, 874f),
-                    new Vector2(412f, 915f)
+                    new Vector2(412f, 915f),
+                    new Vector2(820f, 1180f),
+                    new Vector2(820f, 1180f)
                 };
-                string[] names = { "ipad", "402", "412" };
+                string[] names = { "360", "402", "412", "ipad", "ipad-safe" };
+                float[] safeBot = { 0f, 0f, 0f, 0f, 34f };
                 for (int i = 0; i < screens.Length; i++)
                 {
                     float w = screens[i].x, h = screens[i].y;
@@ -97,9 +100,10 @@ namespace FlockFive.Editor
                     float btnH = Mathf.Max(84f, 92f * Mathf.Min(s, 1.35f));
                     float wideW = Mathf.Min(w * 0.80f, 460f * s);
                     float btnW = wideW * 0.60f;
-                    float y = h - 36f * s - btnH;
+                    float y = h - 36f * s - safeBot[i] - btnH;
                     var btn = new Rect((w - btnW) * 0.5f, y, btnW, btnH);
                     var aim = FlockFiveApp.UpgradeGloveSettle(btn);
+                    var letters = new Rect(btn.x + btn.width * 0.14f, btn.y + btn.height * 0.22f, btn.width * 0.72f, btn.height * 0.56f);
                     float dh = FlockFiveApp.GloveDh(s);
                     var safe = new Rect(0f, 0f, w, h);
                     // Same seat as the upgrade coach: the pill is above the button,
@@ -121,6 +125,7 @@ namespace FlockFive.Editor
                     var body0 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 0f);
                     var body1 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 1f);
                     bool onButton = btn.Contains(aim) && body0.Overlaps(btn) && body1.Overlaps(btn);
+                    bool offFree = !letters.Contains(aim) && !body0.Overlaps(letters) && !body1.Overlaps(letters);
                     bool pillAbove = pill.yMax <= btn.y + 0.5f && pill.height > 8f;
                     bool offTap = pillAbove
                         && !body0.Overlaps(words) && !body1.Overlaps(words)
@@ -140,7 +145,7 @@ namespace FlockFive.Editor
                         && mid.y < chord.y - 8f
                         && (again - start).magnitude < 0.5f;
                     Check("upgrade-glove-" + names[i],
-                        onButton && offTap && shortHop && bow
+                        onButton && offFree && offTap && shortHop && bow
                         && !FlockFiveApp.ClaimGloveTravelDone(0f)
                         && FlockFiveApp.ClaimGloveTravelDone(0.82f),
                         "aim " + aim + " start " + start + " apart " + apart.ToString("0")

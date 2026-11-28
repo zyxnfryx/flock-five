@@ -828,16 +828,21 @@ namespace FlockFive
         void HitAdoptTutor(float s)
         {
             if (!_adoptLive || _avatarRename) return;
-#if UNITY_WEBGL && DEVELOPMENT_BUILD
-            // DEV-ONLY. Inspect-only. keepTips opens on the greet, and a tap on
-            // the bird was landing it without advancing the sentence. Any tap
-            // steps the lesson so the streak card can be reached.
-            if (DevLevelSkip.KeepTipsArmed && HitHomeFirst(new Rect(0f, 0f, PhoneArea.W, PhoneArea.H), out _))
+            // Any press dismisses "Look, a bird followed you home!" The look
+            // step still wants the bird. keepTips used to eat a mid-screen tap
+            // without stepping, so daily and poker never came up.
+            var tap = Event.current;
+            if (tap != null && tap.type == EventType.MouseDown && tap.button == 0 && AdoptGreetUp())
             {
-                if (AdoptGreetUp() || _avatarPose == AvatarPose.Flying || _avatarPose == AvatarPose.Landing)
-                    AdvanceAdoptGreet();
-                else if (_adoptStep == AdoptStep.Look)
-                    NoteAdoptLook();
+                AdvanceAdoptGreet();
+                tap.Use();
+                return;
+            }
+#if UNITY_WEBGL && DEVELOPMENT_BUILD
+            if (DevLevelSkip.KeepTipsArmed && _adoptStep == AdoptStep.Look
+                && HitHomeFirst(new Rect(0f, 0f, PhoneArea.W, PhoneArea.H), out _))
+            {
+                NoteAdoptLook();
                 return;
             }
 #endif
@@ -1798,6 +1803,15 @@ namespace FlockFive
                 CoachTapAt(done, CoachTapLabel(done), dt, null);
                 return;
             }
+            if (AdoptGreetUp())
+            {
+                var fly = AdoptGreetBirdRect(s);
+                if (fly.width > 2f)
+                {
+                    CoachTapAt(fly, default, dt, null);
+                    return;
+                }
+            }
             if (!AdoptLookRects(HomeAvatarIcon(s), out var bird, out var plate))
             {
                 HideCoachTap();
@@ -1805,6 +1819,16 @@ namespace FlockFive
             }
             // Fingertip on the bird, off the name tag. Already seated.
             CoachTapAt(bird, plate, dt, FnAdoptTap());
+        }
+
+        // The greet bird, flying or already on the twig. The glove points here.
+        Rect AdoptGreetBirdRect(float s)
+        {
+            if (_adoptBirdR.width > 2f) return _adoptBirdR;
+            float icon = HomeAvatarIcon(s);
+            if (icon < 8f) return default;
+            var c = _avatarPos.sqrMagnitude > 1f ? _avatarPos : AvatarHomePoint();
+            return new Rect(c.x - icon * 0.4f, c.y - icon * 0.4f, icon * 0.8f, icon * 0.8f);
         }
 
         // Bird body or name plate. Same rects HitAdoptBirds claims, without using the event.
@@ -1822,6 +1846,13 @@ namespace FlockFive
         {
             aim = default;
             if (_avatarRename) return false;
+            if (AdoptGreetUp())
+            {
+                var fly = AdoptGreetBirdRect(s);
+                if (fly.width < 2f) return false;
+                aim = BodyTouch(fly);
+                return true;
+            }
             bool look = AdoptCaptionLine() == AdoptLookLine || _avatarPose == AvatarPose.GlovePointing;
             if (!look) return false;
             if (!_birdSettledOnBranch && _avatarPose != AvatarPose.GlovePointing && _avatarPose != AvatarPose.Perched)

@@ -5777,24 +5777,118 @@ namespace FlockFive
                 return RestartAskSeat(fieldW, fieldH, safe, floor, bot);
             if (GardenTip(spot) || string.IsNullOrEmpty(spot))
                 return TipPill.PlaceGarden(fieldW, fieldH, bot, safe);
+            if (HomePageTip(spot))
+                return HomePageSeat(fieldW, fieldH, safe, floor);
             return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
 
-        // Home, daily, adopt, bee, badger, and the popup coaches: under the top
-        // HUD on their own page, not on the garden ground.
+        public static bool HomePageTip(string spot)
+        {
+            return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
+                || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
+        }
+
+        // FLOCK FIVE lockup. The face plus the letter extrusion.
+        public static Rect HomeLogoRect(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float top = TopHudBox(h, safe, 0f);
+            float bot = LogoBottom(h, safe, s);
+            float width = w * 0.72f * 0.91f;
+            return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
+        }
+
+        // "$" plus the coin, just left of the piggy. Same row the splash paints.
+        public static Rect HomeCoinRowRect(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            var pig = SettledRailIcon(w, h, safe, true, 0);
+            float icon = CoinBalanceIcon(w, s);
+            float textW = 96f * s;
+            return new Rect(pig.x - 12f - icon - textW, pig.center.y - icon * 0.5f, textW + icon, icon);
+        }
+
+        // Right-edge twig and the hummingbird that flies just above it.
+        public static Rect HomePerchRect(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            var level = SplashPress.LevelRect(w, h, safe);
+            float icon = HomeAvatarBirdPx(h);
+            float twigH = Mathf.Max(28f, icon * 0.42f);
+            float twigW = Mathf.Min(w * 0.46f, Mathf.Max(icon * 2.2f, 120f));
+            float fly = icon * 0.95f;
+            float y = level.yMin - twigH - 10f * s;
+            float x = w - Mathf.Max(8f, (safe.width > 1f ? w - safe.xMax : 0f) + 6f) - twigW;
+            return new Rect(x - fly, y - icon * 0.4f, twigW + fly, twigH + icon * 0.85f);
+        }
+
+        // One side rail column: pig/hive/poker on the right, daily/VIP on the left.
+        public static Rect HomeRailColumn(float w, float h, Rect safe, bool right)
+        {
+            int slots = right ? 3 : 2;
+            var a = SettledRailIcon(w, h, safe, right, 0);
+            var b = SettledRailIcon(w, h, safe, right, slots - 1);
+            float x0 = a.x < b.x ? a.x : b.x;
+            float y0 = a.y < b.y ? a.y : b.y;
+            float x1 = a.xMax > b.xMax ? a.xMax : b.xMax;
+            float y1 = a.yMax > b.yMax ? a.yMax : b.yMax;
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        // Open gap under the coins and the piggy, above the perch and the Level cake,
+        // and between the two rail columns. The logo stays clear because this band
+        // starts under the coin row.
+        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        {
+            float s = DeviceFit.Ui(fieldW, fieldH);
+            float gap = Mathf.Max(10f, 8f * s);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            var pig = SettledRailIcon(fieldW, fieldH, safe, true, 0);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            var left = HomeRailColumn(fieldW, fieldH, safe, false);
+            var right = HomeRailColumn(fieldW, fieldH, safe, true);
+            float top = Mathf.Max(logo.yMax, Mathf.Max(pig.yMax, coins.yMax)) + gap;
+            float bot = level.yMin - gap;
+            if (perch.height > 2f && perch.yMin > top + 8f)
+                bot = Mathf.Min(bot, perch.yMin - gap);
+            var pill = TipPill.InBand(floor, top, bot, fieldH);
+            float x0 = left.xMax + gap;
+            float x1 = right.xMin - gap;
+            if (x1 - x0 > 80f)
+            {
+                pill.x = x0;
+                pill.width = x1 - x0;
+            }
+            return pill;
+        }
+
+        // Bee, badger, and the popup coaches: under the top HUD on their own page.
         static Rect PageSeat(float fieldW, float fieldH, Rect safe, Rect floor, float safeBottom)
         {
             float y = TopHudBox(fieldH, safe, 0f) + 16f;
             return TipPill.AtAnchor(floor, new Rect(floor.x, y, floor.width, 4f), fieldH, safeBottom);
         }
 
-        // Upgrade button top, from the same sizes the album CTA uses.
+        // Between the inspect card and the Upgrade button, with a gap off the card's
+        // bottom hex and room for the glove above the FREE label.
         static Rect AlbumCoachSeat(float fieldW, float fieldH, Rect safe, Rect floor)
         {
             float s = DeviceFit.Ui(fieldW, fieldH);
+            float inset = Mathf.Max(34f, safe.yMin);
+            var card = SeatedInspectCard(fieldW, fieldH, inset, s);
+            float hintH = Mathf.Clamp(32f * s, 28f, 56f) * 2.45f;
             float btnH = Mathf.Max(84f, 92f * Mathf.Min(s, 1.35f));
-            float btnTop = fieldH - Mathf.Max(12f, TipPill.SafeBottom(fieldH, safe) + 6f) - btnH;
-            return TipPill.Above(floor, btnTop - TipPill.GloveClear(fieldH), fieldH);
+            float gapTop = Mathf.Max(18f, 20f * s);
+            float hintTop = PutBackHintTop(card.yMax, s);
+            float wide = Mathf.Min(fieldW * 0.80f, 460f * s);
+            SeatHintAndBadge(fieldW, fieldH, hintTop, wide, hintH, wide * 0.60f, btnH, gapTop, out _, out var badge);
+            float gap = Mathf.Max(12f, 10f * s);
+            float bandTop = card.yMax + gap;
+            float bandBot = badge.y - TipPill.GloveClear(fieldH);
+            if (bandBot < bandTop + 8f) bandBot = bandTop + 8f;
+            return TipPill.InBand(floor, bandTop, bandBot, fieldH);
         }
 
         // Question band inside the restart confirm card, above Yes / No.
@@ -5835,7 +5929,7 @@ namespace FlockFive
             float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
             float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
             var safe = PhoneArea.Safe;
-            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
+            var pill = PaintTipRect(fieldW, fieldH, safe, spot);
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
@@ -6403,11 +6497,24 @@ namespace FlockFive
         public static Vector2 UpgradeGloveSettle(Rect button)
         {
             if (button.width < 4f || button.height < 4f) return button.center;
-            // Fingertip on the bottom-right corner. The quad hangs below the
-            // tip, so the label on the plate stays readable.
-            float x = Mathf.Clamp(button.xMax - 8f, button.xMin + 4f, button.xMax - 4f);
-            float y = Mathf.Clamp(button.yMax - 8f, button.yMin + 4f, button.yMax - 4f);
+            // The quad hangs below the fingertip. The tip sits on the bottom
+            // rim, inside the plate, so the hand meets the button and FREE stays clear.
+            float x = button.xMax - Mathf.Max(6f, button.width * 0.05f);
+            float y = button.yMax - Mathf.Max(10f, button.height * 0.18f);
+            if (y < button.yMin + 4f) y = button.center.y;
             return new Vector2(x, y);
+        }
+
+        // The rect DrawTipFamily paints, and the last one it stored.
+        public static Rect TipPainted;
+        public static string TipPaintedSpot = "";
+
+        public static Rect PaintTipRect(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
+            TipPainted = pill;
+            TipPaintedSpot = spot ?? "";
+            return pill;
         }
 
         public static float AdvanceRuleHold(float held, float unscaledDelta)

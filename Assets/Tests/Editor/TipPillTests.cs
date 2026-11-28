@@ -147,7 +147,8 @@ namespace FlockFive.Editor
             var same = new StringBuilder();
             string coachSrc = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
             string appSrc = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
-            bool oneSeat = coachSrc.Contains("var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));")
+            bool oneSeat = coachSrc.Contains("var pill = PaintTipRect(fieldW, fieldH, safe, spot);")
+                && coachSrc.Contains("var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));")
                 && !coachSrc.Contains("TipFrame(fieldW, fieldH, safe, spot,")
                 && !appSrc.Contains("GiftCoachGap(");
             Check("tip-frame-is-the-only-seat", oneSeat, oneSeat ? "" : "caller still passes a seat");
@@ -183,16 +184,39 @@ namespace FlockFive.Editor
                         giftBad.Append(winW).Append(s == 0 ? "" : "+safe")
                             .Append(" y=").Append(coach.y.ToString("0"))
                             .Append("-").Append(coach.yMax.ToString("0")).Append("; ");
+                    var logo = FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe);
+                    var coins = FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe);
+                    var pig = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
+                    var perch = FlockFiveApp.HomePerchRect(fieldW, fieldH, safe);
+                    var leftRail = FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, false);
+                    var rightRail = FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, true);
+                    var cake = SplashPress.LevelRect(fieldW, fieldH, safe);
+                    Rect[] forbid = { logo, coins, pig, perch, leftRail, rightRail, cake };
                     for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
                     {
                         string id = FlockFiveApp.TipSpots[p];
-                        var painted = FlockFiveApp.TipFrame(fieldW, fieldH, safe, id);
-                        var lookup = FlockFiveApp.TipFrame(fieldW, fieldH, safe, id);
-                        if (painted.x == lookup.x && painted.y == lookup.y
-                            && painted.width == lookup.width && painted.height == lookup.height)
-                            continue;
-                        same.Append(winW).Append(" ").Append(id).Append("; ");
+                        var painted = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
+                        var frame = TipPill.Snap(FlockFiveApp.TipFrame(fieldW, fieldH, safe, id));
+                        bool match = painted == frame
+                            && FlockFiveApp.TipPainted == painted
+                            && FlockFiveApp.TipPaintedSpot == id;
+                        if (!match)
+                            same.Append(winW).Append(" ").Append(id).Append("; ");
+                        if (!FlockFiveApp.HomePageTip(id)) continue;
+                        for (int k = 0; k < forbid.Length; k++)
+                        {
+                            if (forbid[k].width > 2f && painted.Overlaps(forbid[k]))
+                                same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
+                                    .Append(" hits ").Append(k).Append("; ");
+                        }
                     }
+                    float inset = Mathf.Max(34f, safe.yMin);
+                    float ui = DeviceFit.Ui(fieldW, fieldH);
+                    var album = FlockFiveApp.SeatedInspectCard(fieldW, fieldH, inset, ui);
+                    var albumPill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
+                    if (albumPill.yMin < album.yMax + 8f)
+                        same.Append(winW).Append(" album-gap ").Append(albumPill.yMin.ToString("0"))
+                            .Append("/").Append(album.yMax.ToString("0")).Append("; ");
                 }
             }
             DeviceFit.TestWindow = keepFit;

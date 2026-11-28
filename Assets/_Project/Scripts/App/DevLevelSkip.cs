@@ -31,7 +31,10 @@ namespace FlockFive
         // ?forceDaily=1 opens the streak reminder (Yes please / Not now) after the skip loads.
         public const string ForceDailyKey = "forceDaily";
         // DEV-ONLY. Inspect-only. ?forcePoker=draw deals one hand and leaves the hold tip up.
+        // ?forcePoker=bet leaves the table idle so the bet tip is the plate.
         public const string ForcePokerKey = "forcePoker";
+        // DEV-ONLY. Inspect-only. ?forceHome=intro|daily|poker opens that home tip.
+        public const string ForceHomeKey = "forceHome";
         // DEV-ONLY. Inspect-only. ?forceUpgrade=1 opens the album on the free Upgrade coach.
         public const string ForceUpgradeKey = "forceUpgrade";
         // DEV-ONLY. Inspect-only. ?forceGift=yours holds the grant line "It's yours."
@@ -101,6 +104,10 @@ namespace FlockFive
             public bool ForceDaily;
             // DEV-ONLY. Inspect-only. True only with skipOnboarding=1.
             public bool ForcePokerDraw;
+            // DEV-ONLY. Inspect-only. True only with skipOnboarding=1 and forcePoker=bet.
+            public bool ForcePokerBet;
+            // intro, daily, or poker. Empty when the page did not ask.
+            public string ForceHome;
             public bool ForceUpgrade;
             public bool ForceGiftYours;
         }
@@ -196,6 +203,20 @@ namespace FlockFive
         public static bool ForcePokerDrawFromUrl(string url)
         {
             return QueryIs(url, ForcePokerKey, "draw");
+        }
+
+        // DEV-ONLY. Inspect-only. Not a shipping-path proof.
+        public static bool ForcePokerBetFromUrl(string url)
+        {
+            return QueryIs(url, ForcePokerKey, "bet");
+        }
+
+        // intro, daily, or poker. Anything else is not a request.
+        public static string ForceHomeFromUrl(string url)
+        {
+            string got = QueryValue(url, ForceHomeKey);
+            if (got == "intro" || got == "daily" || got == "poker") return got;
+            return "";
         }
 
         // DEV-ONLY. Inspect-only. Not a shipping-path proof.
@@ -323,7 +344,14 @@ namespace FlockFive
             bool skip = OnboardingFromUrl(url);
             if (display < 1 && skip) display = OnboardingGarden;
             if (display < 1 || levelCount < 1 || display > levelCount)
-                return new Choice { Index = -1, SkipOnboarding = skip, OpenPoker = skip && OpenPokerFromUrl(url) };
+                return new Choice
+                {
+                    Index = -1,
+                    SkipOnboarding = skip,
+                    OpenPoker = skip && OpenPokerFromUrl(url),
+                    ForceHome = skip ? ForceHomeFromUrl(url) : "",
+                    ForcePokerBet = skip && ForcePokerBetFromUrl(url),
+                };
             return new Choice
             {
                 Index = display - 1,
@@ -340,6 +368,8 @@ namespace FlockFive
                 PastBadger = skip && PastBadgerFromUrl(url),
                 ForceDaily = skip && ForceDailyFromUrl(url),
                 ForcePokerDraw = skip && ForcePokerDrawFromUrl(url),
+                ForcePokerBet = skip && ForcePokerBetFromUrl(url),
+                ForceHome = skip ? ForceHomeFromUrl(url) : "",
                 ForceUpgrade = skip && ForceUpgradeFromUrl(url),
                 ForceGiftYours = skip && ForceGiftYoursFromUrl(url),
             };
