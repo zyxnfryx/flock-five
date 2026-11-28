@@ -6494,14 +6494,88 @@ namespace FlockFive
             return new Vector2(x, button.center.y);
         }
 
-        public static Vector2 UpgradeGloveSettle(Rect button)
+        // Bold advance in ems. Uppercase is wider than lowercase; a space is a third of an em.
+        public static float UpgradeGlyphEm(char c)
+        {
+            if (c == ' ') return 0.28f;
+            if (c >= 'A' && c <= 'Z') return 0.62f;
+            return 0.52f;
+        }
+
+        public static float UpgradeWordEm(string word)
+        {
+            float n = 0f;
+            if (string.IsNullOrEmpty(word)) return 0f;
+            for (int i = 0; i < word.Length; i++) n += UpgradeGlyphEm(word[i]);
+            return n;
+        }
+
+        // "Upgrade  FREE" as two glyph boxes, centered in the same label the button paints.
+        // The boxes are the ink, one em tall, not the whole label slot.
+        public static void UpgradeWordBoxes(Rect button, out Rect upgrade, out Rect free)
+        {
+            var label = new Rect(
+                button.x + button.width * 0.06f,
+                button.y + button.height * 0.10f,
+                button.width * 0.88f,
+                button.height * 0.80f);
+            const string left = "Upgrade";
+            const string gap = "  ";
+            const string right = "FREE";
+            float em = UpgradeWordEm(left) + UpgradeWordEm(gap) + UpgradeWordEm(right);
+            if (em < 0.1f) em = 0.1f;
+            int px = Mathf.RoundToInt(button.height * 0.50f);
+            if (px < 16) px = 16;
+            while (px > 16 && em * px > label.width) px--;
+            float row = em * px;
+            if (row > label.width) row = label.width;
+            float x0 = label.center.x - row * 0.5f;
+            float y0 = label.center.y - px * 0.5f;
+            float upW = row * (UpgradeWordEm(left) / em);
+            float gapW = row * (UpgradeWordEm(gap) / em);
+            float freeW = row * (UpgradeWordEm(right) / em);
+            upgrade = new Rect(x0, y0, upW, px);
+            free = new Rect(x0 + upW + gapW, y0, freeW, px);
+        }
+
+        public static Rect UpgradeFreeGlyph(Rect button)
+        {
+            UpgradeWordBoxes(button, out _, out var free);
+            return free;
+        }
+
+        public static Vector2 UpgradeGloveSettle(Rect button) => UpgradeGloveSettle(button, DeviceFit.Ui());
+
+        // Fingertip on the bottom rim, just to the right of FREE. The quad hangs
+        // below that point and reaches left of it, so the aim is pushed until
+        // both rest and press boxes sit under the glyph, not on it.
+        public static Vector2 UpgradeGloveSettle(Rect button, float s)
         {
             if (button.width < 4f || button.height < 4f) return button.center;
-            // The quad hangs below the fingertip. The tip sits on the bottom
-            // rim, inside the plate, so the hand meets the button and FREE stays clear.
-            float x = button.xMax - Mathf.Max(6f, button.width * 0.05f);
-            float y = button.yMax - Mathf.Max(10f, button.height * 0.18f);
-            if (y < button.yMin + 4f) y = button.center.y;
+            if (s < 0.2f) s = 0.2f;
+            var free = UpgradeFreeGlyph(button);
+            float dh = GloveDh(s);
+            var tip = GloveAuditTip();
+            float dw = GloveAuditDw(dh);
+            float reach = tip.x * dw * 1.07f;
+            float rise = (1f - tip.y) * dh;
+            float x = free.xMax + 3f;
+            float y = button.yMax - 4f;
+            if (y - rise < free.yMax + 3f)
+                y = free.yMax + 3f + rise;
+            float xHi = button.xMax - 1.5f;
+            float yHi = button.yMax - 1.5f;
+            if (x > xHi) x = xHi;
+            if (x < button.xMin + 4f) x = button.xMin + 4f;
+            if (y > yHi) y = yHi;
+            if (y < button.yMin + 4f) y = yHi;
+            // If the left lobe still crosses FREE, drop the tip until the hand is under the ink.
+            float left = x - reach;
+            if (left < free.xMax && y - rise < free.yMax + 3f)
+            {
+                y = free.yMax + 3f + rise;
+                if (y > yHi) y = yHi;
+            }
             return new Vector2(x, y);
         }
 

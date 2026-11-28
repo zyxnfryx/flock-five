@@ -102,8 +102,8 @@ namespace FlockFive.Editor
                     float btnW = wideW * 0.60f;
                     float y = h - 36f * s - safeBot[i] - btnH;
                     var btn = new Rect((w - btnW) * 0.5f, y, btnW, btnH);
-                    var aim = FlockFiveApp.UpgradeGloveSettle(btn);
-                    var letters = new Rect(btn.x + btn.width * 0.14f, btn.y + btn.height * 0.22f, btn.width * 0.72f, btn.height * 0.56f);
+                    var aim = FlockFiveApp.UpgradeGloveSettle(btn, s);
+                    var letters = FlockFiveApp.UpgradeFreeGlyph(btn);
                     float dh = FlockFiveApp.GloveDh(s);
                     var safe = new Rect(0f, 0f, w, h);
                     // Same seat as the upgrade coach: the pill is above the button,
@@ -144,12 +144,15 @@ namespace FlockFive.Editor
                         && (mid - aim).magnitude > 24f
                         && mid.y < chord.y - 8f
                         && (again - start).magnitude < 0.5f;
+                    bool travel0 = !FlockFiveApp.ClaimGloveTravelDone(0f);
+                    bool travel82 = FlockFiveApp.ClaimGloveTravelDone(0.82f);
                     Check("upgrade-glove-" + names[i],
-                        onButton && offFree && offTap && shortHop && bow
-                        && !FlockFiveApp.ClaimGloveTravelDone(0f)
-                        && FlockFiveApp.ClaimGloveTravelDone(0.82f),
+                        onButton && offFree && offTap && shortHop && bow && travel0 && travel82,
                         "aim " + aim + " start " + start + " apart " + apart.ToString("0")
-                        + " on " + onButton + " offTap " + offTap + " short " + shortHop + " bow " + bow);
+                        + " on " + onButton + " offFree " + offFree + " offTap " + offTap
+                        + " short " + shortHop + " bow " + bow
+                        + " travel0 " + travel0 + " travel82 " + travel82
+                        + " free " + letters + " body0 " + body0 + " body1 " + body1);
                 }
             }
             finally
