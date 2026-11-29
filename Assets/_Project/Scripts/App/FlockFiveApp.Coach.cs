@@ -6155,15 +6155,6 @@ namespace FlockFive
                 && Mathf.Abs(a.width - b.width) < 2f && Mathf.Abs(a.height - b.height) < 2f;
         }
 
-        static bool BandHits(Rect band, Rect[] art, int n)
-        {
-            for (int i = 0; i < n; i++)
-            {
-                if (art[i].width > 2f && art[i].height > 2f && band.Overlaps(art[i])) return true;
-            }
-            return false;
-        }
-
         // Below the rails, No Ads, coins, Goldie, and the LEVEL words. The lower
         // rim of the cake may pass behind the band.
         static float PhoneHomeBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
