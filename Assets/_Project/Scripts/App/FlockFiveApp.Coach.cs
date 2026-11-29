@@ -9412,6 +9412,13 @@ namespace FlockFive
 
         bool SplashHiveShown() => HiveReachable();
 
+        // The corner hive is not drawn in the first garden. Layout tests have
+        // no live app, so they take the centered seat too.
+        public static bool GardenHiveOnScreen()
+        {
+            return _app != null && _app.HiveReachable();
+        }
+
         // Clear middle of the splash: under the logo and the coin row, above the
         // play flower, inset from every rail button that shares that band.
         Rect SplashIntroBand(float s)

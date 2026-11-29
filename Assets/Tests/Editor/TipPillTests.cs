@@ -145,7 +145,10 @@ namespace FlockFive.Editor
                             if (art[a].width <= 2f || !framed.Overlaps(art[a])) continue;
                             // Brandon 2026-11-29: the phone garden band covers the hive
                             // (art 18). Birds and branches still fail.
-                            if (onPhone && a == 18) continue;
+                            // Phones cover the hive on purpose. iPad garden stays centered
+                            // in the first garden, where that corner button is not drawn.
+                            if (a == 18 && (onPhone || seats[seat] == "coach.line"
+                                || seats[seat] == "coach.rule" || seats[seat] == "gift.yours")) continue;
                             // The phone band is full width and sits above the bottom
                             // row, so it may cross the rows above that one.
                             if (onPhone && a < rowSlots)
@@ -549,6 +552,12 @@ namespace FlockFive.Editor
                         var gardenRule = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.rule");
                         var gardenGift = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "gift.yours");
                         int gardenCap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                        float column = TipPill.PlayColumnCenter(fieldW, fieldH, safe);
+                        bool centered = Mathf.Abs(gardenLine.center.x - column) <= 2f
+                            && Mathf.Abs(gardenRule.center.x - column) <= 2f
+                            && Mathf.Abs(gardenGift.center.x - column) <= 2f;
+                        Check(s == 0 ? "garden-center-820" : "garden-center-820-safe", centered,
+                            "pill " + gardenLine.center.x.ToString("0.0") + " column " + column.ToString("0.0"));
                         bool gardenKlass = gardenCap == TipPill.IpadGardenCap
                             && Mathf.Abs(gardenLine.height - TipPill.IpadGardenHeight) < 0.6f
                             && Mathf.Abs(gardenRule.height - gardenLine.height) < 0.6f

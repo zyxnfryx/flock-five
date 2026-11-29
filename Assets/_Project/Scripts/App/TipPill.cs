@@ -366,9 +366,33 @@ namespace FlockFive
             return Snap(seated);
         }
 
-        // iPad garden class. One height, cap 30, left of the hive and under the
-        // branches. Width runs as far as the art allows. The hive glove slides
-        // up that edge, above the pill.
+        // Horizontal center of the play-row limbs. That span is the playable
+        // column, not the pillar window around it.
+        public static float PlayColumnCenter(float fieldW, float fieldH, Rect safe)
+        {
+            var art = new Rect[CornerAnchor.GardenArtMax];
+            int n = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, false);
+            int rows = WorldBuilder.Rows * 2;
+            float x0 = fieldW;
+            float x1 = 0f;
+            int seen = 0;
+            for (int i = 0; i < n && i < rows; i++)
+            {
+                if (art[i].width < 2f) continue;
+                if (art[i].xMin < x0) x0 = art[i].xMin;
+                if (art[i].xMax > x1) x1 = art[i].xMax;
+                seen++;
+            }
+            if (seen == 0) return fieldW * 0.5f;
+            return (x0 + x1) * 0.5f;
+        }
+
+        // iPad garden class. One height, cap 30. The width is still whatever the
+        // art leaves at the bottom seat. That width is centered on the branch
+        // column. The first garden has no hive, so the old left-flush dodge
+        // looked lopsided. When the hive is up and the centered pill would
+        // cover it, the pill stays centered and moves above the hive. If that
+        // seat meets the gift wood or the birds, this size keeps the left seat.
         static Rect IpadGardenSeat(float fieldW, float fieldH, float safeBottom, Rect safe)
         {
             int height = IpadGardenHeight;
@@ -384,6 +408,25 @@ namespace FlockFive
             float y = low + 8f;
             float floor = fieldH - safeBottom - 4f;
             if (y + height > floor) y = Mathf.Max(4f, floor - height);
+            var left = IpadGardenLeft(art, n, y, height, fieldW);
+            float width = left.width;
+            float center = PlayColumnCenter(fieldW, fieldH, safe);
+            float x = center - width * 0.5f;
+            if (x < 0f) x = 0f;
+            if (x + width > fieldW) x = Mathf.Max(0f, fieldW - width);
+            var centered = new Rect(x, y, width, height);
+            bool hiveUp = FlockFiveApp.GardenHiveOnScreen();
+            if (!hiveUp || hive.width < 2f || hive.height < 2f || !centered.Overlaps(hive))
+                return Snap(centered);
+            float yLift = hive.yMin - 8f - height;
+            var lifted = new Rect(x, yLift, width, height);
+            bool clear = yLift >= 4f && lifted.yMax <= floor + 0.5f && !IpadGardenHitsWood(lifted, art, n, hive);
+            if (clear) return Snap(lifted);
+            return Snap(left);
+        }
+
+        static Rect IpadGardenLeft(Rect[] art, int n, float y, float height, float fieldW)
+        {
             float x0 = 0f;
             float x1 = fieldW;
             for (int pass = 0; pass < 4; pass++)
@@ -402,7 +445,17 @@ namespace FlockFive
                 if (!cut) break;
             }
             if (x1 < x0 + 48f) x1 = x0 + 48f;
-            return Snap(new Rect(x0, y, x1 - x0, height));
+            return new Rect(x0, y, x1 - x0, height);
+        }
+
+        static bool IpadGardenHitsWood(Rect pill, Rect[] art, int n, Rect hive)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (art[i].width < 2f || SameRect(art[i], hive)) continue;
+                if (pill.Overlaps(art[i])) return true;
+            }
+            return false;
         }
 
         static bool SameRect(Rect a, Rect b)
