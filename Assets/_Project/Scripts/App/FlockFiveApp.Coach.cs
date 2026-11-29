@@ -6027,7 +6027,10 @@ namespace FlockFive
         {
             var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
             int cap = TipPill.Cap(fieldH);
-            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+            // Brandon: iPad garden, coach, rule, and gift stay at cap 30.
+            if (IpadHomeField(fieldW, fieldH) && GardenTip(spot))
+                cap = TipPill.IpadGardenCap;
+            else if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
                 cap = TipPill.CapForHome(fieldH, pill.height);
             else if (pill.height + 1f < TipPill.Height(fieldH))
                 cap = TipPill.CapForPlate(fieldH, pill.height);
@@ -7250,8 +7253,10 @@ namespace FlockFive
         {
             if (string.IsNullOrEmpty(text)) return plate;
             // The phone band is one height for every tip. It does not grow.
-            if (TipPill.PhoneField(fieldW))
+            if (TipPill.PhoneField(fieldW)
+                || (IpadHomeField(fieldW, fieldH) && GardenTip(spot)))
             {
+                // Phones and the iPad garden class are one height. They do not grow.
                 plate = TipPill.Snap(plate);
                 TipPainted = plate;
                 TipPaintedSpot = spot ?? "";

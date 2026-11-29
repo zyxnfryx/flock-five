@@ -466,14 +466,27 @@ namespace FlockFive.Editor
                         var intro = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "home.intro");
                         var greet = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "adopt.greet");
                         var albumStay = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
+                        var gardenLine = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.line");
+                        var gardenRule = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.rule");
+                        var gardenGift = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "gift.yours");
+                        int gardenCap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                        bool gardenKlass = gardenCap == TipPill.IpadGardenCap
+                            && Mathf.Abs(gardenLine.height - TipPill.IpadGardenHeight) < 0.6f
+                            && Mathf.Abs(gardenRule.height - gardenLine.height) < 0.6f
+                            && Mathf.Abs(gardenGift.height - gardenLine.height) < 0.6f
+                            && Mathf.Abs(gardenRule.width - gardenLine.width) < 1.5f
+                            && Mathf.Abs(gardenGift.width - gardenLine.width) < 1.5f;
                         bool klass = hh == wantH && hc == wantC
                             && Mathf.Abs(intro.height - wantH) < 0.6f
                             && Mathf.Abs(greet.height - wantH) < 0.6f
-                            && Mathf.Abs(albumStay.height - TipPill.Height(fieldH)) < 0.6f;
+                            && Mathf.Abs(albumStay.height - TipPill.Height(fieldH)) < 0.6f
+                            && gardenKlass;
                         if (!klass)
                             same.Append(winW).Append(s == 0 ? " ipad-class " : "+safe ipad-class ")
                                 .Append(hh).Append("/").Append(hc)
                                 .Append(" intro ").Append(intro.height.ToString("0"))
+                                .Append(" garden ").Append(gardenCap)
+                                .Append("/").Append(gardenLine.height.ToString("0"))
                                 .Append("; ");
                     }
                     for (int t = 0; t < tips.Count; t++)

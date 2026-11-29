@@ -84,6 +84,10 @@ namespace FlockFive
         // Flush 820 home plate only. 20 px leaves "Tap poker to bet them."
         // outside a 371 px box. 14 px makes that box about 383.
         public const float HomeFlushTextPad = 14f;
+        // Brandon: iPad garden, coach, rule, and gift tips. Cap 30, full wording.
+        // One height for that class, tall enough for two rows at this cap.
+        public const int IpadGardenCap = 30;
+        public static int IpadGardenHeight => Mathf.CeilToInt(TwoLineBlock(IpadGardenCap) + 8f);
         public const float PhoneRadiusMin = 17f;
         public const float PhoneRadiusMax = 20f;
 
@@ -335,6 +339,8 @@ namespace FlockFive
         // the branches (the gift coach sits under the Watch disc).
         public static Rect PlaceGarden(float fieldW, float fieldH, float safeBottom, Rect safe, float belowY)
         {
+            if (FlockFiveApp.IpadHomeField(fieldW, fieldH))
+                return IpadGardenSeat(fieldW, fieldH, safeBottom, safe);
             var pill = Place(fieldW, fieldH, safeBottom, Band.Floor);
             CornerAnchor.GardenArtSpan(fieldW, fieldH, safe, out _, out float artBottom, out _);
             float air = Mathf.Max(6f, ClearGap(fieldH) * 0.35f);
@@ -358,6 +364,51 @@ namespace FlockFive
                 seated = new Rect(seated.x, y, seated.width, floorH);
             }
             return Snap(seated);
+        }
+
+        // iPad garden class. One height, cap 30, left of the hive and under the
+        // branches. Width runs as far as the art allows. The hive glove slides
+        // up that edge, above the pill.
+        static Rect IpadGardenSeat(float fieldW, float fieldH, float safeBottom, Rect safe)
+        {
+            int height = IpadGardenHeight;
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
+            var art = new Rect[CornerAnchor.GardenArtMax];
+            int n = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, true);
+            float low = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (art[i].width < 2f || SameRect(art[i], hive)) continue;
+                if (art[i].yMax > low) low = art[i].yMax;
+            }
+            float y = low + 8f;
+            float floor = fieldH - safeBottom - 4f;
+            if (y + height > floor) y = Mathf.Max(4f, floor - height);
+            float x0 = 0f;
+            float x1 = fieldW;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                var pill = new Rect(x0, y, Mathf.Max(8f, x1 - x0), height);
+                bool cut = false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (art[i].width < 2f || !pill.Overlaps(art[i])) continue;
+                    if (art[i].center.x >= pill.center.x)
+                        x1 = Mathf.Min(x1, art[i].xMin - 4f);
+                    else
+                        x0 = Mathf.Max(x0, art[i].xMax + 4f);
+                    cut = true;
+                }
+                if (!cut) break;
+            }
+            if (x1 < x0 + 48f) x1 = x0 + 48f;
+            return Snap(new Rect(x0, y, x1 - x0, height));
+        }
+
+        static bool SameRect(Rect a, Rect b)
+        {
+            return Mathf.Abs(a.x - b.x) < 1.5f && Mathf.Abs(a.y - b.y) < 1.5f
+                && Mathf.Abs(a.width - b.width) < 1.5f && Mathf.Abs(a.height - b.height) < 1.5f;
         }
 
         // Full width, lifted so the ground pill does not meet the corner hive.
