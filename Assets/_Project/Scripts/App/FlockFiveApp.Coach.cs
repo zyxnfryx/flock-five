@@ -260,7 +260,53 @@ namespace FlockFive
                         + " chose " + (chosen.FromLeft ? "left" : "right"));
                 }
             }
-            return chosen;
+            return SeatPokerHand(chosen, target, playW, playH, top, bot);
+        }
+
+        // Side poke, fingertip on the icon's near edge. The rest frame drawn at
+        // that pivot hangs into the icon, so the pivot steps out until both dips
+        // miss it. The hand then drops until it is under the full-width coins plate.
+        static CoachTapPose SeatPokerHand(CoachTapPose pose, Rect target, float playW, float playH, float top, float bot)
+        {
+            float yMin = playH - bot;
+            float yMax = playH - top;
+            var safe = new Rect(0f, yMin, playW, Mathf.Max(2f, yMax - yMin));
+            var poker = SettledRailIcon(playW, playH, safe, true, 2);
+            if (poker.width < 2f || !target.Overlaps(poker)) return pose;
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            float over = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                float past = pose.FromLeft
+                    ? box.xMax - (target.xMin - 0.05f)
+                    : (target.xMax + 0.05f) - box.xMin;
+                if (past > over) over = past;
+            }
+            if (over > 0f)
+            {
+                float dx = pose.FromLeft ? -over : over;
+                pose.End.x += dx;
+                pose.Rest.x += dx;
+            }
+            var plate = TipFrame(playW, playH, safe, "home.poker");
+            for (int i = 0; i < 48; i++)
+            {
+                bool hit = false;
+                float low = 0f;
+                for (int dip = 0; dip <= 1; dip++)
+                {
+                    var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                    if (box.yMax > low) low = box.yMax;
+                    if (plate.width > 2f && box.Overlaps(plate)) hit = true;
+                }
+                if (!hit || low > bot - 2f) break;
+                pose.End.y += 4f;
+                pose.Rest.y += 4f;
+            }
+            pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+            return pose;
         }
 
         // The sprite hangs past the fingertip, and the press widens it. Place the
@@ -5959,10 +6005,7 @@ namespace FlockFive
                 var plate = floor;
                 if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
                     plate.height = HomeTipHeight(fieldW, fieldH, safe);
-                plate = HomePageSeat(fieldW, fieldH, safe, plate);
-                if (spot == "home.poker")
-                    plate = SeatPokerPlate(plate, fieldW, fieldH, safe);
-                return plate;
+                return HomePageSeat(fieldW, fieldH, safe, plate);
             }
             return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
@@ -6135,30 +6178,6 @@ namespace FlockFive
             if (daily.width > 2f && y < daily.yMax && gloveCol > x0 && x1 - gloveCol >= 80f)
                 x0 = gloveCol;
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
-        }
-
-        // The poker lesson keeps the side poke, fingertip on the icon's near edge.
-        // The coins plate stops before that hand so the words are not under it.
-        static Rect SeatPokerPlate(Rect plate, float fieldW, float fieldH, Rect safe)
-        {
-            var poker = SettledRailIcon(fieldW, fieldH, safe, true, 2);
-            if (poker.width < 2f || plate.width < 8f) return plate;
-            var pose = CoachTapSide(poker, default, fieldW, fieldH, safe, default, default, default);
-            float dh = GloveDh(DeviceFit.Ui(fieldW, fieldH));
-            float left = plate.xMax;
-            bool row = false;
-            for (int dip = 0; dip <= 1; dip++)
-            {
-                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
-                if (box.yMax < plate.y + 1f || box.yMin > plate.yMax - 1f) continue;
-                row = true;
-                if (box.xMin < left) left = box.xMin;
-            }
-            if (!row) return plate;
-            float x1 = left - 4f;
-            if (x1 >= plate.xMax - 0.5f) return plate;
-            if (x1 - plate.x < 48f) x1 = plate.x + 48f;
-            return new Rect(plate.x, plate.y, x1 - plate.x, plate.height);
         }
 
         // Bee, badger, and the popup coaches: under the top HUD on their own page.
