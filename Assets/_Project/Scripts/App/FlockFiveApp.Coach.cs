@@ -6101,6 +6101,8 @@ namespace FlockFive
                 y = PhonePokerBandY(fieldW, fieldH, safe, band.height, floor);
             else if (spot == "album.coach")
                 y = PhoneAlbumBandY(fieldW, fieldH, safe, band.height, floor);
+            else if (spot == "home.poker")
+                y = PhoneHomePokerBandY(fieldW, fieldH, safe, band.height, floor);
             else if (HomePageTip(spot))
                 y = PhoneHomeBandY(fieldW, fieldH, safe, band.height, floor);
             else
@@ -6162,6 +6164,22 @@ namespace FlockFive
             CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
             float y = hive.yMin - 4f - height;
             if (y < above + 4f) y = above + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
+        }
+
+        // Same home band, lifted so it ends above the DEAL square. That square is
+        // the poker-page button, and the home.poker tip is checked against it.
+        // LEVEL words may still show through. Cards, rails, and Goldie stay clear.
+        static float PhoneHomePokerBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            float y = PhoneHomeBandY(fieldW, fieldH, safe, height, floor);
+            var deal = PokerDealRect(fieldW, fieldH, safe);
+            if (deal.width > 2f && y + height > deal.yMin - 4f)
+                y = deal.yMin - 4f - height;
+            var cards = PokerHandRow(fieldW, fieldH, safe);
+            if (cards.width > 2f && y < cards.yMax + 4f)
+                y = cards.yMax + 4f;
             if (y + height > floor) y = floor - height;
             return y;
         }
