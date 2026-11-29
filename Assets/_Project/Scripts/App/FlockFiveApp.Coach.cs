@@ -260,38 +260,7 @@ namespace FlockFive
                         + " chose " + (chosen.FromLeft ? "left" : "right"));
                 }
             }
-            // Home poker. The side poke shares a row with the coins plate.
-            // Point up from under the icon so both frames stay in the rail column.
-            if (TryPokerBelow(ref chosen, target, playW, playH, top, bot))
-                return chosen;
             return chosen;
-        }
-
-        // Both dips drawn at the fingertip, the way the plate test measures them.
-        static bool PoseHitsPlate(CoachTapPose pose, Rect block, float s)
-        {
-            if (block.width < 2f || block.height < 2f) return false;
-            float dh = GloveDh(s);
-            var rest = GlovePaintedBox(pose.End, pose.Angle, dh, 0f, pose.Mirror);
-            var press = GlovePaintedBox(pose.End, pose.Angle, dh, 1f, pose.Mirror);
-            return rest.Overlaps(block) || press.Overlaps(block);
-        }
-
-        static bool TryPokerBelow(ref CoachTapPose pose, Rect target, float playW, float playH,
-            float top, float bot)
-        {
-            float yMin = playH - bot;
-            float yMax = playH - top;
-            var safe = new Rect(0f, yMin, playW, Mathf.Max(2f, yMax - yMin));
-            var poker = SettledRailIcon(playW, playH, safe, true, 2);
-            if (poker.width < 2f || !target.Overlaps(poker)) return false;
-            var plate = TipFrame(playW, playH, safe, "home.poker");
-            if (!TryCoachTapDown(target, playW, playH, top, bot, plate, default, default, default, default, out var down))
-                return false;
-            float s = DeviceFit.Ui(playW, playH);
-            if (PoseHitsPlate(down, plate, s) || PoseHitsPlate(down, poker, s)) return false;
-            pose = down;
-            return true;
         }
 
         // The sprite hangs past the fingertip, and the press widens it. Place the
@@ -5990,7 +5959,10 @@ namespace FlockFive
                 var plate = floor;
                 if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
                     plate.height = HomeTipHeight(fieldW, fieldH, safe);
-                return HomePageSeat(fieldW, fieldH, safe, plate);
+                plate = HomePageSeat(fieldW, fieldH, safe, plate);
+                if (spot == "home.poker")
+                    plate = SeatPokerPlate(plate, fieldW, fieldH, safe);
+                return plate;
             }
             return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
@@ -6163,6 +6135,30 @@ namespace FlockFive
             if (daily.width > 2f && y < daily.yMax && gloveCol > x0 && x1 - gloveCol >= 80f)
                 x0 = gloveCol;
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
+        }
+
+        // The poker lesson keeps the side poke, fingertip on the icon's near edge.
+        // The coins plate stops before that hand so the words are not under it.
+        static Rect SeatPokerPlate(Rect plate, float fieldW, float fieldH, Rect safe)
+        {
+            var poker = SettledRailIcon(fieldW, fieldH, safe, true, 2);
+            if (poker.width < 2f || plate.width < 8f) return plate;
+            var pose = CoachTapSide(poker, default, fieldW, fieldH, safe, default, default, default);
+            float dh = GloveDh(DeviceFit.Ui(fieldW, fieldH));
+            float left = plate.xMax;
+            bool row = false;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                if (box.yMax < plate.y + 1f || box.yMin > plate.yMax - 1f) continue;
+                row = true;
+                if (box.xMin < left) left = box.xMin;
+            }
+            if (!row) return plate;
+            float x1 = left - 4f;
+            if (x1 >= plate.xMax - 0.5f) return plate;
+            if (x1 - plate.x < 48f) x1 = plate.x + 48f;
+            return new Rect(plate.x, plate.y, x1 - plate.x, plate.height);
         }
 
         // Bee, badger, and the popup coaches: under the top HUD on their own page.

@@ -459,19 +459,28 @@ namespace FlockFive
             return lone && words >= 3;
         }
 
-        // Class size. More rows when two do not fit, on word boundaries, with no
-        // orphan word. The face does not step down.
+        // The width WrapClass last filled. Draw and the line check both read this
+        // after PaintSize, so a short wrap cannot hide a narrower measure.
+        public static float LastWrapWidth;
+
+        // Class size. Rows fill fitW, the content width. An authored break stays
+        // when each of its rows fits. Otherwise words pack left to right until
+        // the next word would pass fitW. The face does not step down.
         public static string WrapClass(GUIStyle style, string text, float fitW, int cap)
         {
+            LastWrapWidth = fitW;
             if (string.IsNullOrEmpty(text)) return "";
+            if (fitW < 8f) fitW = 8f;
             string prefer = PreferBreak(text);
             if (prefer != text && CaptionLayout.ShownFits(style, prefer, fitW, cap) && !OrphanLine(prefer))
                 return prefer;
             if (CaptionLayout.ShownFits(style, text, fitW, cap) && !OrphanLine(text))
                 return text;
-            string fallback = text;
-            int capLines = LineCap;
-            for (int k = 1; k <= capLines; k++)
+            string filled = FillRows(style, text, fitW, cap);
+            if (CaptionLayout.ShownFits(style, filled, fitW, cap) && WholeWords(text, filled) && !OrphanLine(filled))
+                return filled;
+            string fallback = filled;
+            for (int k = 2; k <= LineCap; k++)
             {
                 string rows = CaptionLayout.ForceRows(style, text, cap, k);
                 if (string.IsNullOrEmpty(rows)) continue;
@@ -480,13 +489,35 @@ namespace FlockFive
                 if (CaptionLayout.ShownFits(style, rows, fitW, cap) && WholeWords(text, rows) && !OrphanLine(rows))
                     return rows;
             }
-            for (int k = 1; k <= capLines; k++)
-            {
-                string rows = CaptionLayout.ForceRows(style, text, cap, k);
-                if (CaptionLayout.ShownFits(style, rows, fitW, cap) && WholeWords(text, rows))
-                    return rows;
-            }
             return fallback;
+        }
+
+        // One row holds every next word that still measures <= fitW.
+        static string FillRows(GUIStyle style, string text, float fitW, int cap)
+        {
+            var words = new string[48];
+            int n = TakeTipWords(text, words);
+            if (n <= 0) return text ?? "";
+            var sb = new System.Text.StringBuilder();
+            string row = "";
+            for (int i = 0; i < n; i++)
+            {
+                string trial = row.Length == 0 ? words[i] : row + " " + words[i];
+                if (row.Length > 0 && CaptionLayout.LineWidth(style, trial, cap) > fitW + 0.5f)
+                {
+                    if (sb.Length > 0) sb.Append('\n');
+                    sb.Append(row);
+                    row = words[i];
+                }
+                else
+                    row = trial;
+            }
+            if (row.Length > 0)
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(row);
+            }
+            return sb.ToString();
         }
 
         // A one-word row joins the neighbor when that row still fits fitW.

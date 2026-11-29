@@ -222,9 +222,12 @@ namespace FlockFive.Editor
                         if (!sized) lineBad.Append("size ");
                         if (!tall) lineBad.Append("tall ");
                         if (orphan) lineBad.Append("orphan ");
-                        lineBad.Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
+                        lineBad.Append("wrap ").Append(TipPill.LastWrapWidth.ToString("0"))
+                            .Append(" content ").Append(content.ToString("0"))
+                            .Append(" wide ").Append(wide.ToString("0"))
                             .Append(" px ").Append(drawPx).Append("/").Append(cap)
-                            .Append(" h ").Append(pill.height.ToString("0")).Append("/").Append(need.ToString("0"))
+                            .Append(" need ").Append(need.ToString("0"))
+                            .Append(" avail ").Append(pill.height.ToString("0"))
                             .Append(" ").Append(shown.Replace("\n", " / ")).Append("; ");
                     }
                 }
