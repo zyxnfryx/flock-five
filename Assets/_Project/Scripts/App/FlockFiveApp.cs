@@ -13308,7 +13308,7 @@ namespace FlockFive
             if (_welcomeOpen) DrawWelcome(s);
             if (_dailyOpen && !_dailyPayHold && _dailyCloseAt < 0f) DrawDailyClaimLine(s);
             StartupTrace.Lap("L.Daily2");
-            if (_welcomeGlove || (_dailyIntroLive && _dailyOpen && !_dailyAskOpen && !_dailyPayHold && _dailyCloseAt < 0f))
+            if (_welcomeGlove || (_dailyIntroLive && _dailyOpen && !_dailyAskOpen && !_dailyPayHold && _dailyCloseAt < 0f && !DailyBonus.ClaimedToday))
                 DrawTutorOverlay(s);
             if (_avatarRename) DrawAvatarRename(s);
             PaintHomeGear();

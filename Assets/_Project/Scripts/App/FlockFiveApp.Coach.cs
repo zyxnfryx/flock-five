@@ -2620,6 +2620,16 @@ namespace FlockFive
             }
             if (_dailyIntroLive)
             {
+                // The claim plate flips to Claimed in the same frame the spin
+                // starts. The tip and the glove leave with that word.
+                if (_dailyOpen && DailyBonus.ClaimedToday)
+                {
+                    _gloveVis = false;
+                    DropGlovePress();
+                    if (string.Equals(_cueLine, DailyClaimLine))
+                        _cueLine = null;
+                    return;
+                }
                 float handS = DeviceFit.Ui();
                 bool onClaim = _dailyOpen;
                 // First frame the card is up. The gift tap just faded the hand on the
@@ -6325,6 +6335,33 @@ namespace FlockFive
             return new Rect(x, y, tagW, tagH);
         }
 
+        // Nameplate under the home bird at the high hover, swept through the
+        // hop, the glide, and the landing rise, then padded 4 px. The still
+        // perch box sits on the twig and misses the frames where "Goldie"
+        // rides up into the flush 820 pill (about y 262–290).
+        public static Rect HomeGoldieAnimatedUnion(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float icon = HomeAvatarBirdPx(h);
+            float half = icon * 0.5f;
+            float title = TopHudBox(h, safe, 0f) + (56f * 2f + 4f) * s;
+            float birdTop = title + half + 8f * s;
+            float plateH = 28f * s * 0.65f;
+            float plateW = Mathf.Max(54f * s * 0.65f, icon * 0.92f * 0.65f);
+            // AvatarPlateRect hangs the tag under the quad. The opaque body
+            // ends higher, which is the plate the stills show near y 262.
+            float hung = birdTop + half + s;
+            float up = Mathf.Max(icon * 0.16f, Mathf.Max(22f * s, 10f * s)) + icon * 0.35f;
+            float down = icon * 0.02f;
+            float y0 = hung - up;
+            float y1 = hung + plateH + down;
+            var tag = HomeGoldieRect(w, h, safe);
+            float x = tag.width > 2f ? tag.x : w - plateW - 8f * s;
+            float width = tag.width > 2f ? Mathf.Max(tag.width, plateW) : plateW;
+            const float pad = 4f;
+            return new Rect(x - pad, y0 - pad, width + pad * 2f, (y1 - y0) + pad * 2f);
+        }
+
         // LEVEL words on the play disc. The lower rim of the cake is not this rect.
         public static Rect LevelWordRect(float w, float h, Rect safe)
         {
@@ -6462,20 +6499,23 @@ namespace FlockFive
 
         static Rect ClearHomeName(Rect seat, float fieldW, float fieldH, Rect safe)
         {
-            var tag = HomeGoldieRect(fieldW, fieldH, safe);
+            var tag = HomeGoldieAnimatedUnion(fieldW, fieldH, safe);
             if (tag.width < 2f) return seat;
             float gap = tag.yMin - seat.yMax;
-            if (gap >= 4f || seat.yMin >= tag.yMax + 4f) return seat;
+            if (gap >= 4f || seat.yMin >= tag.yMax) return seat;
             if (seat.xMax <= tag.xMin - 4f || seat.xMin >= tag.xMax + 4f) return seat;
             var words = LevelWordRect(fieldW, fieldH, safe);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
-            var perch = HomePerchRect(fieldW, fieldH, safe);
-            float down = tag.yMax + 4f;
+            var cake = SplashPress.LevelRect(fieldW, fieldH, safe);
+            // The union already includes its 4 px pad. Sit under it, above the cake.
+            // The coarse perch box fills this air; the nameplate is the keep-out.
+            // Ceil so a later pixel snap cannot step back onto the union.
+            float down = Mathf.Ceil(tag.yMax);
             var lower = new Rect(seat.x, down, seat.width, seat.height);
             bool downOk = lower.yMax <= fieldH - 4f
                 && (words.width < 2f || lower.yMax <= words.yMin - 4f)
                 && (coins.height < 2f || lower.yMin >= coins.yMax + 4f)
-                && (perch.height < 2f || !lower.Overlaps(perch));
+                && (cake.width < 2f || lower.yMax <= cake.yMin - 4f);
             if (downOk) return lower;
             float up = tag.yMin - 4f - seat.height;
             var higher = new Rect(seat.x, up, seat.width, seat.height);
@@ -10225,7 +10265,7 @@ namespace FlockFive
         void DrawDailyClaimLine(float s)
         {
             // The pay and the exit own the screen. A full-alpha claim line would sit on the fade.
-            if (!_dailyIntroLive || !_dailyOpen || _dailyAskOpen || _dailyPayHold || _dailyCloseAt >= 0f) return;
+            if (DailyBonus.ClaimedToday || !_dailyIntroLive || !_dailyOpen || _dailyAskOpen || _dailyPayHold || _dailyCloseAt >= 0f) return;
             DailyLayout(s, out var card, out var flower, out var board, out float band);
             var frame = DailyFrameOuter(card, board, band);
             float x0 = Mathf.Min(frame.x, flower.x);

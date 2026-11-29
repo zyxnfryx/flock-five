@@ -436,8 +436,18 @@ namespace FlockFive.Editor
                                 same.Append(winW).Append(" ").Append(id).Append(" hits coins; ");
                             continue;
                         }
+                        // Flush 820. The nameplate's hover union is the keep-out.
+                        // The coarse perch box fills the air between that tag and the cake.
+                        bool flushHome = winW == 820 && s == 0;
+                        if (flushHome)
+                        {
+                            var name = FlockFiveApp.HomeGoldieAnimatedUnion(fieldW, fieldH, safe);
+                            if (name.width > 2f && painted.Overlaps(name))
+                                same.Append(winW).Append(" ").Append(id).Append(" hits goldie-name; ");
+                        }
                         for (int k = 0; k < forbid.Length; k++)
                         {
+                            if (flushHome && k == 2) continue;
                             if (forbid[k].width > 2f && painted.Overlaps(forbid[k]))
                                 same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                                     .Append(" hits ").Append(k).Append("; ");
@@ -712,6 +722,22 @@ namespace FlockFive.Editor
                 betBody.Contains("PokerBetGloveAim(")
                 && betBody.Contains("CoachGloveBelow(")
                 && betBody.IndexOf("CoachTapAt(deal") < 0, "");
+            string claimCoach = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
+            string claimHome = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
+            int claimDraw = claimCoach.IndexOf("void DrawDailyClaimLine(");
+            int claimGuard = claimDraw >= 0 ? claimCoach.IndexOf("DailyBonus.ClaimedToday", claimDraw) : -1;
+            Check("claim-hides-tip-and-glove",
+                claimGuard > claimDraw
+                && claimHome.Contains("&& !DailyBonus.ClaimedToday")
+                && claimCoach.Contains("if (_dailyOpen && DailyBonus.ClaimedToday)"),
+                "draw " + claimGuard);
+            DailyBonus.TestDropMemory();
+            DailyBonus.Boot();
+            bool beforeClaim = !DailyBonus.ClaimedToday && DailyBonus.OfferReady;
+            DailyBonus.TestLand(500, true);
+            bool afterClaim = DailyBonus.ClaimedToday && !DailyBonus.OfferReady;
+            DailyBonus.TestDropMemory();
+            Check("claim-plate-flips-before-the-cue", beforeClaim && afterClaim, "before " + beforeClaim + " after " + afterClaim);
             if (fail > 0) throw new System.Exception("tip-pill " + fail);
         }
 
