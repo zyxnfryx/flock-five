@@ -413,10 +413,81 @@ namespace FlockFive
         // Fixed cap. At most two lines. Authored breaks stay when each row fits.
         public static string Shown(GUIStyle style, string text, float innerW, int cap)
         {
-            if (string.IsNullOrEmpty(text)) return text ?? "";
-            int size = cap < 1 ? 1 : cap;
-            var fit = CaptionLayout.FitBanner(style, text, innerW, size, MaxLines);
-            return string.IsNullOrEmpty(fit.Shown) ? text : fit.Shown;
+            PaintSize(style, text, innerW, cap, out string shown);
+            return shown;
+        }
+
+        // The garden pickup reads as two even lines. A three-line fold leaves
+        // "pick" on a line by itself.
+        public const string BranchPickup = "Tap a branch to pick up its top birds.";
+        public const string BranchPickupLines = "Tap a branch to pick up\nits top birds.";
+
+        static string PreferBreak(string text)
+        {
+            if (text == BranchPickup) return BranchPickupLines;
+            return text ?? "";
+        }
+
+        // Font the plate actually draws. Shrinks until every wrapped line,
+        // plus its outline, sits inside contentW. Words stay whole.
+        public static int PaintSize(GUIStyle style, string text, float contentW, int cap, out string shown)
+        {
+            int px = cap < 1 ? 1 : cap;
+            int floor = 12;
+            if (floor > px) floor = px;
+            shown = PreferBreak(text);
+            while (px >= floor)
+            {
+                int ring = Outline(px);
+                float fitW = contentW - ring * 2f;
+                if (fitW < 24f) fitW = contentW > 8f ? contentW : 8f;
+                string seed = PreferBreak(text);
+                if (seed == BranchPickupLines)
+                {
+                    if (CaptionLayout.ShownFits(style, seed, fitW, px))
+                    {
+                        shown = seed;
+                        return px;
+                    }
+                }
+                else
+                {
+                    var fit = CaptionLayout.FitBanner(style, seed, fitW, px, MaxLines);
+                    shown = string.IsNullOrEmpty(fit.Shown) ? seed : fit.Shown;
+                    int use = fit.Font > 0 && fit.Font < px ? fit.Font : px;
+                    if (use != px)
+                    {
+                        px = use;
+                        continue;
+                    }
+                    if (CaptionLayout.ShownFits(style, shown, fitW, px) && WholeWords(text, shown))
+                        return px;
+                }
+                if (px <= floor) break;
+                px--;
+            }
+            if (px < 1) px = 1;
+            return px;
+        }
+
+        public static float WidestLine(GUIStyle style, string shown, int font)
+        {
+            float wide = 0f;
+            if (string.IsNullOrEmpty(shown)) return wide;
+            int i = 0;
+            while (i <= shown.Length)
+            {
+                int j = shown.IndexOf('\n', i);
+                if (j < 0) j = shown.Length;
+                if (j > i)
+                {
+                    float w = CaptionLayout.LineWidth(style, shown.Substring(i, j - i), font);
+                    if (w > wide) wide = w;
+                }
+                if (j >= shown.Length) break;
+                i = j + 1;
+            }
+            return wide;
         }
 
         public static int CountLines(string shown)

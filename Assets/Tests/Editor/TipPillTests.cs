@@ -183,6 +183,42 @@ namespace FlockFive.Editor
             }
             DeviceFit.TestWindow = keepFit;
             Check("every-tip", bad.Length == 0, bad.ToString());
+            var lineBad = new StringBuilder();
+            var styleFit = FlockFiveApp.CoachCaptionStyle();
+            for (int d = 0; d < windows.Length; d++)
+            {
+                int winW = windows[d].x;
+                int winH = windows[d].y;
+                PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                DeviceFit.TestWindow = fieldW / (float)fieldH;
+                int safes = winW == 820 ? 2 : 1;
+                for (int s = 0; s < safes; s++)
+                {
+                    float safeBot = s == 0 ? 0f : 34f;
+                    float safeTop = s == 0 ? 0f : 59f;
+                    var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                    for (int t = 0; t < tips.Count; t++)
+                    {
+                        string text = tips[t];
+                        string spot = TipTextSpot(text);
+                        int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, spot);
+                        var pill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spot);
+                        float content = TipPill.InnerWidth(pill, cap);
+                        int drawPx = TipPill.PaintSize(styleFit, text, content, cap, out string shown);
+                        float wide = TipPill.WidestLine(styleFit, shown, drawPx);
+                        bool words = TipPill.WholeWords(text, shown);
+                        bool pickup = text == TipPill.BranchPickup;
+                        bool even = !pickup || shown == TipPill.BranchPickupLines;
+                        if (wide <= content + 0.5f && words && even && drawPx >= 12) continue;
+                        lineBad.Append(winW).Append(s == 0 ? " " : "+safe ")
+                            .Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
+                            .Append(" px ").Append(drawPx).Append(" ")
+                            .Append(shown.Replace("\n", " / ")).Append("; ");
+                    }
+                }
+            }
+            DeviceFit.TestWindow = keepFit;
+            Check("line-fits-content", lineBad.Length == 0, lineBad.ToString());
             var giftBad = new StringBuilder();
             var same = new StringBuilder();
             string coachSrc = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
@@ -468,6 +504,32 @@ namespace FlockFive.Editor
                 && betBody.Contains("CoachGloveBelow(")
                 && betBody.IndexOf("CoachTapAt(deal") < 0, "");
             if (fail > 0) throw new System.Exception("tip-pill " + fail);
+        }
+
+        static string TipTextSpot(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "coach.line";
+            if (text.IndexOf("Tap a branch to pick", System.StringComparison.Ordinal) >= 0) return "coach.line";
+            if (text.IndexOf("Tap Daily", System.StringComparison.Ordinal) >= 0) return "home.daily";
+            if (text.IndexOf("followed you home", System.StringComparison.Ordinal) >= 0
+                || text.IndexOf("Tap your bird", System.StringComparison.Ordinal) >= 0) return "adopt.greet";
+            if (text.IndexOf("back button", System.StringComparison.Ordinal) >= 0) return "poker.back";
+            if (text.IndexOf("poker", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Deal", System.StringComparison.Ordinal) >= 0
+                || text.IndexOf("bet", System.StringComparison.OrdinalIgnoreCase) >= 0) return "home.poker";
+            if (text.IndexOf("unlock your bonus", System.StringComparison.Ordinal) >= 0) return "ad.hand";
+            if (text.IndexOf("It's yours", System.StringComparison.Ordinal) >= 0
+                || text.IndexOf("It’s yours", System.StringComparison.Ordinal) >= 0) return "gift.yours";
+            if (text.IndexOf("restart", System.StringComparison.OrdinalIgnoreCase) >= 0) return "restart.ask";
+            if (text.IndexOf("VIP", System.StringComparison.Ordinal) >= 0) return "vip.welcome";
+            if (text.IndexOf("card", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Upgrade", System.StringComparison.Ordinal) >= 0
+                || text.IndexOf("page", System.StringComparison.OrdinalIgnoreCase) >= 0) return "album.coach";
+            if (text.IndexOf("honey", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("comb", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Badger", System.StringComparison.Ordinal) >= 0) return "badger.caption";
+            if (text.IndexOf("hive", System.StringComparison.OrdinalIgnoreCase) >= 0) return "home.intro";
+            return "coach.line";
         }
     }
 }

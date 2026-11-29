@@ -5917,6 +5917,19 @@ namespace FlockFive
             return spot == "coach.line" || spot == "coach.rule" || spot == "gift.yours";
         }
 
+        // The point size DrawTipFamily starts from. A short plate on iPad home
+        // uses the home class. PaintSize may still step down so the line fits.
+        public static int TipCap(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
+            int cap = TipPill.Cap(fieldH);
+            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+                cap = TipPill.CapForHome(fieldH, pill.height);
+            else if (pill.height + 1f < TipPill.Height(fieldH))
+                cap = TipPill.CapForPlate(fieldH, pill.height);
+            return cap;
+        }
+
         // The plate a tip paints. Screen size and safe area are the only inputs.
         public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
         {
@@ -6232,11 +6245,7 @@ namespace FlockFive
                 _tipLastSpot = spot;
                 _tipOut = 0f;
             }
-            int cap = TipPill.Cap(fieldH);
-            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
-                cap = TipPill.CapForHome(fieldH, pill.height);
-            else if (pill.height + 1f < TipPill.Height(fieldH))
-                cap = TipPill.CapForPlate(fieldH, pill.height);
+            int cap = TipCap(fieldW, fieldH, safe, spot);
             float rad = TipPill.Radius(fieldH);
             float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
             if (rad > limit) rad = Mathf.Max(2f, limit);
@@ -6256,22 +6265,22 @@ namespace FlockFive
             if (snug.Font < 0) cap = TipPill.Cap(fieldH);
             try
             {
-                st.fontSize = cap;
+                float colW = TipPill.InnerWidth(pill, cap);
+                int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
+                st.fontSize = drawPx;
                 // Shown already broke on spaces. Leaving wrap on lets the
                 // label split a word that the measure thought would fit.
                 st.wordWrap = false;
                 st.alignment = TextAnchor.MiddleCenter;
                 st.fontStyle = FontStyle.Bold;
-                float colW = TipPill.InnerWidth(pill, cap);
-                string shown = TipPill.Shown(st, text, colW, cap);
-                int ring = TipPill.Outline(cap);
+                int ring = TipPill.Outline(drawPx);
                 var words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
                 DrawTapWaitGlove(shown, words, pill, fade);
                 var prevC = GUI.color;
                 GUI.color = Color.white;
                 StampBannerText(words, shown, st, fade, true, ring);
                 GUI.color = prevC;
-                KeepCaptionOnTop(1, pill, words, shown, cap, fade, ring);
+                KeepCaptionOnTop(1, pill, words, shown, drawPx, fade, ring);
             }
             finally
             {
