@@ -475,6 +475,7 @@ namespace FlockFive
             {
                 string rows = CaptionLayout.ForceRows(style, text, cap, k);
                 if (string.IsNullOrEmpty(rows)) continue;
+                rows = JoinOrphan(style, rows, fitW, cap);
                 fallback = rows;
                 if (CaptionLayout.ShownFits(style, rows, fitW, cap) && WholeWords(text, rows) && !OrphanLine(rows))
                     return rows;
@@ -486,6 +487,74 @@ namespace FlockFive
                     return rows;
             }
             return fallback;
+        }
+
+        // A one-word row joins the neighbor when that row still fits fitW.
+        static string JoinOrphan(GUIStyle style, string shown, float fitW, int cap)
+        {
+            if (string.IsNullOrEmpty(shown) || !OrphanLine(shown)) return shown;
+            var parts = new System.Collections.Generic.List<string>();
+            int i = 0;
+            while (i <= shown.Length)
+            {
+                int j = shown.IndexOf('\n', i);
+                if (j < 0) j = shown.Length;
+                if (j > i) parts.Add(shown.Substring(i, j - i));
+                if (j >= shown.Length) break;
+                i = j + 1;
+            }
+            bool moved = true;
+            while (moved)
+            {
+                moved = false;
+                for (int p = 0; p < parts.Count; p++)
+                {
+                    if (WordCount(parts[p]) != 1) continue;
+                    if (p > 0)
+                    {
+                        string joined = parts[p - 1] + " " + parts[p];
+                        if (CaptionLayout.ShownFits(style, joined, fitW, cap))
+                        {
+                            parts[p - 1] = joined;
+                            parts.RemoveAt(p);
+                            moved = true;
+                            break;
+                        }
+                    }
+                    if (p + 1 < parts.Count)
+                    {
+                        string joined = parts[p] + " " + parts[p + 1];
+                        if (CaptionLayout.ShownFits(style, joined, fitW, cap))
+                        {
+                            parts[p + 1] = joined;
+                            parts.RemoveAt(p);
+                            moved = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            var sb = new System.Text.StringBuilder();
+            for (int p = 0; p < parts.Count; p++)
+            {
+                if (p > 0) sb.Append('\n');
+                sb.Append(parts[p]);
+            }
+            return sb.ToString();
+        }
+
+        static int WordCount(string line)
+        {
+            int n = 0;
+            int k = 0;
+            while (k < line.Length)
+            {
+                while (k < line.Length && line[k] == ' ') k++;
+                if (k >= line.Length) break;
+                n++;
+                while (k < line.Length && line[k] != ' ') k++;
+            }
+            return n;
         }
 
         // Plate height for `lines` at the class face. Two lines keep the class
@@ -524,13 +593,13 @@ namespace FlockFive
             return new Rect(plate.x, y, plate.width, h);
         }
 
-        // Font the plate draws. Always the class cap. WrapClass adds rows.
+        // Font the plate draws. Always the class cap. The wrap uses contentW,
+        // the same inner width the line check and the label use.
         public static int PaintSize(GUIStyle style, string text, float contentW, int cap, out string shown)
         {
             int px = cap < 1 ? 1 : cap;
-            int ring = Outline(px);
-            float fitW = contentW - ring * 2f;
-            if (fitW < 24f) fitW = contentW > 8f ? contentW : 8f;
+            float fitW = contentW;
+            if (fitW < 8f) fitW = 8f;
             shown = WrapClass(style, text, fitW, px);
             return px;
         }

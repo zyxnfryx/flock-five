@@ -260,9 +260,9 @@ namespace FlockFive
                         + " chose " + (chosen.FromLeft ? "left" : "right"));
                 }
             }
-            // Home poker. A side poke lands on the coins plate. Point up from
-            // under the icon, in the rail column, so the hand misses the words.
-            if (TryPokerBelow(ref chosen, target, playW, playH, top, bot, home, restart, giftX))
+            // Home poker. The side poke shares a row with the coins plate.
+            // Point up from under the icon so both frames stay in the rail column.
+            if (TryPokerBelow(ref chosen, target, playW, playH, top, bot))
                 return chosen;
             return chosen;
         }
@@ -278,18 +278,17 @@ namespace FlockFive
         }
 
         static bool TryPokerBelow(ref CoachTapPose pose, Rect target, float playW, float playH,
-            float top, float bot, Rect home, Rect restart, Rect giftX)
+            float top, float bot)
         {
             float yMin = playH - bot;
             float yMax = playH - top;
             var safe = new Rect(0f, yMin, playW, Mathf.Max(2f, yMax - yMin));
             var poker = SettledRailIcon(playW, playH, safe, true, 2);
             if (poker.width < 2f || !target.Overlaps(poker)) return false;
-            float s = DeviceFit.Ui(playW, playH);
-            var plate = TipPlate(playW, playH, safe, "home.poker", PokerIntroLine);
-            if (!PoseHitsPlate(pose, plate, s)) return false;
-            if (!TryCoachTapDown(target, playW, playH, top, bot, plate, default, home, restart, giftX, out var down))
+            var plate = TipFrame(playW, playH, safe, "home.poker");
+            if (!TryCoachTapDown(target, playW, playH, top, bot, plate, default, default, default, default, out var down))
                 return false;
+            float s = DeviceFit.Ui(playW, playH);
             if (PoseHitsPlate(down, plate, s) || PoseHitsPlate(down, poker, s)) return false;
             pose = down;
             return true;
@@ -6231,7 +6230,8 @@ namespace FlockFive
             float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
             float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
             var safe = PhoneArea.Safe;
-            var pill = TipPlate(fieldW, fieldH, safe, spot, text);
+            var pill = PaintTipRect(fieldW, fieldH, safe, spot);
+            pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
@@ -7078,11 +7078,15 @@ namespace FlockFive
             return pill;
         }
 
-        // The plate DrawTipFamily paints. Class height when two rows fit. A longer
-        // wrap grows the plate inside the clear band. The face stays at TipCap.
+        // The plate DrawTipFamily paints. Starts from TipFrame. Class height when
+        // two rows fit the inner width. A longer wrap grows inside the clear band.
         public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
         {
-            var plate = TipFrame(fieldW, fieldH, safe, spot);
+            return GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+        }
+
+        public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
+        {
             if (string.IsNullOrEmpty(text)) return plate;
             int cap = TipCap(fieldW, fieldH, safe, spot);
             var style = CoachCaptionStyle();

@@ -211,15 +211,20 @@ namespace FlockFive.Editor
                         bool wholeWords = TipPill.WholeWords(text, shown);
                         int rows = TipPill.CountLines(shown);
                         float need = TipPill.LinesHeight(cap, rows, klass.height);
+                        bool wideOk = wide <= content + 0.5f;
                         bool sized = drawPx == cap;
                         bool tall = pill.height + 0.5f >= need;
                         bool orphan = TipPill.OrphanLine(shown);
-                        if (wide <= content + 0.5f && wholeWords && sized && tall && !orphan) continue;
-                        lineBad.Append(winW).Append(s == 0 ? " " : "+safe ")
-                            .Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
+                        if (wideOk && wholeWords && sized && tall && !orphan) continue;
+                        lineBad.Append(winW).Append(s == 0 ? " " : "+safe ");
+                        if (!wideOk) lineBad.Append("wide ");
+                        if (!wholeWords) lineBad.Append("words ");
+                        if (!sized) lineBad.Append("size ");
+                        if (!tall) lineBad.Append("tall ");
+                        if (orphan) lineBad.Append("orphan ");
+                        lineBad.Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
                             .Append(" px ").Append(drawPx).Append("/").Append(cap)
                             .Append(" h ").Append(pill.height.ToString("0")).Append("/").Append(need.ToString("0"))
-                            .Append(orphan ? " orphan" : "")
                             .Append(" ").Append(shown.Replace("\n", " / ")).Append("; ");
                     }
                 }
@@ -443,11 +448,16 @@ namespace FlockFive.Editor
                         }
                         bool inside = FlockFiveApp.GloveInside(rest, 0f, safeGuiTop, fieldW, safeGuiBot)
                             && FlockFiveApp.GloveInside(press, 0f, safeGuiTop, fieldW, safeGuiBot);
+                        string[] banName = { "plate", "logo", "coins", "daily", "vip", "coin-slot", "hive", "poker", "home", "restart" };
                         bool banClear = true;
+                        string banHit = "";
                         for (int b = 0; b < ban.Length; b++)
                         {
                             if (ban[b].width > 2f && (rest.Overlaps(ban[b]) || press.Overlaps(ban[b])))
+                            {
                                 banClear = false;
+                                if (banHit.Length == 0) banHit = b < banName.Length ? banName[b] : b.ToString();
+                            }
                         }
                         if (who[c] == "daily" && coinInk.width > 2f
                             && (rest.Overlaps(coinInk) || press.Overlaps(coinInk)))
@@ -472,7 +482,18 @@ namespace FlockFive.Editor
                             && !targets[c].Contains(aim)
                             && inside && banClear && railSide && nearEdge;
                         if (!gloveClear)
-                            same.Append(winW).Append(s == 0 ? " glove " : "+safe glove ").Append(who[c]).Append("; ");
+                        {
+                            string why = banHit;
+                            if (rest.Overlaps(targets[c]) || press.Overlaps(targets[c])) why = why.Length == 0 ? "target" : why + "+target";
+                            if (!inside) why = why.Length == 0 ? "inside" : why + "+inside";
+                            if (!nearEdge) why = why.Length == 0 ? "near" : why + "+near";
+                            if (!railSide) why = why.Length == 0 ? "rail" : why + "+rail";
+                            same.Append(winW).Append(s == 0 ? " glove " : "+safe glove ").Append(who[c])
+                                .Append(" ").Append(why)
+                                .Append(" rest ").Append(rest.ToString())
+                                .Append(" press ").Append(press.ToString())
+                                .Append("; ");
+                        }
                     }
                 }
             }
