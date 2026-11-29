@@ -6760,8 +6760,11 @@ namespace FlockFive
             float x = fromLeft ? contact - past : contact + past;
             float yLo = Mathf.Max(target.yMin, y0 + above);
             float yHi = Mathf.Min(target.yMax, y1 - below);
+            // Sit on the lower end of the outer edge. A plate that hangs over the
+            // top of the button (the album coach on 820+safe) meets a hand
+            // centered on the button; the press frame is the one that clips it.
             float y = yHi >= yLo - 0.01f
-                ? Mathf.Clamp(target.center.y, yLo, yHi)
+                ? yHi
                 : Mathf.Clamp(target.center.y, y0 + above, Mathf.Max(y0 + above, y1 - below));
             float step = Mathf.Max(4f, dh * 0.05f);
             for (int i = 0; i <= 18; i++)
