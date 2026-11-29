@@ -262,7 +262,35 @@ namespace FlockFive
                         + " chose " + (chosen.FromLeft ? "left" : "right"));
                 }
             }
+            if (keep.width > 2f)
+                chosen = LiftDailyOffHomePlate(chosen, playW, playH, safe, top, ui);
             return SeatPokerHand(chosen, target, playW, playH, top, bot);
+        }
+
+        // Flush 820 only. The side poke centered on Daily hangs into the home
+        // plate. Raise that hand until the rest and press frames end 4 px above
+        // the plate. X stays, so the fingertip remains on the icon's right edge.
+        // A notched iPad keeps the lower seat and the plate moves aside instead.
+        // Phones never reach this: the field is the 664 column.
+        static CoachTapPose LiftDailyOffHomePlate(CoachTapPose pose, float playW, float playH, Rect safe, float guiTop, float ui)
+        {
+            if (pose.FromLeft || guiTop > 1f || !IpadHomeField(playW, playH)) return pose;
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+            float seat = HomeOpenY(playW, playH, safe, HomeTipHeight(playW, playH, safe), out _);
+            float limit = Mathf.Round(seat) - 4f;
+            float dh = GloveDh(ui);
+            float low = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                if (box.yMax > low) low = box.yMax;
+            }
+            float dy = limit - low;
+            if (dy >= -0.01f) return pose;
+            pose.End.y += dy;
+            pose.Rest.y += dy;
+            pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, ui);
+            return pose;
         }
 
         // Side poke, fingertip on the icon's near edge. The rest frame drawn at
@@ -6224,34 +6252,66 @@ namespace FlockFive
             return new Rect(x0, y0, x1 - x0, y1 - y0);
         }
 
-        // Full class height in the open gap under the coins, above the Level cake,
-        // between the rails. A perch that sticks into that gap narrows the plate.
-        // It is never squashed: a short band picks this gap instead of shrinking.
-        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        // Top of the open home gap, under the coins and above the perch.
+        // `above` is false when that preferred seat does not fit and y was dropped.
+        static float HomeOpenY(float fieldW, float fieldH, Rect safe, float height, out bool above)
         {
             var logo = HomeLogoRect(fieldW, fieldH, safe);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
             var level = SplashPress.LevelRect(fieldW, fieldH, safe);
             var perch = HomePerchRect(fieldW, fieldH, safe);
-            var left = HomeRailColumn(fieldW, fieldH, safe, false);
-            var right = HomeRailColumn(fieldW, fieldH, safe, true);
             float top = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
             float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+            float y = perchTop - 4f - height;
+            above = y >= top + 2f && y + height <= level.yMin - 4f;
+            if (!above)
+                y = Mathf.Max(top + 2f, level.yMin - 4f - height);
+            return y;
+        }
+
+        // Full class height in the open gap under the coins, above the Level cake,
+        // between the rails. A perch that sticks into that gap narrows the plate.
+        // It is never squashed: a short band picks this gap instead of shrinking.
+        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        {
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            var left = HomeRailColumn(fieldW, fieldH, safe, false);
+            var right = HomeRailColumn(fieldW, fieldH, safe, true);
             float x0 = left.width > 2f ? left.xMax + 4f : floor.x;
             float x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
-            // Prefer the open band under the coins and above the perch, between the rails.
-            float y = perchTop - 4f - floor.height;
-            bool above = y >= top + 2f && y + floor.height <= level.yMin - 4f;
-            if (!above)
-            {
-                y = Mathf.Max(top + 2f, level.yMin - 4f - floor.height);
-                if (perch.width > 2f)
-                    x1 = Mathf.Min(x1, perch.xMin - 4f);
-            }
+            float y = HomeOpenY(fieldW, fieldH, safe, floor.height, out bool above);
+            if (!above && perch.width > 2f)
+                x1 = Mathf.Min(x1, perch.xMin - 4f);
             if (x1 - x0 < 48f)
             {
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
+            }
+            // Notched 820. The Daily hand stays beside the icon, so the plate
+            // starts 4 px past that hand and keeps the same right edge.
+            if (fieldH - safe.yMax > 1f)
+            {
+                var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                if (daily.width > 2f)
+                {
+                    var logo = HomeLogoRect(fieldW, fieldH, safe);
+                    var ink = HomeCoinInk(fieldW, fieldH, safe);
+                    var pose = CoachTapSide(daily, logo, fieldW, fieldH, safe, default, default, default, ink);
+                    float dh = GloveDh(DeviceFit.Ui(fieldW, fieldH));
+                    float hand = 0f;
+                    for (int dip = 0; dip <= 1; dip++)
+                    {
+                        var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                        if (box.xMax > hand) hand = box.xMax;
+                    }
+                    float edge = hand + 4f;
+                    // A raw .4 rounds back onto the hand. The next half pixel
+                    // stays past it, and the text box stays about 266.
+                    if (Mathf.Round(edge) < edge)
+                        edge = Mathf.Ceil(edge * 2f) * 0.5f;
+                    if (edge > x0 && x1 - edge >= 80f)
+                        x0 = edge;
+                }
             }
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
         }
