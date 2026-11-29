@@ -72,6 +72,118 @@ namespace FlockFive
             return p;
         }
 
+        // Bold ink, in ems of the cap. Wider than a regular face, so a plate
+        // that clears this width also clears the drawn glyphs.
+        public static float GlyphEm(char c)
+        {
+            if (c == ' ' || c == '\t') return 0.36f;
+            if (c == '\n' || c == '\r') return 0f;
+            if (c == ',' || c == '.' || c == '\'' || c == '!') return 0.36f;
+            if (c == '$') return 0.74f;
+            if (c >= '0' && c <= '9') return 0.66f;
+            if (c >= 'A' && c <= 'Z') return 0.74f;
+            return 0.66f;
+        }
+
+        public static float TextWidth(string text, int cap)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            int px = cap < 1 ? 1 : cap;
+            float em = 0f;
+            for (int i = 0; i < text.Length; i++) em += GlyphEm(text[i]);
+            return em * px;
+        }
+
+        // True when every whitespace-delimited word fits on one row of `inner`.
+        // A plate that fails this is what splits "followed" into "follow" / "ed".
+        public static bool WordsFit(string text, float inner, int cap)
+        {
+            if (string.IsNullOrEmpty(text)) return true;
+            if (inner < 8f) return false;
+            int i = 0;
+            while (i < text.Length)
+            {
+                while (i < text.Length)
+                {
+                    char c = text[i];
+                    if (c != ' ' && c != '\n' && c != '\r' && c != '\t') break;
+                    i++;
+                }
+                if (i >= text.Length) break;
+                int j = i + 1;
+                while (j < text.Length)
+                {
+                    char c = text[j];
+                    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') break;
+                    j++;
+                }
+                if (TextWidth(text.Substring(i, j - i), cap) > inner + 0.5f) return false;
+                i = j;
+            }
+            return true;
+        }
+
+        // shown's lines are whole words of source, in order. A break inside a word fails.
+        public static bool WholeWords(string source, string shown)
+        {
+            if (string.IsNullOrEmpty(shown)) return true;
+            if (string.IsNullOrEmpty(source)) return false;
+            var words = new string[48];
+            int n = TakeTipWords(source, words);
+            int at = 0;
+            int i = 0;
+            while (i <= shown.Length)
+            {
+                int j = shown.IndexOf('\n', i);
+                if (j < 0) j = shown.Length;
+                if (j > i)
+                {
+                    string line = shown.Substring(i, j - i);
+                    int k = 0;
+                    while (k < line.Length)
+                    {
+                        while (k < line.Length && line[k] == ' ') k++;
+                        if (k >= line.Length) break;
+                        int e = k + 1;
+                        while (e < line.Length && line[e] != ' ') e++;
+                        string w = line.Substring(k, e - k);
+                        if (at >= n || words[at] != w) return false;
+                        at++;
+                        k = e;
+                    }
+                }
+                if (j >= shown.Length) break;
+                i = j + 1;
+            }
+            return at == n;
+        }
+
+        static int TakeTipWords(string text, string[] words)
+        {
+            int n = 0;
+            int i = 0;
+            while (i < text.Length && n < words.Length)
+            {
+                while (i < text.Length)
+                {
+                    char c = text[i];
+                    if (c != ' ' && c != '\n' && c != '\r' && c != '\t') break;
+                    i++;
+                }
+                if (i >= text.Length) break;
+                int j = i + 1;
+                while (j < text.Length)
+                {
+                    char c = text[j];
+                    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') break;
+                    j++;
+                }
+                words[n++] = text.Substring(i, j - i);
+                i = j;
+            }
+            return n;
+        }
+
         // Side air. Phones keep at least 20 px. The 820 column (field width past
         // a phone) keeps at least 30. A few percent of the field can be more.
         public static float MinInset(float fieldW) => fieldW >= 520f ? 30f : 20f;

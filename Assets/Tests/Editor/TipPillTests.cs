@@ -39,6 +39,12 @@ namespace FlockFive.Editor
                 && TipPill.Inset(402f, 874f) >= 20f - 0.01f
                 && TipPill.Inset(412f, 915f) >= 20f - 0.01f, TipPill.Inset(360f, 780f).ToString("0.0"));
             Check("inset-820", TipPill.Inset(664f, 1180f) >= 30f - 0.01f, TipPill.Inset(664f, 1180f).ToString("0.0"));
+            Check("wrap-keeps-words",
+                TipPill.WholeWords("Look, a bird followed you home!", "Look, a bird\nfollowed you home!")
+                && !TipPill.WholeWords("Look, a bird followed you home!", "Look, a bird follow\ned you home!"), "");
+            Check("followed-needs-room",
+                !TipPill.WordsFit("Look, a bird followed you home!", 80f, 34)
+                && TipPill.WordsFit("Look, a bird followed you home!", 400f, 34), "");
 
             var tips = new List<string>();
             var seen = new HashSet<string>();
@@ -283,23 +289,81 @@ namespace FlockFive.Editor
                     var rail2 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
                     var rail3 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 1);
                     var rail4 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2);
+                    var coinInk = FlockFiveApp.HomeCoinInk(fieldW, fieldH, safe);
                     float safeGuiTop = fieldH - safe.yMax;
                     float safeGuiBot = fieldH - safe.yMin;
+                    string[] wrapSpot = { "adopt.greet", "home.poker", "home.daily", "home.intro" };
+                    string[] wrapText =
+                    {
+                        "Look, a bird followed you home!",
+                        "You earned coins!\nTap poker to bet them.",
+                        "Tap Daily\nfor a bonus!",
+                        "Look, a bird followed you home!",
+                    };
+                    for (int w = 0; w < wrapSpot.Length; w++)
+                    {
+                        var wrapPlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, wrapSpot[w]);
+                        int wrapCap = TipPill.Cap(fieldH);
+                        float wrapInner = TipPill.InnerWidth(wrapPlate, wrapCap);
+                        bool whole = TipPill.WordsFit(wrapText[w], wrapInner, wrapCap)
+                            && wrapPlate.height + 0.5f >= TipPill.Height(fieldH);
+                        if (!whole)
+                            same.Append(winW).Append(s == 0 ? " wrap " : "+safe wrap ").Append(wrapSpot[w]).Append("; ");
+                    }
+                    for (int t = 0; t < tips.Count; t++)
+                    {
+                        var floor = TipPill.Place(fieldW, fieldH, safe.yMin, TipPill.Band.Floor);
+                        int floorCap = TipPill.Cap(fieldH);
+                        if (TipPill.WordsFit(tips[t], TipPill.InnerWidth(floor, floorCap), floorCap)) continue;
+                        same.Append(winW).Append(s == 0 ? " wrap " : "+safe wrap ").Append(tips[t]).Append("; ");
+                    }
                     for (int c = 0; c < targets.Length; c++)
                     {
                         if (targets[c].width < 2f) continue;
                         var plateBan = FlockFiveApp.TipFrame(fieldW, fieldH, safe, plates[c]);
                         var ban = new Rect[] { plateBan, logo, coins, rail0, rail1, rail2, rail3, rail4, home, restart };
-                        var aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui, rails[c], safeGuiTop, safe.yMin);
-                        var rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
-                        bool restStored = rest == FlockFiveApp.GlovePainted;
-                        var press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
+                        Vector2 aim;
+                        Rect rest;
+                        Rect press;
+                        if (who[c] == "upgrade")
+                        {
+                            aim = FlockFiveApp.UpgradeGloveSettle(targets[c], ui, fieldW, fieldH, safeGuiTop, safe.yMin);
+                            bool fromLeft = aim.x < targets[c].center.x;
+                            float ang = fromLeft ? 90f : -90f;
+                            float gdh = FlockFiveApp.GloveDh(ui);
+                            rest = FlockFiveApp.GlovePaintedBox(aim, ang, gdh, 0f, fromLeft);
+                            press = FlockFiveApp.GlovePaintedBox(aim, ang, gdh, 1f, fromLeft);
+                        }
+                        else if (who[c] == "daily")
+                        {
+                            var pose = FlockFiveApp.CoachTapSide(targets[c], default, fieldW, fieldH, safe, default, home, restart, coinInk);
+                            aim = pose.End;
+                            float gdh = FlockFiveApp.GloveDh(ui);
+                            rest = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 0f, pose.Mirror);
+                            press = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 1f, pose.Mirror);
+                        }
+                        else
+                        {
+                            aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui, rails[c], safeGuiTop, safe.yMin);
+                            rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
+                            press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
+                        }
+                        bool restStored = who[c] == "upgrade" || who[c] == "daily" || rest == FlockFiveApp.GlovePainted;
                         bool inside = FlockFiveApp.GloveInside(rest, 0f, safeGuiTop, fieldW, safeGuiBot)
                             && FlockFiveApp.GloveInside(press, 0f, safeGuiTop, fieldW, safeGuiBot);
                         bool banClear = true;
                         for (int b = 0; b < ban.Length; b++)
                         {
                             if (ban[b].width > 2f && (rest.Overlaps(ban[b]) || press.Overlaps(ban[b])))
+                                banClear = false;
+                        }
+                        if (who[c] == "daily" && coinInk.width > 2f
+                            && (rest.Overlaps(coinInk) || press.Overlaps(coinInk)))
+                            banClear = false;
+                        if (who[c] == "upgrade")
+                        {
+                            FlockFiveApp.UpgradeWordBoxes(targets[c], out var upInk, out var freeInk);
+                            if (rest.Overlaps(upInk) || press.Overlaps(upInk) || rest.Overlaps(freeInk) || press.Overlaps(freeInk))
                                 banClear = false;
                         }
                         // A rail stacks, so the hand stays to the right of the icon.
@@ -309,8 +373,9 @@ namespace FlockFive.Editor
                         bool nearEdge = (belowGap >= 0f && belowGap <= 4f)
                             || (rightGap >= 0f && rightGap <= 4f)
                             || (leftGap >= 0f && leftGap <= 4f);
-                        bool railSide = !rails[c] || rest.xMin + 0.5f >= targets[c].xMax - 0.6f;
-                        bool gloveClear = restStored && press == FlockFiveApp.GlovePainted
+                        bool belowIcon = rest.yMin + 0.5f >= targets[c].yMax - 0.6f;
+                        bool railSide = !rails[c] || rest.xMin + 0.5f >= targets[c].xMax - 0.6f || belowIcon;
+                        bool gloveClear = restStored && (who[c] == "upgrade" || who[c] == "daily" || press == FlockFiveApp.GlovePainted)
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
                             && inside && banClear && railSide && nearEdge;

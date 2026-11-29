@@ -104,7 +104,7 @@ namespace FlockFive.Editor
                     var btn = new Rect((w - btnW) * 0.5f, y, btnW, btnH);
                     float safeTop = safeBot[i] > 0f ? 59f : 0f;
                     var aim = FlockFiveApp.UpgradeGloveSettle(btn, s, w, h, safeTop, safeBot[i]);
-                    var letters = FlockFiveApp.UpgradeFreeGlyph(btn);
+                    FlockFiveApp.UpgradeWordBoxes(btn, out var upWord, out var letters);
                     float dh = FlockFiveApp.GloveDh(s);
                     var safe = new Rect(0f, 0f, w, h);
                     // Same seat as the upgrade coach: the pill is above the button,
@@ -123,8 +123,10 @@ namespace FlockFive.Editor
                     var chord = Vector2.Lerp(start, aim, 0.45f);
                     var again = FlockFiveApp.ClaimGloveArc(start, aim, 0f, arch);
                     float apart = (start - aim).magnitude;
-                    var body0 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 0f);
-                    var body1 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 1f);
+                    bool fromLeft = aim.x < btn.center.x;
+                    float ang = fromLeft ? 90f : -90f;
+                    var body0 = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 0f, fromLeft);
+                    var body1 = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 1f, fromLeft);
                     float belowGap = body0.yMin - btn.yMax;
                     float rightGap = body0.xMin - btn.xMax;
                     float leftGap = btn.xMin - body0.xMax;
@@ -134,7 +136,8 @@ namespace FlockFive.Editor
                     bool inside = FlockFiveApp.GloveInside(body0, 0f, safeTop, w, h - safeBot[i])
                         && FlockFiveApp.GloveInside(body1, 0f, safeTop, w, h - safeBot[i]);
                     bool onButton = !btn.Contains(aim) && !body0.Overlaps(btn) && !body1.Overlaps(btn) && points && inside;
-                    bool offFree = !letters.Overlaps(body0) && !letters.Overlaps(body1) && !letters.Contains(aim);
+                    bool offFree = !letters.Overlaps(body0) && !letters.Overlaps(body1) && !letters.Contains(aim)
+                        && !upWord.Overlaps(body0) && !upWord.Overlaps(body1);
                     bool pillAbove = pill.yMax <= btn.y + 0.5f && pill.height > 8f;
                     bool offTap = pillAbove
                         && !body0.Overlaps(words) && !body1.Overlaps(words)

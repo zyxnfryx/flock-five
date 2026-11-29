@@ -102,13 +102,18 @@ namespace FlockFive.Editor
             var screenSafe = new Rect(0f, 0f, w, h);
             var chrome = FlockFiveApp.LayoutPokerChrome(w, h, screenSafe, s);
             var aim = FlockFiveApp.PokerBackSettleAim(chrome.Back.center, chrome.Back, w, h);
-            bool phone = w / h <= DeviceFit.PhoneAspect + 0.04f;
-            bool nudged = phone
-                ? aim.x < chrome.Back.center.x - 8f && aim.y < chrome.Back.center.y - 8f
-                : aim == chrome.Back.center;
+            bool fromLeft = aim.x < chrome.Back.center.x;
+            float face = fromLeft ? 90f : -90f;
+            float dhBack = FlockFiveApp.GloveDh(s);
+            var backRest = FlockFiveApp.GlovePaintedBox(aim, face, dhBack, 0f, fromLeft);
+            var backPress = FlockFiveApp.GlovePaintedBox(aim, face, dhBack, 1f, fromLeft);
+            float edgeGap = fromLeft ? chrome.Back.xMin - backRest.xMax : backRest.xMin - chrome.Back.xMax;
+            bool atEdge = chrome.Back.width > 2f && !chrome.Back.Contains(aim)
+                && !backRest.Overlaps(chrome.Back) && !backPress.Overlaps(chrome.Back)
+                && edgeGap >= -0.5f && edgeGap <= 8f;
 
-            check("back-settle-inside-hit-" + tag, chrome.Back.width > 2f && chrome.Back.Contains(aim) && nudged,
-                chrome.Back + " aim " + aim + " center " + chrome.Back.center);
+            check("back-settle-at-medal-edge-" + tag, atEdge,
+                chrome.Back + " aim " + aim + " box " + backRest);
 
             int px = CaptionLayout.BannerFont(w, h);
             float bandH = CaptionLayout.BannerBandHeight(px * 2.2f, px);

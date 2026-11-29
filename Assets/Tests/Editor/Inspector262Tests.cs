@@ -90,9 +90,25 @@ namespace FlockFive.Editor
             }
 
             var medal = new Rect(18f, 40f, 48f, 48f);
-            var backAim = FlockFiveApp.PokerBackSettleAim(medal.center, medal, 412f, 915f);
-            Check("back-glove-on-medal", medal.Contains(backAim) && backAim.x < medal.center.x,
-                backAim.ToString());
+            bool backOut = true;
+            string backDetail = "";
+            float[] backW = { 412f, 820f };
+            float[] backH = { 915f, 1180f };
+            for (int bi = 0; bi < backW.Length; bi++)
+            {
+                var backAim = FlockFiveApp.PokerBackSettleAim(medal.center, medal, backW[bi], backH[bi]);
+                bool fromLeft = backAim.x < medal.center.x;
+                float ang = fromLeft ? 90f : -90f;
+                float s = DeviceFit.Ui(backW[bi], backH[bi]);
+                float dh = FlockFiveApp.GloveDh(s);
+                var rest = FlockFiveApp.GlovePaintedBox(backAim, ang, dh, 0f, fromLeft);
+                var press = FlockFiveApp.GlovePaintedBox(backAim, ang, dh, 1f, fromLeft);
+                float gap = fromLeft ? medal.xMin - rest.xMax : rest.xMin - medal.xMax;
+                bool edge = !medal.Contains(backAim) && !rest.Overlaps(medal) && !press.Overlaps(medal)
+                    && gap >= -0.5f && gap <= 8f;
+                if (!edge) { backOut = false; backDetail = backW[bi] + " " + rest; }
+            }
+            Check("back-glove-at-medal-edge", backOut, backDetail);
 
             var openHit = FlockFiveApp.PopupHitDuringOpen(new Rect(80f, 600f, 120f, 48f), new Vector2(200f, 500f), 0.88f);
             var grown = openHit.center;

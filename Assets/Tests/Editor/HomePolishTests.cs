@@ -1106,7 +1106,10 @@ namespace FlockFive.Editor
                 if (hi - lo > 8.01f) bobOk = false;
                 var btn = new Rect((w[i] - 180f) * 0.5f, H * 0.72f, 180f, 84f);
                 var aim = FlockFiveApp.UpgradeGloveSettle(btn, s, w[i], H, 0f, 0f);
-                var hand = FlockFiveApp.PaintGloveRect(aim, s, 0f);
+                bool fromLeft = aim.x < btn.center.x;
+                float ang = fromLeft ? 90f : -90f;
+                var hand = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 0f, fromLeft);
+                var pressed = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 1f, fromLeft);
                 FlockFiveApp.UpgradeWordBoxes(btn, out var upWord, out var freeWord);
                 float belowGap = hand.yMin - btn.yMax;
                 float rightGap = hand.xMin - btn.xMax;
@@ -1114,10 +1117,11 @@ namespace FlockFive.Editor
                 bool nearEdgePx = (belowGap >= 0f && belowGap <= 4f)
                     || (rightGap >= 0f && rightGap <= 4f)
                     || (leftGap >= 0f && leftGap <= 4f);
-                bool offLabels = !hand.Overlaps(freeWord) && !freeWord.Contains(aim)
-                    && !hand.Overlaps(upWord) && !upWord.Contains(aim);
-                if (btn.Contains(aim) || hand.Overlaps(btn) || !nearEdgePx
+                bool offLabels = !hand.Overlaps(freeWord) && !pressed.Overlaps(freeWord) && !freeWord.Contains(aim)
+                    && !hand.Overlaps(upWord) && !pressed.Overlaps(upWord) && !upWord.Contains(aim);
+                if (btn.Contains(aim) || hand.Overlaps(btn) || pressed.Overlaps(btn) || !nearEdgePx
                     || !FlockFiveApp.GloveInside(hand, 0f, 0f, w[i], H)
+                    || !FlockFiveApp.GloveInside(pressed, 0f, 0f, w[i], H)
                     || !offLabels)
                     settle = false;
                 var restart = new Rect(w[i] - 80f, 16f, 64f, 64f);

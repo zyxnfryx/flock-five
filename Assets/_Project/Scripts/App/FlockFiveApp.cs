@@ -16590,8 +16590,8 @@ namespace FlockFive
             float handS = DeviceFit.Ui();
             _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
             LessonLine(PokerBackLine);
-            // Short rise from just under the medal. The hop ends on the medal and stays
-            // there, so the settled fingertip is inside the Back hit. Only that rect counts.
+            // Short rise from just under the medal. The settled hand stays outside
+            // the medal. Only that rect counts as the tap.
             var medal = _pokerBackTap.width > 2f ? _pokerBackTap : new Rect(_pokerBackAim.x - 22f, _pokerBackAim.y - 22f, 44f, 44f);
             CoachTapAt(medal, CoachTapLabel(medal), dt, null);
             return true;
