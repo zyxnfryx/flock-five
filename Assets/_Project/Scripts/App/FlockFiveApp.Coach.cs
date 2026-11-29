@@ -215,10 +215,32 @@ namespace FlockFive
             bool fitOther = TryCoachTap(target, !preferLeft, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var other, out float otherBad);
             prefer.Flipped = false;
             other.Flipped = true;
-            if (fitPrefer) return prefer;
-            if (fitOther) return other;
-            // Coin ink only. Slide along the same edge so the fingertip stays
-            // on the target. A garden poke has no keepout and keeps the side seat.
+            // Daily only. The shared pivot is the press reach, which leaves the
+            // rest frame inside the icon when both dips are drawn there. Push
+            // this one seat out by the difference. Every other glove is unchanged.
+            float ui = DeviceFit.Ui(playW, playH);
+            CoachTapPose DailySeat(CoachTapPose pose)
+            {
+                if (keep.width <= 2f || pose.FromLeft) return pose;
+                if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+                MeasureTap(false, ui, 1f, out float pastPress, out _, out _, out _);
+                MeasureTap(false, ui, 0f, out float pastRest, out _, out _, out _);
+                float extra = pastRest - pastPress;
+                if (extra < 0.01f) return pose;
+                pose.End.x += extra;
+                pose.Rest.x += extra;
+                pose.Glove = PokeBounds(pose.Rest, pose.End, false, ui);
+                return pose;
+            }
+            if (fitPrefer) return DailySeat(prefer);
+            if (fitOther) return DailySeat(other);
+            // The shared pivot leaves the rest frame inside the icon, so a slide
+            // along that edge can never clear it. Seat Daily first, then slide.
+            if (keep.width > 2f)
+            {
+                prefer = DailySeat(prefer);
+                other = DailySeat(other);
+            }
             if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
                 return prefer;
             if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
@@ -246,9 +268,8 @@ namespace FlockFive
             float above = Mathf.Max(abovePress, aboveRest);
             float below = Mathf.Max(belowPress, belowRest);
             float back = Mathf.Max(backPress, backRest);
-            float reach = Mathf.Max(pastPress, pastRest);
             float contact = fromLeft ? target.xMin - 0.05f : target.xMax + 0.05f;
-            float endX = fromLeft ? contact - reach : contact + reach;
+            float endX = fromLeft ? contact - pastPress : contact + pastPress;
             float yLo = Mathf.Max(target.yMin, top + above);
             float yHi = Mathf.Min(target.yMax, bot - below);
             bool yOnEdge = yHi >= yLo - 0.01f;
