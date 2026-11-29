@@ -325,6 +325,7 @@ namespace FlockFive.Editor
                         Vector2 aim;
                         Rect rest;
                         Rect press;
+                        bool restStored;
                         if (who[c] == "upgrade")
                         {
                             aim = FlockFiveApp.UpgradeGloveSettle(targets[c], ui, fieldW, fieldH, safeGuiTop, safe.yMin);
@@ -333,6 +334,7 @@ namespace FlockFive.Editor
                             float gdh = FlockFiveApp.GloveDh(ui);
                             rest = FlockFiveApp.GlovePaintedBox(aim, ang, gdh, 0f, fromLeft);
                             press = FlockFiveApp.GlovePaintedBox(aim, ang, gdh, 1f, fromLeft);
+                            restStored = true;
                         }
                         else if (who[c] == "daily")
                         {
@@ -341,14 +343,15 @@ namespace FlockFive.Editor
                             float gdh = FlockFiveApp.GloveDh(ui);
                             rest = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 0f, pose.Mirror);
                             press = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 1f, pose.Mirror);
+                            restStored = true;
                         }
                         else
                         {
                             aim = FlockFiveApp.GloveOutside(targets[c], ban, fieldW, fieldH, ui, rails[c], safeGuiTop, safe.yMin);
                             rest = FlockFiveApp.PaintGloveRect(aim, ui, 0f);
+                            restStored = rest == FlockFiveApp.GlovePainted;
                             press = FlockFiveApp.PaintGloveRect(aim, ui, 1f);
                         }
-                        bool restStored = who[c] == "upgrade" || who[c] == "daily" || rest == FlockFiveApp.GlovePainted;
                         bool inside = FlockFiveApp.GloveInside(rest, 0f, safeGuiTop, fieldW, safeGuiBot)
                             && FlockFiveApp.GloveInside(press, 0f, safeGuiTop, fieldW, safeGuiBot);
                         bool banClear = true;
