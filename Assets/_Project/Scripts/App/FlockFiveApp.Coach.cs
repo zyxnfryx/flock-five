@@ -5976,6 +5976,32 @@ namespace FlockFive
             return 0f;
         }
 
+        // Phones shift the coin into the hive's column, then seat it between the
+        // logo and the hive. The right rail drops so that seat keeps 4 px of air
+        // under the painted wordmark and 4 px above the hive. The iPad row sits
+        // beside the hive, so its rail does not move.
+        public static float RightRailDrop(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float size = SplashRailSize(w);
+            float railGap = Mathf.Max(24f, size * 0.30f);
+            float hiveTop = h * 0.335f - size - railGap;
+            float xMax = safe.width > 1f ? safe.xMax : w;
+            float hiveX = Mathf.Min(w, xMax) - 20f - size;
+            float icon = CoinBalanceIcon(w, s);
+            int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
+            float coinH = icon > px ? icon : px;
+            float textW = TipPill.TextWidth("$1,000", px);
+            float inkW = textW + 8f * s + icon;
+            float right = hiveX - 12f + HomeCoinShift(w);
+            float inkX = right - inkW;
+            bool intoHive = inkX < hiveX + size - 0.5f && right > hiveX + 0.5f;
+            if (!intoHive) return 0f;
+            float need = LogoBottom(h, safe, s) + 4f + coinH + 4f;
+            float drop = need - hiveTop;
+            return drop > 0f ? drop : 0f;
+        }
+
         // FLOCK FIVE lockup. The face plus the letter extrusion.
         public static Rect HomeLogoRect(float w, float h, Rect safe)
         {
@@ -5986,8 +6012,8 @@ namespace FlockFive
             return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
         }
 
-        // "$" plus the coin. Shifted right on phones so the Daily glove clears it.
-        // A row that would cover the top rail icon lifts above that icon.
+        // "$" plus the coin. Shifted right on phones so the Daily glove clears it,
+        // then lifted so 4 px of air stays under the logo and above the hive.
         public static Rect HomeCoinRowRect(float w, float h, Rect safe)
         {
             PlaceHomeCoins(w, h, safe, out var row, out _);

@@ -287,6 +287,7 @@ namespace FlockFive.Editor
                         float safeTop = s == 0 ? 0f : 59f;
                         var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
                         var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                        var hive = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
                         var ink = FlockFiveApp.HomeCoinInk(fieldW, fieldH, safe);
                         var icon = FlockFiveApp.HomeCoinIconRect(fieldW, fieldH, safe);
                         var logo = FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe);
@@ -294,13 +295,19 @@ namespace FlockFive.Editor
                         float gdh = FlockFiveApp.GloveDh(DeviceFit.Ui(fieldW, fieldH));
                         var rest = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 0f, pose.Mirror);
                         var press = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 1f, pose.Mirror);
+                        float logoGap = FacingGap(ink, logo);
+                        float hiveGap = FacingGap(ink, hive);
                         bool clear = !rest.Overlaps(ink) && !press.Overlaps(ink)
                             && !rest.Overlaps(icon) && !press.Overlaps(icon)
                             && !rest.Overlaps(logo) && !press.Overlaps(logo)
-                            && rest.xMin + 0.5f >= daily.xMax - 0.6f;
+                            && rest.xMin + 0.5f >= daily.xMax - 0.6f
+                            && logoGap >= 4f - 0.05f
+                            && hiveGap >= 4f - 0.05f;
                         if (!clear)
                             bad.Append(windows[d].x).Append(s == 0 ? " " : "+safe ")
-                                .Append("rest ").Append(rest).Append(" ink ").Append(ink).Append("; ");
+                                .Append("logo ").Append(logoGap.ToString("0.0"))
+                                .Append(" hive ").Append(hiveGap.ToString("0.0"))
+                                .Append(" ink ").Append(ink).Append("; ");
                     }
                 }
             }
@@ -309,6 +316,19 @@ namespace FlockFive.Editor
                 DeviceFit.TestWindow = keepFit;
             }
             Check("coin-row-clears-the-daily-glove", bad.Length == 0, bad.ToString());
+        }
+
+        // Gap on the axis the two rects face. Negative when they overlap.
+        static float FacingGap(Rect a, Rect b)
+        {
+            bool xOver = a.xMin < b.xMax - 0.01f && a.xMax > b.xMin + 0.01f;
+            bool yOver = a.yMin < b.yMax - 0.01f && a.yMax > b.yMin + 0.01f;
+            float xGap = a.xMin >= b.xMax ? a.xMin - b.xMax : b.xMin >= a.xMax ? b.xMin - a.xMax : -1f;
+            float yGap = a.yMin >= b.yMax ? a.yMin - b.yMax : b.yMin >= a.yMax ? b.yMin - a.yMax : -1f;
+            if (xOver && yOver) return -1f;
+            if (xOver) return yGap;
+            if (yOver) return xGap;
+            return xGap > yGap ? xGap : yGap;
         }
 
         static void HiveGround(System.Action<string, bool, string> Check)

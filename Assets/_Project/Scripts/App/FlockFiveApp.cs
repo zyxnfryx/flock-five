@@ -9625,17 +9625,18 @@ namespace FlockFive
             float gap = SplashRailGap();
             var right = HomeRailRect(true, size);
             var left = HomeRailRect(false, size);
-            float top = right.y - size - gap;
+            float topL = left.y - size - gap;
+            float topR = right.y - size - gap + RightRailDrop(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             float rightCx = right.center.x;
             float leftCx = left.center.x;
             for (int pass = 0; pass < 2; pass++)
             {
                 bool visual = pass == 0;
-                float y = top;
+                float y = topR;
                 PackRail(ref y, rightCx, gap, RailPig, size, visual);
                 PackRail(ref y, rightCx, gap, RailHive, size, visual);
                 PackRail(ref y, rightCx, gap, RailPoker, size, visual);
-                y = top;
+                y = topL;
                 PackRail(ref y, leftCx, gap, RailDaily, size, visual);
                 PackRail(ref y, leftCx, gap, RailVip, size, visual);
             }
@@ -12810,6 +12811,7 @@ namespace FlockFive
             float size = SplashRailSize(w);
             float gap = Mathf.Max(24f, size * 0.30f);
             float top = h * 0.335f - size - gap;
+            if (right) top += RightRailDrop(w, h, safe);
             float xMax = safe.width > 1f ? safe.xMax : w;
             float xMin = safe.width > 1f ? safe.xMin : 0f;
             float x = right ? Mathf.Min(w, xMax) - 20f - size : Mathf.Max(20f, xMin + 12f);
