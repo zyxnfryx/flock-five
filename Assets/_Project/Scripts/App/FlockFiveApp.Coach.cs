@@ -238,13 +238,17 @@ namespace FlockFive
             else
             {
                 // The shared pivot leaves the rest frame inside the icon, so a slide
-                // along that edge can never clear it. Seat Daily first, then slide
-                // off the caption as well as any keep-out.
-                prefer = DailySeat(prefer);
-                other = DailySeat(other);
-                if (TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                // along that edge can never clear it. Seat Daily first, then slide.
+                // A caption is not a keep-out: the first-garden hand stays on the
+                // chest, and the tip plate moves instead of the fingertip.
+                if (keep.width > 2f)
+                {
+                    prefer = DailySeat(prefer);
+                    other = DailySeat(other);
+                }
+                if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
                     chosen = prefer;
-                else if (TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                else if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
                     chosen = other;
                 else if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
                     chosen = down;
@@ -2326,6 +2330,26 @@ namespace FlockFive
                 else if (pivotY > yHi) pivotY = yHi;
             }
             return new Rect(birds.x + tuck, pivotY - 4f, Mathf.Max(8f, birds.width - tuck * 2f), 8f);
+        }
+
+        // Bottom of the hand that points at the first-garden chest, GUI y down.
+        // The tip plate sits under this. The fingertip does not move to clear it.
+        public static float FirstGardenHandBottom(float playW, float playH)
+        {
+            var birds = FirstGardenTipBirds(playW, playH);
+            var face = FirstGardenTipFace(playW, playH);
+            var target = GardenPokeTarget(birds, face, playW, playH);
+            if (target.width < 4f) return 0f;
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            var pivot = new Vector2(target.xMax, target.center.y);
+            float bottom = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pivot, -90f, dh, dip, false);
+                if (box.yMax > bottom) bottom = box.yMax;
+            }
+            return bottom;
         }
 
         // How far a ruby beak sits below the rest face bottom, in play pixels.
@@ -6071,6 +6095,15 @@ namespace FlockFive
                 if (y < hud) y = hud;
                 if (y < 4f) y = 4f;
                 band = new Rect(band.x, y, band.width, band.height);
+            }
+            // Under the first-garden hand when that still clears the bottom row.
+            // The hand stays on the chest; the band is what moves.
+            float hand = FirstGardenHandBottom(fieldW, fieldH);
+            if (hand > 8f && band.y < hand + 8f)
+            {
+                float yHand = hand + 8f;
+                if (yHand + band.height <= limit - air)
+                    band = new Rect(band.x, yHand, band.width, band.height);
             }
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
             if (coins.height > 2f && band.y < coins.yMax + 4f)

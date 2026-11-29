@@ -344,7 +344,7 @@ namespace FlockFive
                 bandBot = gapFloor;
             var seated = InBand(pill, bandTop, bandBot, fieldH);
             // Keep the full width. A hive that meets the ground band lifts the
-            // pill; it does not narrow the words.
+            // pill, but not up into the first-garden hand.
             seated = LiftOffHive(seated, fieldW, fieldH, safe);
             float floorH = MinBandHeight(fieldH);
             if (seated.height + 0.5f < floorH)
@@ -363,6 +363,10 @@ namespace FlockFive
             if (hive.width < 2f || hive.height < 2f || !pill.Overlaps(hive)) return Snap(pill);
             float y = hive.yMin - 8f - pill.height;
             if (y < 4f) y = 4f;
+            // Climbing into the first-garden hand is what shoved the fingertip
+            // onto the face. Stay on the floor instead; the hand does not move.
+            float hand = FlockFiveApp.FirstGardenHandBottom(fieldW, fieldH);
+            if (hand > 8f && y < hand + 8f) return Snap(pill);
             return Snap(new Rect(pill.x, y, pill.width, pill.height));
         }
 
