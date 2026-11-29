@@ -206,10 +206,10 @@ namespace FlockFive.Editor
                         float content = TipPill.InnerWidth(pill, cap);
                         int drawPx = TipPill.PaintSize(styleFit, text, content, cap, out string shown);
                         float wide = TipPill.WidestLine(styleFit, shown, drawPx);
-                        bool words = TipPill.WholeWords(text, shown);
+                        bool wholeWords = TipPill.WholeWords(text, shown);
                         bool pickup = text == TipPill.BranchPickup;
                         bool even = !pickup || shown == TipPill.BranchPickupLines;
-                        if (wide <= content + 0.5f && words && even && drawPx >= 12) continue;
+                        if (wide <= content + 0.5f && wholeWords && even && drawPx >= 12) continue;
                         lineBad.Append(winW).Append(s == 0 ? " " : "+safe ")
                             .Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
                             .Append(" px ").Append(drawPx).Append(" ")
