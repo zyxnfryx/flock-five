@@ -5986,6 +5986,8 @@ namespace FlockFive
         // The plate a tip paints. Screen size and safe area are the only inputs.
         public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
         {
+            if (TipPill.PhoneField(fieldW))
+                return PhoneTipBand(fieldW, fieldH, safe, spot);
             float bot = TipPill.SafeBottom(fieldH, safe);
             if (TipPill.BandFor(spot) == TipPill.Band.Raised)
                 return TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Raised);
@@ -6021,7 +6023,65 @@ namespace FlockFive
         public static bool IpadHomeTip(string spot)
         {
             return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
-                || spot == "home.anchored" || spot == "adopt.greet";
+                || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
+        }
+
+        // One phone band for every tip. Width and height never change with the
+        // sentence. The seat is the raised one, lifted until it clears the bottom
+        // branch row, the Watch-ad branch, the hive, and a button the tip names.
+        static Rect PhoneTipBand(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            float bot = TipPill.SafeBottom(fieldH, safe);
+            var band = TipPill.PhoneBand(fieldW, fieldH, bot);
+            float limit = fieldH;
+            var art = new Rect[CornerAnchor.GardenArtMax];
+            int n = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, false);
+            int rows = WorldBuilder.Rows * 2;
+            int lowest = -1;
+            float low = -1f;
+            for (int i = 0; i < n && i < rows; i++)
+            {
+                if (art[i].width < 2f) continue;
+                if (art[i].yMax > low)
+                {
+                    low = art[i].yMax;
+                    lowest = i;
+                }
+            }
+            if (lowest >= 0) limit = art[lowest].yMin;
+            CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out _, out _, out float adTop, out _);
+            if (adTop > 1f && adTop < limit) limit = adTop;
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
+            if (hive.width > 2f && hive.yMin < limit) limit = hive.yMin;
+            if (spot == "poker.table" || spot == "poker.back")
+            {
+                float clear = PokerCoachClear(fieldW, fieldH, safe);
+                if (clear < limit) limit = clear;
+            }
+            if (spot == "album.coach")
+            {
+                float ui = DeviceFit.Ui(fieldW, fieldH);
+                float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
+                float btnTop = fieldH - Mathf.Max(0f, safe.yMin) - 36f * ui - btnH;
+                if (btnTop < limit) limit = btnTop;
+            }
+            const float air = 8f;
+            if (band.yMax > limit - air)
+            {
+                float y = limit - air - band.height;
+                float hud = TopHudBox(fieldH, safe, 0f) + 8f;
+                if (y < hud) y = hud;
+                if (y < 4f) y = 4f;
+                band = new Rect(band.x, y, band.width, band.height);
+            }
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            if (coins.height > 2f && band.y < coins.yMax + 4f)
+            {
+                float y = coins.yMax + 4f;
+                if (y + band.height <= limit - 4f)
+                    band = new Rect(band.x, y, band.width, band.height);
+            }
+            return TipPill.Snap(band);
         }
 
         // The pillared 820 field (664 x 1180). A taller phone is wider than this
@@ -6256,7 +6316,7 @@ namespace FlockFive
                 _tipOut = 0f;
             }
             int cap = TipCap(fieldW, fieldH, safe, spot);
-            float rad = TipPill.Radius(fieldH);
+            float rad = TipPill.PhoneField(fieldW) ? TipPill.PhoneRadius(fieldH) : TipPill.Radius(fieldH);
             float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
             if (rad > limit) rad = Mathf.Max(2f, limit);
             NoteTutorPlate(pill);
@@ -6275,7 +6335,7 @@ namespace FlockFive
             if (snug.Font < 0) cap = TipPill.Cap(fieldH);
             try
             {
-                float colW = TipPill.InnerWidth(pill, cap);
+                float colW = TipPill.InnerWidth(pill, cap, fieldW);
                 int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
                 st.fontSize = drawPx;
                 // Shown already broke on spaces. Leaving wrap on lets the
@@ -7103,6 +7163,14 @@ namespace FlockFive
         public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
         {
             if (string.IsNullOrEmpty(text)) return plate;
+            // The phone band is one height for every tip. It does not grow.
+            if (TipPill.PhoneField(fieldW))
+            {
+                plate = TipPill.Snap(plate);
+                TipPainted = plate;
+                TipPaintedSpot = spot ?? "";
+                return plate;
+            }
             int cap = TipCap(fieldW, fieldH, safe, spot);
             var style = CoachCaptionStyle();
             float content = TipPill.InnerWidth(plate, cap);

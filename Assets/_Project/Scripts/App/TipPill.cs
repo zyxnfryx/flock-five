@@ -74,6 +74,54 @@ namespace FlockFive
             return p;
         }
 
+        // Phones (the 360, 402, and 412 windows). The 820 column is wider than this.
+        public static bool PhoneField(float fieldW) => fieldW > 0f && fieldW < 520f;
+
+        // Full-width phone band. Side inset is inside 12–16. The text pad is the
+        // inner margin, so the text box is the band minus that pad on each side.
+        public const float PhoneSideInset = 14f;
+        public const float PhoneTextPad = 20f;
+        public const float PhoneRadiusMin = 17f;
+        public const float PhoneRadiusMax = 20f;
+
+        // Class plate plus one row, so three lines at the class cap fit and the
+        // band does not grow when a fourth line would.
+        public static int PhoneBandHeight(float fieldH)
+        {
+            int cap = Cap(fieldH);
+            int extra = Mathf.CeilToInt(cap * 1.25f);
+            return Height(fieldH) + extra;
+        }
+
+        public static float PhoneRadius(float fieldH)
+        {
+            float rad = Radius(fieldH);
+            if (rad < PhoneRadiusMin) rad = PhoneRadiusMin;
+            if (rad > PhoneRadiusMax) rad = PhoneRadiusMax;
+            return rad;
+        }
+
+        // Raised starting seat. Callers lift it further to clear the bottom row,
+        // the gift branch, and the hive. Width and height stay on this rect.
+        public static Rect PhoneBand(float fieldW, float fieldH, float safeBottom)
+        {
+            if (fieldW < 8f) fieldW = 8f;
+            if (fieldH < 8f) fieldH = 8f;
+            if (safeBottom < 0f) safeBottom = 0f;
+            float h = PhoneBandHeight(fieldH);
+            float inset = PhoneSideInset;
+            float w = fieldW - inset * 2f;
+            if (w < 48f)
+            {
+                inset = Mathf.Max(0f, (fieldW - 48f) * 0.5f);
+                w = fieldW - inset * 2f;
+            }
+            float bottom = fieldH - safeBottom - Gap(fieldH) - Height(fieldH);
+            float y = bottom - h;
+            if (y < 4f) y = 4f;
+            return Snap(new Rect(inset, y, w, h));
+        }
+
         // Bold ink, in ems of the cap. Wider than a regular face, so a plate
         // that clears this width also clears the drawn glyphs.
         public static float GlyphEm(char c)
@@ -406,7 +454,13 @@ namespace FlockFive
 
         public static float InnerWidth(Rect pill, int cap)
         {
-            float pad = TextPad(cap);
+            return InnerWidth(pill, cap, 0f);
+        }
+
+        // fieldW selects the phone pad. The text box is the band minus that pad.
+        public static float InnerWidth(Rect pill, int cap, float fieldW)
+        {
+            float pad = PhoneField(fieldW) ? PhoneTextPad : TextPad(cap);
             float w = pill.width - pad * 2f;
             if (w < 48f) w = pill.width > 16f ? pill.width - 16f : Mathf.Max(8f, pill.width);
             return w;

@@ -99,9 +99,17 @@ namespace FlockFive.Editor
                     for (int seat = 0; seat < seats.Length; seat++)
                     {
                         var framed = FlockFiveApp.TipFrame(fieldW, fieldH, safe, seats[seat]);
-                        int plateCap = TipPill.CapForPlate(fieldH, framed.height);
-                        bool lower = seats[seat] == "ad.hand" || framed.yMin > fieldH * 0.45f;
-                        bool sizeOk = framed.height <= classH + 0.5f && framed.height >= 8f && lower;
+                        bool phoneBand = TipPill.PhoneField(fieldW);
+                        int plateCap = phoneBand
+                            ? TipPill.Cap(fieldH)
+                            : TipPill.CapForPlate(fieldH, framed.height);
+                        bool lower = phoneBand || seats[seat] == "ad.hand" || framed.yMin > fieldH * 0.45f;
+                        float wantH = phoneBand ? TipPill.PhoneBandHeight(fieldH) : classH;
+                        bool sizeOk = phoneBand
+                            ? Mathf.Abs(framed.height - wantH) < 0.6f
+                                && Mathf.Abs(framed.width - (fieldW - TipPill.PhoneSideInset * 2f)) < 1.5f
+                                && framed.x >= TipPill.PhoneSideInset - 0.6f
+                            : framed.height <= classH + 0.5f && framed.height >= 8f && lower;
                         bool capOk = plateCap >= TipPill.CapFloor(fieldH)
                             && plateCap <= classCap;
                         bool aboveSafe = framed.yMax <= fieldH - safeBot - 3f;
@@ -125,6 +133,15 @@ namespace FlockFive.Editor
                         for (int a = 0; a < artN; a++)
                         {
                             if (art[a].width <= 2f || !framed.Overlaps(art[a])) continue;
+                            // The phone band is full width and sits above the bottom
+                            // row, so it may cross the rows above that one.
+                            if (phoneBand && a < rowSlots)
+                            {
+                                float rowBottom = 0f;
+                                for (int r = 0; r < rowSlots && r < artN; r++)
+                                    if (art[r].width > 2f && art[r].yMax > rowBottom) rowBottom = art[r].yMax;
+                                if (art[a].yMax < rowBottom - 0.6f) continue;
+                            }
                             // Play rows behind the card. The feeder is the last rect.
                             // On 820+safe its lower edge crosses the plate, and that
                             // crossing sits inside the opaque card, so it is skipped
@@ -156,18 +173,24 @@ namespace FlockFive.Editor
                     for (int t = 0; t < tips.Count; t++)
                     {
                         string text = tips[t];
-                        var pill = TipPill.Place(fieldW, fieldH, safeBot, TipPill.BandFor("coach.line"));
-                        float inner = TipPill.InnerWidth(pill, classCap);
+                        bool phoneBand = TipPill.PhoneField(fieldW);
+                        var pill = phoneBand
+                            ? FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.line")
+                            : TipPill.Place(fieldW, fieldH, safeBot, TipPill.BandFor("coach.line"));
+                        float inner = TipPill.InnerWidth(pill, classCap, fieldW);
                         string shown = TipPill.Shown(style, text, inner, classCap);
                         int lines = TipPill.CountLines(shown);
-                        bool height = Mathf.Abs(pill.height - classH) < 0.5f;
+                        bool height = phoneBand
+                            ? Mathf.Abs(pill.height - TipPill.PhoneBandHeight(fieldH)) < 0.6f
+                            : Mathf.Abs(pill.height - classH) < 0.5f;
                         bool round = rad > 0.5f;
-                        float minSide = TipPill.MinInset(fieldW);
+                        float minSide = phoneBand ? TipPill.PhoneSideInset : TipPill.MinInset(fieldW);
                         bool inset = pill.xMin >= minSide - 0.6f && pill.xMax <= fieldW - minSide + 0.6f;
                         float wantBottom = fieldH - safeBot - gap;
-                        bool band = Mathf.Abs(pill.yMax - wantBottom) < 1.5f;
+                        bool band = phoneBand || Mathf.Abs(pill.yMax - wantBottom) < 1.5f;
                         bool cap = classCap == TipPill.Cap(fieldH);
-                        bool two = lines >= 1 && lines <= TipPill.LineCap;
+                        int lineMax = phoneBand ? 3 : TipPill.LineCap;
+                        bool two = lines >= 1 && lines <= lineMax;
                         bool fits = CaptionLayout.ShownFits(style, shown, inner, classCap);
                         if (height && round && inset && band && cap && two && fits) continue;
                         bad.Append(winW).Append(s == 0 ? "" : "+safe").Append(" [")
@@ -205,15 +228,21 @@ namespace FlockFive.Editor
                         int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, spot);
                         var klass = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spot);
                         var pill = FlockFiveApp.TipPlate(fieldW, fieldH, safe, spot, text);
-                        float content = TipPill.InnerWidth(pill, cap);
+                        bool phone = TipPill.PhoneField(fieldW);
+                        float content = TipPill.InnerWidth(pill, cap, fieldW);
                         int drawPx = TipPill.PaintSize(styleFit, text, content, cap, out string shown);
                         float wide = TipPill.WidestLine(styleFit, shown, drawPx);
                         bool wholeWords = TipPill.WholeWords(text, shown);
                         int rows = TipPill.CountLines(shown);
+                        int rowCap = phone ? 3 : 2;
                         float need = TipPill.LinesHeight(cap, rows, klass.height);
                         bool wideOk = wide <= content + 0.5f;
                         bool sized = drawPx == cap;
-                        bool tall = pill.height + 0.5f >= need;
+                        // Phones: at most three rows in the fixed band. iPad: at most two in the pill.
+                        bool tall = phone
+                            ? rows >= 1 && rows <= rowCap
+                                && Mathf.Abs(pill.height - TipPill.PhoneBandHeight(fieldH)) < 0.6f
+                            : rows >= 1 && rows <= rowCap && pill.height + 0.5f >= (rows <= 2 ? klass.height : need);
                         bool orphan = TipPill.OrphanLine(shown);
                         if (wideOk && wholeWords && sized && tall && !orphan) continue;
                         lineBad.Append(winW).Append(s == 0 ? " " : "+safe ");
@@ -266,8 +295,16 @@ namespace FlockFive.Editor
                         && coach.yMax <= card.yMax + 0.6f;
                     bool aboveDisc = coach.yMax <= watch.yMin - 8f && !coach.Overlaps(watch);
                     bool clearX = closeX.width < 2f || !coach.Overlaps(closeX);
-                    bool fullClass = Mathf.Abs(coach.height - TipPill.Height(fieldH)) < 0.6f;
-                    bool clear = insideCard && aboveDisc && clearX && fullClass
+                    bool fullClass = TipPill.PhoneField(fieldW)
+                        ? Mathf.Abs(coach.height - TipPill.PhoneBandHeight(fieldH)) < 0.6f
+                            && Mathf.Abs(coach.width - (fieldW - TipPill.PhoneSideInset * 2f)) < 1.5f
+                        : Mathf.Abs(coach.height - TipPill.Height(fieldH)) < 0.6f;
+                    bool clear = TipPill.PhoneField(fieldW)
+                        ? fullClass && clearX
+                            && (restart.width < 2f || !coach.Overlaps(restart))
+                            && (home.width < 2f || !coach.Overlaps(home))
+                            && coach.yMax <= fieldH - safeBot - 3f
+                        : insideCard && aboveDisc && clearX && fullClass
                         && (restart.width < 2f || !coach.Overlaps(restart))
                         && (home.width < 2f || !coach.Overlaps(home))
                         && coach.yMax <= fieldH - safeBot - 3f;
@@ -296,6 +333,16 @@ namespace FlockFive.Editor
                         if (!match)
                             same.Append(winW).Append(" ").Append(id).Append("; ");
                         if (!FlockFiveApp.HomePageTip(id)) continue;
+                        // The phone band is full width, so it crosses the side rails.
+                        // It still has to miss the logo and the coin row.
+                        if (TipPill.PhoneField(fieldW))
+                        {
+                            if (logo.width > 2f && painted.Overlaps(logo))
+                                same.Append(winW).Append(" ").Append(id).Append(" hits logo; ");
+                            if (coins.width > 2f && painted.Overlaps(coins))
+                                same.Append(winW).Append(" ").Append(id).Append(" hits coins; ");
+                            continue;
+                        }
                         for (int k = 0; k < forbid.Length; k++)
                         {
                             if (forbid[k].width > 2f && painted.Overlaps(forbid[k]))
@@ -305,9 +352,13 @@ namespace FlockFive.Editor
                     }
                     float inset = Mathf.Max(34f, safe.yMin);
                     float ui = DeviceFit.Ui(fieldW, fieldH);
+                    float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
+                    var upgrade = new Rect((fieldW - fieldW * 0.46f) * 0.5f, fieldH - safe.yMin - 36f * ui - btnH, fieldW * 0.46f, btnH);
                     var album = FlockFiveApp.SeatedInspectCard(fieldW, fieldH, inset, ui);
                     var albumPill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
-                    bool albumGap = !albumPill.Overlaps(album)
+                    bool albumGap = TipPill.PhoneField(fieldW)
+                        ? !albumPill.Overlaps(upgrade)
+                        : !albumPill.Overlaps(album)
                         && (albumPill.yMin >= album.yMax + 8f || albumPill.yMax <= album.yMin - 8f);
                     if (!albumGap)
                         same.Append(winW).Append(" album-gap ").Append(albumPill.yMin.ToString("0"))
@@ -316,19 +367,19 @@ namespace FlockFive.Editor
                     {
                         string id = FlockFiveApp.TipSpots[p];
                         bool ipadHome = winW == 820 && FlockFiveApp.IpadHomeTip(id);
-                        float need = FlockFiveApp.GardenTip(id)
-                            ? TipPill.MinBandHeight(fieldH)
-                            : ipadHome
-                                ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
-                                : TipPill.Height(fieldH);
+                        float need = TipPill.PhoneField(fieldW)
+                            ? TipPill.PhoneBandHeight(fieldH)
+                            : FlockFiveApp.GardenTip(id)
+                                ? TipPill.MinBandHeight(fieldH)
+                                : ipadHome
+                                    ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
+                                    : TipPill.Height(fieldH);
                         var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
                         if (tall.height + 0.5f >= need) continue;
                         same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                             .Append(" short ").Append(tall.height.ToString("0"))
                             .Append("/").Append(need.ToString("0")).Append("; ");
                     }
-                    float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
-                    var upgrade = new Rect((fieldW - fieldW * 0.46f) * 0.5f, fieldH - safe.yMin - 36f * ui - btnH, fieldW * 0.46f, btnH);
                     var dailyBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
                     var pokerBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2);
                     var adoptBtn = new Rect(perch.x, perch.y, Mathf.Max(48f, perch.width * 0.35f), Mathf.Max(48f, perch.height * 0.45f));
@@ -367,13 +418,16 @@ namespace FlockFive.Editor
                     {
                         var wrapPlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, wrapSpot[w]);
                         bool ipadWrap = winW == 820 && FlockFiveApp.IpadHomeTip(wrapSpot[w]);
-                        int wrapH = ipadWrap
-                            ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
-                            : TipPill.Height(fieldH);
+                        bool phoneWrap = TipPill.PhoneField(fieldW);
+                        int wrapH = phoneWrap
+                            ? TipPill.PhoneBandHeight(fieldH)
+                            : ipadWrap
+                                ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
+                                : TipPill.Height(fieldH);
                         int wrapCap = ipadWrap
                             ? FlockFiveApp.HomeTipCap(fieldH, wrapH)
                             : TipPill.Cap(fieldH);
-                        float wrapInner = TipPill.InnerWidth(wrapPlate, wrapCap);
+                        float wrapInner = TipPill.InnerWidth(wrapPlate, wrapCap, fieldW);
                         bool whole = TipPill.WordsFit(wrapText[w], wrapInner, wrapCap)
                             && Mathf.Abs(wrapPlate.height - wrapH) < 0.6f;
                         if (!whole)
@@ -534,7 +588,7 @@ namespace FlockFive.Editor
                 bool offAmount = !amount.Overlaps(body0) && !amount.Overlaps(body1) && !amount.Contains(aim);
                 var betPill = FlockFiveApp.TipFrame(402f, 874f, new Rect(0f, 0f, 402f, 874f), "poker.table");
                 int betCap = TipPill.Cap(874f);
-                float betCol = TipPill.InnerWidth(betPill, betCap);
+                float betCol = TipPill.InnerWidth(betPill, betCap, 402f);
                 var betWords = new Rect(betPill.x + (betPill.width - betCol) * 0.5f, betPill.y, betCol, betPill.height);
                 bool offPill = !body0.Overlaps(betWords) && !body1.Overlaps(betWords) && !betWords.Contains(aim);
                 Check("poker-bet-glove-off-the-amount", onControl && offAmount && offPill,
