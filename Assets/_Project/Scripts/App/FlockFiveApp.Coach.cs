@@ -246,8 +246,9 @@ namespace FlockFive
             float above = Mathf.Max(abovePress, aboveRest);
             float below = Mathf.Max(belowPress, belowRest);
             float back = Mathf.Max(backPress, backRest);
+            float reach = Mathf.Max(pastPress, pastRest);
             float contact = fromLeft ? target.xMin - 0.05f : target.xMax + 0.05f;
-            float endX = fromLeft ? contact - pastPress : contact + pastPress;
+            float endX = fromLeft ? contact - reach : contact + reach;
             float yLo = Mathf.Max(target.yMin, top + above);
             float yHi = Mathf.Min(target.yMax, bot - below);
             bool yOnEdge = yHi >= yLo - 0.01f;
@@ -5967,12 +5968,14 @@ namespace FlockFive
         public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
 
         // How far the $1,000 row moves right so the Daily glove misses it.
-        // 360 / 402 / 412. The iPad row already clears the hand.
+        // 360 / 402 / 412, plus enough that the poke's rest pose (28 px back
+        // from the fingertip) also misses the ink. The iPad row already clears
+        // the hand.
         public static float HomeCoinShift(float fieldW)
         {
-            if (fieldW < 381f) return 60f;
-            if (fieldW < 408f) return 42f;
-            if (fieldW < 520f) return 45f;
+            if (fieldW < 381f) return 92f;
+            if (fieldW < 408f) return 74f;
+            if (fieldW < 520f) return 77f;
             return 0f;
         }
 
@@ -6116,11 +6119,19 @@ namespace FlockFive
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
-            // The Daily glove sits on the top icon. A plate that shares that
-            // row starts to the right of the hand. A plate under the icon
-            // already clears it and keeps the full gap between the rails.
+            // The Daily glove sits on the top icon, pointing left. Its painted
+            // box is wider than the upright quad, and the rest pose sits another
+            // CoachTapPressPx back. A plate that shares that row starts past
+            // the whole poke. A plate under the icon already clears it.
             var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
-            float gloveCol = (daily.width > 2f ? daily.xMax : x0) + GloveAuditDw(GloveDh(s)) + 10f;
+            float gloveW = 0f;
+            float dh = GloveDh(s);
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(Vector2.zero, -90f, dh, dip, false);
+                if (box.width > gloveW) gloveW = box.width;
+            }
+            float gloveCol = (daily.width > 2f ? daily.xMax : x0) + gloveW + CoachTapPressPx + 4f;
             if (daily.width > 2f && y < daily.yMax && gloveCol > x0 && x1 - gloveCol >= 80f)
                 x0 = gloveCol;
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
