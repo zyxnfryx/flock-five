@@ -6335,31 +6335,177 @@ namespace FlockFive
             return new Rect(x, y, tagW, tagH);
         }
 
-        // Nameplate under the home bird at the high hover, swept through the
-        // hop, the glide, and the landing rise, then padded 4 px. The still
-        // perch box sits on the twig and misses the frames where "Goldie"
-        // rides up into the flush 820 pill (about y 262–290).
+        // Wood under Goldie. The measured "Goldie" sign and the quad plate,
+        // from the higher of the two tops to the lower of the two bottoms.
+        // NameTagRect hangs the sign 4 px under the body. The quad bottom is
+        // the lowest that body can reach.
+        static Rect HomeGoldiePlate(Vector2 c, float icon, float s)
+        {
+            var quad = AvatarPlateRect(c, icon, s);
+            NameTagBox("Goldie", s, out float tw, out float th);
+            float width = quad.width;
+            float height = quad.height;
+            if (tw > width) width = tw;
+            if (th > height) height = th;
+            float top = quad.y;
+            float hung = c.y + icon * 0.5f + 4f * s;
+            if (hung < top) top = hung;
+            float bot = hung + height;
+            if (quad.yMax > bot) bot = quad.yMax;
+            return new Rect(c.x - width * 0.5f, top, width, Mathf.Max(4f, bot - top));
+        }
+
+        // Home perch the splash bird actually sits on: the twig above the cake,
+        // shifted off the right rail. Same walk as PlaceHomeBranch, without PhoneArea.
+        static Vector2 HomePerchCenter(float w, float h, Rect safe, float icon, float s)
+        {
+            var level = SplashPress.LevelRect(w, h, safe);
+            float levelTop = FlowerLevelTop(level);
+            WoodWorld(out float worldW, out float worldH);
+            float ppu = h / (WorldBuilder.CamOrtho * 2f);
+            if (ppu < 1f) ppu = 1f;
+            float branchPx = ppu * AvatarBranchMul;
+            HomeTwigRect(Vector2.zero, branchPx * worldW, branchPx * worldH, out var probe);
+            float visH = probe.height > 8f ? probe.height : 8f;
+            float visW = probe.width > 8f ? probe.width : 8f;
+            float y = levelTop - visH - AvatarPlateDrop(s) - 8f * s;
+            var disc = FlowerDisc(level, 0f);
+            if (disc.width > 2f && y + visH > disc.yMin - 4f * s)
+                y = disc.yMin - visH - 8f * s;
+            var limb = new Vector2(w - visW + 14f * s - probe.x, y - probe.y);
+            float world = AvatarBirdWorld();
+            float birdPx = world > 0.001f ? icon / world : 0.01f;
+            var seated = LimbBirdSeated(limb, branchPx, birdPx, true, HomeBranchAnchor());
+            var anchor = PerchAnchor(seated, icon, true, 0f, 0f);
+            var bird = new Rect(anchor.x - icon * 0.5f, anchor.y - icon * 0.5f, icon, icon);
+            var hive = SettledRailIcon(w, h, safe, true, 1);
+            var poker = SettledRailIcon(w, h, safe, true, 2);
+            var coin = SettledRailIcon(w, h, safe, true, 0);
+            if (hive.width > 2f)
+            {
+                float pad = 6f * s;
+                float y0 = coin.width > 2f ? coin.y : hive.y;
+                float y1 = poker.width > 2f ? poker.yMax : hive.yMax;
+                var col = new Rect(hive.x - pad, y0 - pad, hive.width + pad * 2f, (y1 - y0) + pad * 2f);
+                float shift = AvatarRailShift(bird, AvatarPlateRect(anchor, icon, s), col, 8f * s);
+                if (shift > 0f) anchor.x -= shift;
+            }
+            return anchor;
+        }
+
+        // Open gap the home bird hovers in: under the title, above the cake,
+        // between the rails. Centers only. Matches AvatarGap closely enough
+        // for the nameplate sweep.
+        static Rect HomeHoverBox(float w, float h, Rect safe, float icon, float s)
+        {
+            float half = icon * 0.5f;
+            float title = TopHudBox(h, safe, 0f) + (56f * 2f + 4f) * s;
+            var level = SplashPress.LevelRect(w, h, safe);
+            float top = title + half + 8f * s;
+            float bot = level.yMin - half - AvatarPlateDrop(s) - 8f * s;
+            if (bot < top)
+            {
+                float mid = (title + level.yMin) * 0.5f;
+                top = mid;
+                bot = mid;
+            }
+            var daily = SettledRailIcon(w, h, safe, false, 0);
+            var hive = SettledRailIcon(w, h, safe, true, 1);
+            float left = (daily.width > 2f ? daily.xMax : 16f * s) + half + 8f * s;
+            float right = (hive.width > 2f ? hive.xMin : w - 16f * s) - half - 8f * s;
+            if (right < left)
+            {
+                float mid = w * 0.5f;
+                left = mid;
+                right = mid;
+            }
+            float cx = (left + right) * 0.5f;
+            float cy = (top + bot) * 0.5f;
+            float spanX = right - left;
+            float spanY = bot - top;
+            if (spanX < 0f) spanX = 0f;
+            if (spanY < 0f) spanY = 0f;
+            float capX = w * 0.58f;
+            if (spanX > capX) spanX = capX;
+            spanX *= 0.84f;
+            spanY *= 0.84f;
+            return new Rect(cx - spanX * 0.5f, cy - spanY * 0.5f, spanX, spanY);
+        }
+
+        // Nameplate swept through the hop, the glide arc, the landing rise, and
+        // the hover circle, then padded 4 px. Samples whose wood hangs too low
+        // for a 2-row pill to sit under them and still clear the cake are left
+        // out: folding those into this one rect would cover the only seat the
+        // plate can use. The perched sign is in that set. It hangs on the cake,
+        // under the pill.
         public static Rect HomeGoldieAnimatedUnion(float w, float h, Rect safe)
         {
             float s = DeviceFit.Ui(w, h);
             float icon = HomeAvatarBirdPx(h);
-            float half = icon * 0.5f;
-            float title = TopHudBox(h, safe, 0f) + (56f * 2f + 4f) * s;
-            float birdTop = title + half + 8f * s;
-            float plateH = 28f * s * 0.65f;
-            float plateW = Mathf.Max(54f * s * 0.65f, icon * 0.92f * 0.65f);
-            // AvatarPlateRect hangs the tag under the quad. The opaque body
-            // ends higher, which is the plate the stills show near y 262.
-            float hung = birdTop + half + s;
-            float up = Mathf.Max(icon * 0.16f, Mathf.Max(22f * s, 10f * s)) + icon * 0.35f;
-            float down = icon * 0.02f;
-            float y0 = hung - up;
-            float y1 = hung + plateH + down;
-            var tag = HomeGoldieRect(w, h, safe);
-            float x = tag.width > 2f ? tag.x : w - plateW - 8f * s;
-            float width = tag.width > 2f ? Mathf.Max(tag.width, plateW) : plateW;
+            var perch = HomePerchCenter(w, h, safe, icon, s);
+            var hover = HomeHoverBox(w, h, safe, icon, s);
+            var cake = SplashPress.LevelRect(w, h, safe);
+            float pillH = HomeTipHeight(w, h, safe);
+            float floor = cake.width > 2f ? cake.yMin - 4f - pillH : h - 4f - pillH;
+            // Floor, so a later pixel snap of the pill cannot step onto the wood
+            // or into the 4 px above the cake.
+            floor = Mathf.Floor(floor);
+            const int steps = 12;
             const float pad = 4f;
-            return new Rect(x - pad, y0 - pad, width + pad * 2f, (y1 - y0) + pad * 2f);
+            bool any = false;
+            Rect u = default;
+            void Take(Vector2 c)
+            {
+                var plate = HomeGoldiePlate(c, icon, s);
+                if (plate.width < 2f || plate.yMax + pad > floor + 0.01f) return;
+                if (!any) u = plate;
+                else
+                {
+                    float x0 = u.xMin < plate.xMin ? u.xMin : plate.xMin;
+                    float y0 = u.yMin < plate.yMin ? u.yMin : plate.yMin;
+                    float x1 = u.xMax > plate.xMax ? u.xMax : plate.xMax;
+                    float y1 = u.yMax > plate.yMax ? u.yMax : plate.yMax;
+                    u = new Rect(x0, y0, x1 - x0, y1 - y0);
+                }
+                any = true;
+            }
+            void Rise(Vector2 c, float arc)
+            {
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    Take(new Vector2(c.x, c.y - Mathf.Sin(t * Mathf.PI) * arc));
+                }
+            }
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float lift = Mathf.Sin(t * Mathf.PI) * icon * 0.16f;
+                Take(new Vector2(perch.x, perch.y + icon * 0.02f - lift));
+                Rise(perch, 10f * s);
+                float clock = t * (Mathf.PI * 2f / 0.29f);
+                Take(HomeWanderPoint(hover, clock, out _));
+                float ang = t * Mathf.PI * 2f;
+                var around = new Vector2(hover.center.x, (hover.yMin + hover.yMax) * 0.5f);
+                Take(AvatarCircle(around, icon, ang, out _));
+                Take(AvatarCircle(new Vector2(hover.xMax, around.y), icon, ang, out _));
+            }
+            var from = new Vector2(hover.xMax, hover.center.y);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float e = t * t * (3f - 2f * t);
+                var p = Vector2.Lerp(from, perch, e);
+                p.y -= Mathf.Sin(t * Mathf.PI) * 22f * s;
+                Take(p);
+                p = Vector2.Lerp(new Vector2(hover.xMin, hover.center.y), perch, e);
+                p.y -= Mathf.Sin(t * Mathf.PI) * 28f * s;
+                Take(p);
+            }
+            Rise(from, 22f * s);
+            Rise(from, 10f * s);
+            if (!any) return default;
+            return new Rect(u.x - pad, u.y - pad, u.width + pad * 2f, u.height + pad * 2f);
         }
 
         // LEVEL words on the play disc. The lower rim of the cake is not this rect.
@@ -6500,30 +6646,32 @@ namespace FlockFive
         static Rect ClearHomeName(Rect seat, float fieldW, float fieldH, Rect safe)
         {
             var tag = HomeGoldieAnimatedUnion(fieldW, fieldH, safe);
-            if (tag.width < 2f) return seat;
-            float gap = tag.yMin - seat.yMax;
-            if (gap >= 4f || seat.yMin >= tag.yMax) return seat;
-            if (seat.xMax <= tag.xMin - 4f || seat.xMin >= tag.xMax + 4f) return seat;
+            if (tag.width < 2f || tag.height < 2f) return seat;
             var words = LevelWordRect(fieldW, fieldH, safe);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
             var cake = SplashPress.LevelRect(fieldW, fieldH, safe);
-            // The union already includes its 4 px pad. Sit under it, above the cake.
-            // The coarse perch box fills this air; the nameplate is the keep-out.
-            // Ceil so a later pixel snap cannot step back onto the union.
-            float down = Mathf.Ceil(tag.yMax);
-            var lower = new Rect(seat.x, down, seat.width, seat.height);
-            bool downOk = lower.yMax <= fieldH - 4f
-                && (words.width < 2f || lower.yMax <= words.yMin - 4f)
-                && (coins.height < 2f || lower.yMin >= coins.yMax + 4f)
-                && (cake.width < 2f || lower.yMax <= cake.yMin - 4f);
-            if (downOk) return lower;
-            float up = tag.yMin - 4f - seat.height;
-            var higher = new Rect(seat.x, up, seat.width, seat.height);
-            bool upOk = higher.y >= 4f
-                && (coins.height < 2f || higher.yMin >= coins.yMax + 4f)
-                && (words.width < 2f || !higher.Overlaps(words));
-            if (upOk) return higher;
-            return seat;
+            // The union already includes its 4 px pad. Sit under it, same width,
+            // and stop 4 px above the cake and the LEVEL words. Ceil so a later
+            // pixel snap cannot step back onto the wood.
+            float y = Mathf.Ceil(tag.yMax);
+            float low = fieldH - 4f - seat.height;
+            if (cake.width > 2f)
+            {
+                float cap = Mathf.Floor(cake.yMin - 4f - seat.height);
+                if (cap < low) low = cap;
+            }
+            if (words.width > 2f)
+            {
+                float cap = words.yMin - 4f - seat.height;
+                if (cap < low) low = cap;
+            }
+            if (y > low) y = low;
+            float high = 4f;
+            if (logo.height > 2f && logo.yMax + 4f > high) high = logo.yMax + 4f;
+            if (coins.height > 2f && coins.yMax + 4f > high) high = coins.yMax + 4f;
+            if (y < high) y = high;
+            return new Rect(seat.x, y, seat.width, seat.height);
         }
 
         // Bee, badger, and the popup coaches: under the top HUD on their own page.
