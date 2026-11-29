@@ -78,10 +78,10 @@ namespace FlockFive.Editor
                 string body = spot >= 0 && end > spot ? coach.Substring(spot, end - spot) : "";
                 int boxAt = coach.IndexOf("Rect PokerIntroBox");
                 int liftAt = coach.IndexOf("LiftPokerCaption(", boxAt);
-                int pigAt = coach.IndexOf("pig.yMax", boxAt);
-                Check("poker-box-seats-under-the-pig",
-                    boxAt > 0 && pigAt > boxAt && pigAt < liftAt,
-                    "pig " + pigAt + " lift " + liftAt);
+                int railAt = coach.IndexOf("rail.yMax", boxAt);
+                Check("poker-box-seats-under-the-rail",
+                    boxAt > 0 && railAt > boxAt && railAt < liftAt,
+                    "rail " + railAt + " lift " + liftAt);
                 Check("poker-box-keeps-the-rail", coach.IndexOf("18f * s, railW)", boxAt) > boxAt, "");
 
                 int noted = body.IndexOf("NoteTutorPlate(");

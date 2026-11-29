@@ -229,12 +229,11 @@ namespace FlockFive.Editor
                             .Append("-").Append(coach.yMax.ToString("0")).Append("; ");
                     var logo = FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe);
                     var coins = FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe);
-                    var pig = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
                     var perch = FlockFiveApp.HomePerchRect(fieldW, fieldH, safe);
                     var leftRail = FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, false);
                     var rightRail = FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, true);
                     var cake = SplashPress.LevelRect(fieldW, fieldH, safe);
-                    Rect[] forbid = { logo, coins, pig, perch, leftRail, rightRail, cake };
+                    Rect[] forbid = { logo, coins, perch, leftRail, rightRail, cake };
                     for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
                     {
                         string id = FlockFiveApp.TipSpots[p];
@@ -265,8 +264,12 @@ namespace FlockFive.Editor
                     for (int p = 0; p < FlockFiveApp.TipSpots.Length; p++)
                     {
                         string id = FlockFiveApp.TipSpots[p];
+                        bool ipadHome = winW == 820 && FlockFiveApp.IpadHomeTip(id);
                         float need = FlockFiveApp.GardenTip(id)
-                            ? TipPill.MinBandHeight(fieldH) : TipPill.Height(fieldH);
+                            ? TipPill.MinBandHeight(fieldH)
+                            : ipadHome
+                                ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
+                                : TipPill.Height(fieldH);
                         var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
                         if (tall.height + 0.5f >= need) continue;
                         same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
@@ -303,12 +306,37 @@ namespace FlockFive.Editor
                     for (int w = 0; w < wrapSpot.Length; w++)
                     {
                         var wrapPlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, wrapSpot[w]);
-                        int wrapCap = TipPill.Cap(fieldH);
+                        bool ipadWrap = winW == 820 && FlockFiveApp.IpadHomeTip(wrapSpot[w]);
+                        int wrapH = ipadWrap
+                            ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
+                            : TipPill.Height(fieldH);
+                        int wrapCap = ipadWrap
+                            ? FlockFiveApp.HomeTipCap(fieldH, wrapH)
+                            : TipPill.Cap(fieldH);
                         float wrapInner = TipPill.InnerWidth(wrapPlate, wrapCap);
                         bool whole = TipPill.WordsFit(wrapText[w], wrapInner, wrapCap)
-                            && wrapPlate.height + 0.5f >= TipPill.Height(fieldH);
+                            && Mathf.Abs(wrapPlate.height - wrapH) < 0.6f;
                         if (!whole)
                             same.Append(winW).Append(s == 0 ? " wrap " : "+safe wrap ").Append(wrapSpot[w]).Append("; ");
+                    }
+                    if (winW == 820)
+                    {
+                        int hh = FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe);
+                        int hc = FlockFiveApp.HomeTipCap(fieldH, hh);
+                        int wantH = s == 0 ? 108 : 76;
+                        int wantC = s == 0 ? 33 : 22;
+                        var intro = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "home.intro");
+                        var greet = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "adopt.greet");
+                        var albumStay = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
+                        bool klass = hh == wantH && hc == wantC
+                            && Mathf.Abs(intro.height - wantH) < 0.6f
+                            && Mathf.Abs(greet.height - wantH) < 0.6f
+                            && Mathf.Abs(albumStay.height - TipPill.Height(fieldH)) < 0.6f;
+                        if (!klass)
+                            same.Append(winW).Append(s == 0 ? " ipad-class " : "+safe ipad-class ")
+                                .Append(hh).Append("/").Append(hc)
+                                .Append(" intro ").Append(intro.height.ToString("0"))
+                                .Append("; ");
                     }
                     for (int t = 0; t < tips.Count; t++)
                     {
@@ -338,7 +366,7 @@ namespace FlockFive.Editor
                         }
                         else if (who[c] == "daily")
                         {
-                            var pose = FlockFiveApp.CoachTapSide(targets[c], default, fieldW, fieldH, safe, default, home, restart, coinInk);
+                            var pose = FlockFiveApp.CoachTapSide(targets[c], logo, fieldW, fieldH, safe, default, home, restart, coinInk);
                             aim = pose.End;
                             float gdh = FlockFiveApp.GloveDh(ui);
                             rest = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 0f, pose.Mirror);

@@ -86,19 +86,19 @@ namespace FlockFive.Editor
                     float bandH = measured.height;
                     for (int hive = 0; hive < 2; hive++)
                     {
-                        RestedRails(w, h, safe, hive == 1, out var pig, out var poker);
+                        RestedRails(w, h, safe, hive == 1, out var row, out var poker);
                         float aimX = poker.x + poker.width * FlockFiveApp.PokerGloveU;
                         float aimY = poker.y + poker.height * FlockFiveApp.PokerGloveV;
                         string tag = tags[d] + (hive == 1 ? " hive" : " nohive");
-                        FlockFiveApp.PokerGlovePathExtent(aimY, pig.yMax, s, out _, out float pathBottom);
+                        FlockFiveApp.PokerGlovePathExtent(aimY, row.yMax, s, out _, out float pathBottom);
                         float floor = pathBottom > poker.yMax ? pathBottom : poker.yMax;
                         float gap = FlockFiveApp.PokerTipClearGap(s);
                         float y = FlockFiveApp.PokerTipBandY(floor, bandH, minTop, safeBottom, gap);
                         var band = new Rect(0f, y, w, bandH);
-                        float perch = FlockFiveApp.PokerGlovePerchY(aimY, pig.yMax, s);
+                        float perch = FlockFiveApp.PokerGlovePerchY(aimY, row.yMax, s);
                         if (perch > aimY + 4f) sawLowPerch = true;
                         var ys = new float[5];
-                        int n = FlockFiveApp.PokerGlovePathPivots(aimY, pig.yMax, s, ys);
+                        int n = FlockFiveApp.PokerGlovePathPivots(aimY, row.yMax, s, ys);
                         int hits = 0;
                         float worst = 0f;
                         for (int i = 0; i < n; i++)
@@ -154,17 +154,18 @@ namespace FlockFive.Editor
             if (fail > 0) throw new System.Exception("poker tip clear " + fail + " failed, " + pass + " passed");
         }
 
-        // Rested right rail: pig, then hive when it is up, then poker. Same packing as ApplySplashRails.
-        static void RestedRails(float w, float h, Rect safe, bool hive, out Rect pig, out Rect poker)
+        // Rested right rail. The pig slot is closed, so hive (when it is up) is the
+        // top icon and poker is the next one. `row` is that top icon: the glove path
+        // still stops at its bottom, which is where the pig used to sit.
+        static void RestedRails(float w, float h, Rect safe, bool hive, out Rect row, out Rect poker)
         {
             float size = FlockFiveApp.SplashRailSize(w);
             float railGap = Mathf.Max(24f, size * 0.30f);
             float anchorY = h * 0.335f;
             float x = Mathf.Min(w, safe.xMax) - 20f - size;
             float top = anchorY - size - railGap;
-            pig = new Rect(x, top, size, size);
-            float y = top + size + railGap;
-            if (hive) y += size + railGap;
+            row = new Rect(x, top, size, size);
+            float y = hive ? top + size + railGap : top;
             poker = new Rect(x, y, size, size);
         }
     }

@@ -2521,10 +2521,11 @@ namespace FlockFive
                     // spot the glove showed. The glove's tap check is the real tap rect.
                     var box = SplashDailyRect();
                     if (!RailGloveSettled(RailDaily, box)) return;
-                    // The coin ink sits in the column beside this icon. A side
-                    // hand covers the "$", so the seat drops under the icon.
+                    // The coin ink sits beside this icon. Both painted frames
+                    // have to miss it, and on 820+safe the logo too.
                     _dailyTapKeep = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-                    CoachTapAt(box, default, dt, null);
+                    var logo = HomeLogoRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+                    CoachTapAt(box, logo, dt, null);
                 }
                 return;
             }
@@ -5562,8 +5563,8 @@ namespace FlockFive
             if (button.width > 2f)
             {
                 var aim = GloveTargetAt(button, PokerGloveU, PokerGloveV);
-                var pig = PiggyRect(s);
-                float rowBottom = pig.height > 2f ? pig.yMax : float.NegativeInfinity;
+                var rail = SettledRailIcon(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, true, 0);
+                float rowBottom = rail.height > 2f ? rail.yMax : float.NegativeInfinity;
                 float pathBottom = PokerGlovePathBottom(aim.y, rowBottom, s);
                 if (button.yMax > pathBottom) pathBottom = button.yMax;
                 band.y = PokerTipBandY(pathBottom, band.height, minTop, safeBottom, gap);
@@ -5912,7 +5913,12 @@ namespace FlockFive
             if (GardenTip(spot) || string.IsNullOrEmpty(spot))
                 return TipPill.PlaceGarden(fieldW, fieldH, bot, safe);
             if (HomePageTip(spot))
-                return HomePageSeat(fieldW, fieldH, safe, floor);
+            {
+                var plate = floor;
+                if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+                    plate.height = HomeTipHeight(fieldW, fieldH, safe);
+                return HomePageSeat(fieldW, fieldH, safe, plate);
+            }
             return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
 
@@ -5920,6 +5926,54 @@ namespace FlockFive
         {
             return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
                 || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
+        }
+
+        // Home and adopt plates on the iPad play field. Phones, and every other
+        // iPad tip, keep the standard class.
+        public static bool IpadHomeTip(string spot)
+        {
+            return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
+                || spot == "home.anchored" || spot == "adopt.greet";
+        }
+
+        // The pillared 820 field (664 x 1180). A taller phone is wider than this
+        // and keeps the standard class.
+        public static bool IpadHomeField(float fieldW, float fieldH)
+        {
+            return fieldH >= 1100f && fieldH <= 1400f && fieldW > 0f && fieldW <= 720f;
+        }
+
+        // Tallest plate that sits under the coin row, above the perch and the
+        // Level cake, at the full height of this class. 820 is 108, 820+safe is 76.
+        public static int HomeTipHeight(float fieldW, float fieldH, Rect safe)
+        {
+            int klass = TipPill.Height(fieldH);
+            if (!IpadHomeField(fieldW, fieldH)) return klass;
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            float top = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
+            float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+            float room = perchTop - 4f - (top + 2f);
+            float cake = level.yMin - 4f - (top + 2f);
+            if (cake < room) room = cake;
+            int h = Mathf.FloorToInt(room + 0.001f);
+            if (h > klass) h = klass;
+            if (h < 48) h = 48;
+            return h;
+        }
+
+        public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
+
+        // How far the $1,000 row moves right so the Daily glove misses it.
+        // 360 / 402 / 412. The iPad row already clears the hand.
+        public static float HomeCoinShift(float fieldW)
+        {
+            if (fieldW < 381f) return 60f;
+            if (fieldW < 408f) return 42f;
+            if (fieldW < 520f) return 45f;
+            return 0f;
         }
 
         // FLOCK FIVE lockup. The face plus the letter extrusion.
@@ -5932,31 +5986,51 @@ namespace FlockFive
             return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
         }
 
-        // "$" plus the coin, just left of the piggy. Same row the splash paints.
+        // "$" plus the coin. Shifted right on phones so the Daily glove clears it.
+        // A row that would cover the top rail icon lifts above that icon.
         public static Rect HomeCoinRowRect(float w, float h, Rect safe)
         {
-            float s = DeviceFit.Ui(w, h);
-            var pig = SettledRailIcon(w, h, safe, true, 0);
-            float icon = CoinBalanceIcon(w, s);
-            float textW = 96f * s;
-            return new Rect(pig.x - 12f - icon - textW, pig.center.y - icon * 0.5f, textW + icon, icon);
+            PlaceHomeCoins(w, h, safe, out var row, out _);
+            return row;
         }
 
         // The glyphs DrawCoinCluster paints for "$1,000", plus the coin icon.
-        // The fixed 96*s row is shorter than that ink on a phone, which is how
-        // a glove cleared the row rect and still sat on the "$".
         public static Rect HomeCoinInk(float w, float h, Rect safe)
         {
+            PlaceHomeCoins(w, h, safe, out _, out var ink);
+            return ink;
+        }
+
+        // The coin sprite the flights and the tap use.
+        public static Rect HomeCoinIconRect(float w, float h, Rect safe)
+        {
+            var ink = HomeCoinInk(w, h, safe);
+            float icon = CoinBalanceIcon(w, DeviceFit.Ui(w, h));
+            if (icon > ink.width) icon = ink.width;
+            return new Rect(ink.xMax - icon, ink.center.y - icon * 0.5f, icon, icon);
+        }
+
+        static void PlaceHomeCoins(float w, float h, Rect safe, out Rect row, out Rect ink)
+        {
             float s = DeviceFit.Ui(w, h);
-            var pig = SettledRailIcon(w, h, safe, true, 0);
+            var rail = SettledRailIcon(w, h, safe, true, 0);
             float icon = CoinBalanceIcon(w, s);
+            float gap = 8f * s;
             int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
             float textW = TipPill.TextWidth("$1,000", px);
-            float gap = 8f * s;
             float height = icon > px ? icon : px;
-            float x = pig.x - 12f - icon - gap - textW;
-            float y = pig.center.y - height * 0.5f;
-            return new Rect(x, y, textW + gap + icon, height);
+            float right = rail.x - 12f + HomeCoinShift(w);
+            float cy = rail.center.y;
+            float inkW = textW + gap + icon;
+            ink = new Rect(right - inkW, cy - height * 0.5f, inkW, height);
+            float rowText = 96f * s;
+            row = new Rect(right - icon - rowText, cy - icon * 0.5f, rowText + icon, icon);
+            if (ink.width > 2f && rail.width > 2f && ink.Overlaps(rail))
+            {
+                float dy = (rail.yMin - 4f - ink.height) - ink.y;
+                ink.y += dy;
+                row.y += dy;
+            }
         }
 
         // Right-edge twig and the hummingbird that flies just above it.
@@ -5973,10 +6047,10 @@ namespace FlockFive
             return new Rect(x - fly, y - icon * 0.4f, twigW + fly, twigH + icon * 0.85f);
         }
 
-        // One side rail column: pig/hive/poker on the right, daily/VIP on the left.
+        // One side rail column: hive/poker on the right, daily/VIP on the left.
         public static Rect HomeRailColumn(float w, float h, Rect safe, bool right)
         {
-            int slots = right ? 3 : 2;
+            int slots = 2;
             var a = SettledRailIcon(w, h, safe, right, 0);
             var b = SettledRailIcon(w, h, safe, right, slots - 1);
             float x0 = a.x < b.x ? a.x : b.x;
@@ -5993,13 +6067,12 @@ namespace FlockFive
         {
             float s = DeviceFit.Ui(fieldW, fieldH);
             var logo = HomeLogoRect(fieldW, fieldH, safe);
-            var pig = SettledRailIcon(fieldW, fieldH, safe, true, 0);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
             var level = SplashPress.LevelRect(fieldW, fieldH, safe);
             var perch = HomePerchRect(fieldW, fieldH, safe);
             var left = HomeRailColumn(fieldW, fieldH, safe, false);
             var right = HomeRailColumn(fieldW, fieldH, safe, true);
-            float top = Mathf.Max(logo.yMax, Mathf.Max(pig.yMax, coins.yMax));
+            float top = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
             float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
             float x0 = left.width > 2f ? left.xMax + 4f : floor.x;
             float x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
@@ -6017,11 +6090,12 @@ namespace FlockFive
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
-            // The Daily glove sits just right of the left rail. On a phone the
-            // coin row reaches that column, so the hand drops below the coins.
-            // Keep the words to the right of the glove when they still have room.
-            float gloveCol = (left.width > 2f ? left.xMax : x0) + GloveAuditDw(GloveDh(s)) + 10f;
-            if (gloveCol > x0 && x1 - gloveCol >= 80f)
+            // The Daily glove sits on the top icon. A plate that shares that
+            // row starts to the right of the hand. A plate under the icon
+            // already clears it and keeps the full gap between the rails.
+            var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
+            float gloveCol = (daily.width > 2f ? daily.xMax : x0) + GloveAuditDw(GloveDh(s)) + 10f;
+            if (daily.width > 2f && y < daily.yMax && gloveCol > x0 && x1 - gloveCol >= 80f)
                 x0 = gloveCol;
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
         }
@@ -6101,7 +6175,9 @@ namespace FlockFive
                 _tipOut = 0f;
             }
             int cap = TipPill.Cap(fieldH);
-            if (pill.height + 1f < TipPill.Height(fieldH))
+            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+                cap = TipPill.CapForHome(fieldH, pill.height);
+            else if (pill.height + 1f < TipPill.Height(fieldH))
                 cap = TipPill.CapForPlate(fieldH, pill.height);
             float rad = TipPill.Radius(fieldH);
             float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
@@ -7467,7 +7543,7 @@ namespace FlockFive
             float pad = 12f + 8f * s;
             if (pad < 18f) pad = 18f;
             AddKeepout(FlowerPlayRect(), pad);
-            AddKeepout(PiggyRect(s), pad);
+            AddKeepout(HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe), pad);
             AddKeepout(SplashHiveRect(), pad);
             AddKeepout(SplashPokerRect(), pad);
             AddKeepout(SplashDailyRect(), pad);
@@ -7616,7 +7692,7 @@ namespace FlockFive
             float pad = 12f + 8f * s;
             AddKeepout(FlowerPlayRect(), pad);
             AddKeepout(SplashTitleHalo(), pad);
-            AddKeepout(PiggyRect(s), pad);
+            AddKeepout(HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe), pad);
             AddKeepout(SplashHiveRect(), pad);
             AddKeepout(SplashPokerRect(), pad);
             AddKeepout(SplashDailyRect(), pad);
@@ -8831,8 +8907,8 @@ namespace FlockFive
             float flowerTop = FlowerPlayRect().y;
             float titleBottom = TopHud() + (56f * 2f + 4f) * s;
             float hudBottom = titleBottom;
-            var pig = SplashRailSeat(RailPig);
-            if (pig.height > 1f) hudBottom = Mathf.Max(hudBottom, pig.yMax);
+            var coins = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            if (coins.height > 1f) hudBottom = Mathf.Max(hudBottom, coins.yMax);
             var vip = SplashRailSeat(RailVip);
             if (vip.height > 1f) hudBottom = Mathf.Max(hudBottom, SplashNoAdsRibbon(vip).yMax);
 
@@ -8863,8 +8939,7 @@ namespace FlockFive
             Eat(SplashNoAdsRect(), true);
             Eat(SplashRailSeat(RailDaily), true);
             Eat(SplashDailyRect(), true);
-            Eat(pig, false);
-            Eat(PiggyRect(s), false);
+            Eat(coins, false);
             Eat(SplashRailSeat(RailHive), false);
             Eat(SplashHiveRect(), false);
             Eat(SplashRailSeat(RailPoker), false);
@@ -9178,12 +9253,12 @@ namespace FlockFive
             r.x = (PhoneArea.W - r.width) * 0.5f;
             if (disc.width > 2f) r.y = disc.yMin - r.height - 18f * s;
             float floorY = TopHud() + (56f * 2f + 4f) * s + 64f * s;
-            // b89: the line sits under the balance row (pig and $ total), never on it.
-            var pig = PiggyRect(s);
-            if (pig.height > 2f)
+            // The line sits under the balance row, never on it.
+            var rail = SettledRailIcon(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, true, 0);
+            if (rail.height > 2f)
             {
                 var pad0 = CaptionLayout.BoxPad(PhoneArea.H > 2f ? PhoneArea.H : 720f);
-                float under = pig.yMax + 6f + pad0.y;
+                float under = rail.yMax + 6f + pad0.y;
                 if (under > floorY) floorY = under;
             }
             if (r.y < floorY) r.y = floorY;

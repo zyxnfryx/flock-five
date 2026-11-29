@@ -804,14 +804,13 @@ namespace FlockFive
         void DrawDailyPayOverScrim(float s)
         {
             if (!_dailyPayHold && _dailyCloseAt < 0f && !_rewardPayLive && _flies.Count == 0) return;
-            var pig = PiggyRect(s);
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             var prev = GUI.matrix;
             var prevC = GUI.color;
             GUI.matrix = PhoneArea.GuiBase;
             GUI.color = Color.white;
-            DrawRailIcon(pig, SpriteCatalog.Piggy);
-            DrawCoinBalance(s, pig.x - 12f, pig.center.y);
-            DrawCoinFly(pig);
+            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            DrawCoinFly(icon);
             GUI.color = prevC;
             GUI.matrix = prev;
         }

@@ -246,6 +246,18 @@ namespace FlockFive
             return cap;
         }
 
+        // iPad home tips sit in a shorter band than the 160 class. The cap walks
+        // down until two lines fit the plate. It is not held at the 26 floor,
+        // which is taller than the 820+safe band.
+        public static int CapForHome(float fieldH, float plateH)
+        {
+            int cap = Cap(fieldH);
+            while (cap > 12 && TwoLineBlock(cap) > plateH - 6f)
+                cap--;
+            if (cap < 12) cap = 12;
+            return cap;
+        }
+
         // Fit a plate into [bandTop, bandBot] (GUI y down). Full class height
         // when the band allows it; otherwise the band itself, never shorter
         // than two lines at CapFloor unless the band is shorter than that.

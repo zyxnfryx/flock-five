@@ -95,8 +95,6 @@ namespace FlockFive
         int _streakRollShown;
         int _streakTickBucket = -1;
         bool _streakFlyArmed;
-        float _pigBurst;
-        float _pigJiggle;
         // Splash rails. Presence eases 0..1; a hidden button takes no slot.
         const int RailPig = 0;
         const int RailHive = 1;
@@ -1054,7 +1052,6 @@ namespace FlockFive
             if (Purse.Pending <= 0)
                 SettleUnshownStreakPay();
             Invite.Warm();
-            PigPoke.Boot();
             BirdPoker.Boot();
             ArmStreakSlide();
             CloseAvatarRename();
@@ -3788,7 +3785,6 @@ namespace FlockFive
             _home = HomeFace.Poker;
             BirdPoker.Boot();
             Purse.Boot();
-            PigPoke.Boot();
             if (Purse.Coins < 40) Purse.Credit(40 - Purse.Coins);
             Line("coins " + Purse.Coins + " bet " + BirdPoker.Bet);
             yield return new WaitForSecondsRealtime(0.5f);
@@ -9515,7 +9511,7 @@ namespace FlockFive
 
         static float SplashRailGap() => Mathf.Max(24f, SplashRailSize() * 0.30f);
 
-        // Right rail, top to bottom: pig, hive, poker. Left: daily, then VIP.
+        // Right rail, top to bottom: hive, poker. Left: daily, then VIP.
         // Both pack from their top. A hidden button takes no slot and the rest slide up.
         void TickSplashRails()
         {
@@ -9612,7 +9608,9 @@ namespace FlockFive
             if (id == RailVip) return vip;
             if (id == RailPoker) return poker;
             if (id == RailDaily) return daily;
-            return 1f;
+            // The piggy bank is off the home rail. Presence 0 takes no slot,
+            // so the packer slides hive and poker up into its place.
+            return 0f;
         }
 
         void EnsureSplashRails()
@@ -9753,12 +9751,6 @@ namespace FlockFive
             DailyBonus.Boot();
             if (DailyBonus.IconState != DailyBonusIconState.Flame) return plate;
             return UnionRect(plate, DailyFlameRect(plate));
-        }
-
-        Rect PiggyRect(float s)
-        {
-            EnsureSplashRails();
-            return _railRect[RailPig];
         }
 
         static void DrawRailIcon(Rect r, Sprite spr)
@@ -11369,80 +11361,58 @@ namespace FlockFive
 
         void DrawStreakRewards(float s, bool raiseSign = false)
         {
-            var pig = PiggyRect(s);
-            var prevM = GUI.matrix;
-            if (_pigJiggle > 0f)
-            {
-                _pigJiggle = Mathf.Max(0f, _pigJiggle - AdPause.UnscaledDelta / 0.30f);
-                float j = _pigJiggle;
-                float wobble = Mathf.Sin(j * Mathf.PI * 3.2f) * 7f * j;
-                float sx = 1f + 0.14f * Mathf.Sin(j * Mathf.PI);
-                float sy = 1f - 0.18f * Mathf.Sin(j * Mathf.PI);
-                GUIUtility.RotateAroundPivot(wobble, pig.center);
-                GUIUtility.ScaleAroundPivot(new Vector2(sx, sy), pig.center);
-            }
-            DrawRailIcon(pig, SpriteCatalog.Piggy);
-            GUI.matrix = prevM;
-
             // Step before the balance so a pay this frame can hold its coins until they land.
             if (GuiPaint())
                 StepStreakReward();
 
-            // Bigger persistent balance: "$12" + coin sprite on the right.
-            DrawCoinBalance(s, pig.x - 12f, pig.center.y);
-            if (AdPause.Unscaled < _coinTipUntil)
-            {
-                var tip = GuiPool.Label(GuiSlot.SettingsLink);
-                tip.fontStyle = FontStyle.Bold;
-                tip.alignment = TextAnchor.MiddleCenter;
-                tip.wordWrap = true;
-                tip.fontSize = Mathf.Max(14, Mathf.RoundToInt(16f * s));
-                float tipW = Mathf.Clamp(280f * s, 188f, 340f);
-                float tipH = Mathf.Max(44f * s, tip.fontSize * 2.6f);
-                float tipX = pig.x - 10f * s - tipW;
-                if (tipX < 12f) tipX = 12f;
-                var tr = new Rect(tipX, pig.y - tipH - 8f * s, tipW, tipH);
-                var tipInk = GUI.color;
-                GUI.color = new Color(0.08f, 0.06f, 0.04f, 0.94f);
-                GUI.DrawTexture(tr, Texture2D.whiteTexture);
-                GUI.color = tipInk;
-                tip.normal.textColor = new Color(1f, 0.97f, 0.86f);
-                GUI.Label(tr, "Coins you win go in the piggy.", tip);
-            }
+            DrawHomeCoinBalance(s);
             if (!raiseSign) DrawStreakSignLayer(s);
         }
 
-        // The reward streak pop-up as one layer: sign (box, multiplier, brass sparkles), the
-        // coins it launches, and the piggy's catch glow. Draw-only, no hits. The home screen
-        // paints it after the side rails (DrawSplash) so the rails never cover it; every other
-        // caller gets it inside DrawStreakRewards as before.
+        // "$" plus the coin icon. The same rect the flights aim at.
+        void DrawHomeCoinBalance(float s)
+        {
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            if (AdPause.Unscaled >= _coinTipUntil) return;
+            var tip = GuiPool.Label(GuiSlot.SettingsLink);
+            tip.fontStyle = FontStyle.Bold;
+            tip.alignment = TextAnchor.MiddleCenter;
+            tip.wordWrap = true;
+            tip.fontSize = Mathf.Max(14, Mathf.RoundToInt(16f * s));
+            float tipW = Mathf.Clamp(280f * s, 188f, 340f);
+            float tipH = Mathf.Max(44f * s, tip.fontSize * 2.6f);
+            float tipX = icon.x - 10f * s - tipW;
+            if (tipX < 12f) tipX = 12f;
+            var tr = new Rect(tipX, icon.y - tipH - 8f * s, tipW, tipH);
+            var tipInk = GUI.color;
+            GUI.color = new Color(0.08f, 0.06f, 0.04f, 0.94f);
+            GUI.DrawTexture(tr, Texture2D.whiteTexture);
+            GUI.color = tipInk;
+            tip.normal.textColor = new Color(1f, 0.97f, 0.86f);
+            GUI.Label(tr, "Coins you win land here.", tip);
+        }
+
+        // The reward streak pop-up as one layer: sign (box, multiplier, brass sparkles) and the
+        // coins it launches. Draw-only, no hits. The home screen paints it after the side rails
+        // (DrawSplash) so the rails never cover it; every other caller gets it inside
+        // DrawStreakRewards as before. The flight lands on the coin icon.
         void DrawStreakSignLayer(float s)
         {
-            var pig = PiggyRect(s);
-            // Streak sign holds, then fades on its own.
-            DrawStreakToast(s, pig);
-            DrawCoinFly(pig);
-            if (_pigBurst > 0f)
-            {
-                _pigBurst = Mathf.Max(0f, _pigBurst - AdPause.UnscaledDelta / 0.55f);
-                var glow = GlowTex();
-                float b = _pigBurst;
-                float pad = pig.width * (0.12f + 0.22f * b);
-                GUI.color = new Color(1f, 0.88f, 0.40f, 0.18f + 0.38f * b);
-                GUI.DrawTexture(new Rect(pig.x - pad, pig.y - pad, pig.width + pad * 2f, pig.height + pad * 2f), glow, ScaleMode.ScaleToFit, true);
-                GUI.color = Color.white;
-            }
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            DrawStreakToast(s, icon);
+            DrawCoinFly(icon);
         }
 
         // THE coin balance ($ amount + coin icon), shared by the home screen and the poker page:
         // one icon size, one type scale, one font. rightX is the icon's right edge, centerY its
-        // middle (home: just left of the piggy; poker: the top-right corner on the back-medal
+        // middle (home: the shifted coin row; poker: the top-right corner on the back-medal
         // row, where the home rail slot would sit on the PAY TABLE tab). Held-coin count-up
         // rides CoinsDrawn() inside DrawCoinCluster, so both screens roll the same way.
         const float CoinBalanceType = 0.95f;
 
-        // Icon edge from the rail size at rest (the piggy is the rail's size), so the poker
-        // page, which has no rail, gets the exact home size.
+        // Icon edge from the rail size at rest, so the poker page, which has no rail,
+        // gets the exact home size.
         public static float CoinBalanceIcon(float screenW, float s) =>
             Mathf.Clamp(SplashRailSize(screenW) * 0.48f * 0.80f, 29f * s, 51f * s);
 
@@ -11451,7 +11421,7 @@ namespace FlockFive
         float _coinTipUntil = -1f;
         Rect _homeCoinR;
 
-        // Long enough to read "Coins you win go in the piggy."
+        // Long enough to read "Coins you win land here."
         public const float CoinTipSeconds = 3.5f;
 
         void ShowCoinTip()
@@ -12704,7 +12674,7 @@ namespace FlockFive
             return n <= 0 ? 0f : (n - 1) * CoinFlyStaggerSec + CoinFlyDurSec;
         }
 
-        // Leaves the wheel moving (no dead ease-in after the tap), still settles into the pig.
+        // Leaves the wheel moving (no dead ease-in after the tap), still settles on the coin icon.
         // Half smoothstep, half ease-out quad: start speed 1, end speed 0.
         public static float CoinFlyEase(float u)
         {
@@ -12722,8 +12692,8 @@ namespace FlockFive
             if (n <= 0) return;
             int share = coins / n;
             int extra = coins - share * n;
-            var pig = PiggyRect(DeviceFit.Ui());
-            var dest = new Vector2(pig.x + pig.width * 0.5f, pig.y + pig.height * 0.42f);
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            var dest = icon.center;
             _coinInFlight += coins;
             for (int i = 0; i < n; i++)
             {
@@ -12741,7 +12711,7 @@ namespace FlockFive
             }
         }
 
-        void DrawCoinFly(Rect pig)
+        void DrawCoinFly(Rect land)
         {
             if (_flies.Count == 0)
             {
@@ -12756,7 +12726,7 @@ namespace FlockFive
             _coinFlyFrame = Time.frameCount;
             float dt = step ? Mathf.Min(AdPause.UnscaledDelta, CoinFlyMaxStep) : 0f;
             float size = 68f * DeviceFit.Ui();
-            var dest = new Vector2(pig.x + pig.width * 0.5f, pig.y + pig.height * 0.42f);
+            var dest = land.center;
             for (int i = _flies.Count - 1; i >= 0; i--)
             {
                 var f = _flies[i];
@@ -12793,7 +12763,6 @@ namespace FlockFive
                 if (u >= 1f)
                 {
                     Sfx.Clink();
-                    _pigBurst = 1f;
                     _coinInFlight -= f.Worth;
                     if (_coinInFlight < 0 || _flies.Count == 1)
                         _coinInFlight = 0;
@@ -12834,7 +12803,7 @@ namespace FlockFive
         }
 
         // Settled rail icon, presence 1. slot 0 is the top of that column
-        // (right: pig, hive, poker; left: daily, VIP). The pack starts one
+        // (right: hive, poker; left: daily, VIP). The pack starts one
         // icon above HomeRailRect's anchor, matching ApplySplashRails.
         public static Rect SettledRailIcon(float w, float h, Rect safe, bool right, int slot)
         {
@@ -12846,15 +12815,6 @@ namespace FlockFive
             float x = right ? Mathf.Min(w, xMax) - 20f - size : Mathf.Max(20f, xMin + 12f);
             float y = top + slot * (size + gap);
             return new Rect(x, y, size, size);
-        }
-
-        void TryPigPoke()
-        {
-            Sfx.Oink();
-            _pigJiggle = 1f;
-            _pigBurst = Mathf.Max(_pigBurst, 0.55f);
-            PigPoke.Poke();
-            ShowCoinTip();
         }
 
         static bool OnGuiOpen => _app != null && _app._onGuiDepth > 0;
@@ -12880,8 +12840,7 @@ namespace FlockFive
 
         // Drawn art that may keep a LEVEL tap this frame. False when the icon
         // is visible but blocked, so the flower can still start.
-        bool _yieldHive, _yieldPoker, _yieldDaily, _yieldVip, _yieldPig;
-        Rect _yieldPigR;
+        bool _yieldHive, _yieldPoker, _yieldDaily, _yieldVip;
 
         // Finger slop around the fixed 1.48× body. Does not change the drawn bird.
         const float HomeBirdHitPad = 8f;
@@ -13095,7 +13054,7 @@ namespace FlockFive
             try
             {
             _homeTapTaken = false;
-            _yieldHive = _yieldPoker = _yieldDaily = _yieldVip = _yieldPig = false;
+            _yieldHive = _yieldPoker = _yieldDaily = _yieldVip = false;
             float s = DeviceFit.Ui();
 #if UNITY_EDITOR
             if (ShotDailyWheel != 0) PoseDailyWheelShot();
@@ -13143,7 +13102,6 @@ namespace FlockFive
 
             int next = LevelData.NextPlay;
 
-            // VIP before the pig so a medallion tap cannot run TryPigPoke.
             // Drawn from the packed rect so a shrink-out keeps its hit on the icon.
             EnsureSplashRails();
             StartupTrace.Lap("L.Rails");
@@ -13166,20 +13124,10 @@ namespace FlockFive
             bool noAdsHeld = vipView.Pressed;
             bool vipTap = vipView.Launch;
 
-            // Pig above hive: hit-test before the album so taps don't open it.
-            // The offer card swallows the rail so a dismiss tap cannot oink.
-            var pigR = PiggyRect(s);
-            _yieldPig = !modal && HomeTapAllowed(RailPig) && !VeilBlocks(pigR);
-            _yieldPigR = pigR;
-            if (_yieldPig && HitPad(pigR, out _) && !(vipDraw && offerVip && !vipHold && VipContains(noAdsR, PlayPointer.Gui(Event.current))))
-            {
-                TryPigPoke();
-                ShowCoinTip();
-            }
             if (_homeCoinR.width > 2f && HitPad(_homeCoinR, out _))
                 ShowCoinTip();
 
-            // Hive lesson hides that slot. The packer closes it; poker slides up under the pig.
+            // Hive lesson hides that slot. The packer closes it; poker slides up under the hive.
             bool hiveDraw = RailLive(RailHive);
             var hiveR = SplashHiveRect();
             bool hiveOpening = hiveDraw && !RailSettled(RailHive);
@@ -13378,7 +13326,6 @@ namespace FlockFive
             if (_yieldPoker) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Poker), frame);
             if (_yieldDaily) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Daily), frame);
             if (_yieldVip) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Vip), frame);
-            if (_yieldPig) SplashPress.Reserve(_homeSamples, _yieldPigR, frame);
             var gearArt = SettingsGearDrawnRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             var gearHit = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             if (!_settingsOpen && HomeGear.AcceptsTap(HomeGearNow()) && !VeilBlocks(gearHit))
@@ -15680,7 +15627,6 @@ namespace FlockFive
 
         bool AvatarRectHitsRails(Rect body, float s)
         {
-            if (RailHits(body, PiggyRect(s))) return true;
             if (RailHits(body, SplashHiveRect())) return true;
             if (RailHits(body, SplashPokerRect())) return true;
             if (RailHits(body, SplashDailyRect())) return true;

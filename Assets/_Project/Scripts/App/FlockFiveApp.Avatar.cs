@@ -391,7 +391,7 @@ namespace FlockFive
                 else
                     R = Mathf.Min(R, r.xMin - 8f * s);
             }
-            Eat(PiggyRect(s));
+            Eat(HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe));
             Eat(SplashHiveRect());
             Eat(SplashPokerRect());
             Eat(SplashDailyRect());
@@ -725,13 +725,13 @@ namespace FlockFive
             return SeatAroundText(text, s);
         }
 
-        // Below the HUD row: clear of the title, the piggy and the coin balance.
+        // Below the HUD row: clear of the title and the coin balance.
         float HomeTopCaptionY(float s)
         {
             float title = TopHud() + (56f * 2f + 4f) * s;
-            var pig = PiggyRect(s);
-            float coins = pig.center.y + CoinBalanceIcon(s) * 0.5f;
-            return Mathf.Max(title, Mathf.Max(pig.yMax, coins)) + 14f * s;
+            var coins = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            float bottom = coins.height > 2f ? coins.yMax : title;
+            return Mathf.Max(title, bottom) + 14f * s;
         }
 
         // Greet until a LEVEL tap or the perch glove. Each sentence latches once.
