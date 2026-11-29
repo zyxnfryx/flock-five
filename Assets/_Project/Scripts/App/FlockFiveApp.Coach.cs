@@ -6087,8 +6087,10 @@ namespace FlockFive
                 || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
         }
 
-        // One phone band for every tip. Width and height never change. It is
-        // bottom-anchored in the open gap under the branches, not lifted into them.
+        // One full-width 3-row band on every phone tip. Brandon, 2026-11-29:
+        // it may cover the LEVEL words (home, poker, album) and the garden hive.
+        // It stays off the cards, the bet row, Upgrade, the logo, the rails,
+        // No Ads, the coins, and Goldie, and off the birds and branches.
         static Rect PhoneTipBand(float fieldW, float fieldH, Rect safe, string spot)
         {
             float bot = TipPill.SafeBottom(fieldH, safe);
@@ -6108,7 +6110,8 @@ namespace FlockFive
             return TipPill.Snap(new Rect(band.x, y, band.width, band.height));
         }
 
-        // Lowest place that misses every branch, bird, gift limb, and the hive.
+        // Low, under the gift wood, over the hive. The hive may show through.
+        // Birds and branches stay above the band.
         static float PhoneGardenBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
         {
             var art = new Rect[CornerAnchor.GardenArtMax];
@@ -6125,28 +6128,9 @@ namespace FlockFive
             }
             if (bl.yMax > wood) wood = bl.yMax;
             if (br.yMax > wood) wood = br.yMax;
-            float y = LowestClearY(fieldW, height, floor, wood + 8f, art, n, bl, br);
+            float y = floor - height;
+            if (y < wood + 4f) y = wood + 4f;
             return y;
-        }
-
-        static float LowestClearY(float fieldW, float height, float floor, Rect[] art, int n, params Rect[] extra)
-        {
-            return LowestClearY(fieldW, height, floor, 4f, art, n, extra);
-        }
-
-        static float LowestClearY(float fieldW, float height, float floor, float minY, Rect[] art, int n, params Rect[] extra)
-        {
-            float best = Mathf.Max(minY, floor - height);
-            for (float yMax = floor; yMax >= height + minY; yMax -= 4f)
-            {
-                float y = yMax - height;
-                if (y < minY) continue;
-                var band = new Rect(0f, y, fieldW, height);
-                if (BandHits(band, art, n) || BandHits(band, extra, extra.Length)) continue;
-                best = y;
-                break;
-            }
-            return best;
         }
 
         static bool NearSame(Rect a, Rect b)
@@ -6155,38 +6139,47 @@ namespace FlockFive
                 && Mathf.Abs(a.width - b.width) < 2f && Mathf.Abs(a.height - b.height) < 2f;
         }
 
-        // Below the rails, No Ads, coins, Goldie, and the LEVEL words. The lower
-        // rim of the cake may pass behind the band.
+        // Goldie to the hive. The LEVEL words sit in that seat and may show through.
+        // Logo, rails, No Ads, coins, and Goldie stay above the band.
         static float PhoneHomeBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
         {
-            var keep = new Rect[12];
-            int n = 0;
+            var goldie = HomeGoldieRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            float above = goldie.yMax;
+            if (coins.yMax > above) above = coins.yMax;
+            if (logo.yMax > above) above = logo.yMax;
             for (int slot = 0; slot < 3; slot++)
             {
-                keep[n++] = SettledRailIcon(fieldW, fieldH, safe, false, slot);
-                keep[n++] = SettledRailIcon(fieldW, fieldH, safe, true, slot);
+                var left = SettledRailIcon(fieldW, fieldH, safe, false, slot);
+                var right = SettledRailIcon(fieldW, fieldH, safe, true, slot);
+                if (left.yMax > above) above = left.yMax;
+                if (right.yMax > above) above = right.yMax;
             }
             var vip = SettledRailIcon(fieldW, fieldH, safe, false, 1);
-            keep[n++] = SplashNoAdsRibbon(vip);
-            keep[n++] = HomeCoinRowRect(fieldW, fieldH, safe);
-            keep[n++] = HomeGoldieRect(fieldW, fieldH, safe);
-            keep[n++] = LevelWordRect(fieldW, fieldH, safe);
+            var ribbon = SplashNoAdsRibbon(vip);
+            if (ribbon.yMax > above) above = ribbon.yMax;
             CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
-            keep[n++] = hive;
-            return LowestClearY(fieldW, height, floor, keep, n);
+            float y = hive.yMin - 4f - height;
+            if (y < above + 4f) y = above + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
         }
 
-        // Clear of the five cards and the BET / DEAL / DRAW row.
+        // Cards to DEAL. The LEVEL words sit between them and may show through.
         static float PhonePokerBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
         {
             var cards = PokerHandRow(fieldW, fieldH, safe);
             var deal = PokerDealRect(fieldW, fieldH, safe);
             float btn = PokerButtonTop(fieldW, fieldH, safe);
-            var row = new Rect(0f, btn, fieldW, Mathf.Max(8f, deal.height));
-            return LowestClearY(fieldW, height, floor, new Rect[] { cards, deal, row }, 3);
+            float under = deal.yMin < btn ? deal.yMin : btn;
+            float y = under - 4f - height;
+            if (y < cards.yMax + 4f) y = cards.yMax + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
         }
 
-        // Above the Upgrade button. The shared plate is 0.97, so card type does not read through.
+        // Above Upgrade. The LEVEL words and the inspect card may show through.
         static float PhoneAlbumBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
         {
             float ui = DeviceFit.Ui(fieldW, fieldH);

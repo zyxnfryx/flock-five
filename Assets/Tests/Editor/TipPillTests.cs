@@ -143,6 +143,9 @@ namespace FlockFive.Editor
                         for (int a = 0; a < artN; a++)
                         {
                             if (art[a].width <= 2f || !framed.Overlaps(art[a])) continue;
+                            // Brandon 2026-11-29: the phone garden band covers the hive
+                            // (art 18). Birds and branches still fail.
+                            if (onPhone && a == 18) continue;
                             // The phone band is full width and sits above the bottom
                             // row, so it may cross the rows above that one.
                             if (onPhone && a < rowSlots)
@@ -248,7 +251,11 @@ namespace FlockFive.Editor
                         Hit("railR" + rail, FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, rail));
                     }
                     Hit("noads", noAds);
-                    Hit("level", levelWords);
+                    // Brandon 2026-11-29: home, poker, and album may cover the LEVEL words.
+                    bool levelOk = spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker"
+                        || spots[p] == "poker.table" || spots[p] == "album.coach";
+                    if (!levelOk)
+                        Hit("level", levelWords);
                     if (spots[p] == "poker.table" || spots[p] == "poker.back" || spots[p] == "home.poker")
                     {
                         Hit("cards", cards);
@@ -257,7 +264,10 @@ namespace FlockFive.Editor
                     if (spots[p] == "coach.line" || spots[p] == "coach.rule" || spots[p] == "gift.yours")
                     {
                         for (int a = 0; a < artN; a++)
+                        {
+                            if (a == 18) continue;
                             Hit("art" + a, art[a]);
+                        }
                     }
                     if (spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker")
                     {
