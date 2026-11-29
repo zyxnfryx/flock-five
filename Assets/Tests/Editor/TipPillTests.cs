@@ -95,6 +95,16 @@ namespace FlockFive.Editor
                         bad.Append(winW).Append(s == 0 ? " floor" : " safe").Append(" raised; ");
                     var art = new Rect[CornerAnchor.GardenArtMax];
                     int artN = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art);
+                    if (winW == 820)
+                    {
+                        var garden = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.line");
+                        var diag = new StringBuilder();
+                        diag.Append("[tip-pill] DIAG ").Append(s == 0 ? "820" : "820+safe");
+                        diag.Append(" garden ").Append(garden.ToString());
+                        for (int a = 10; a <= 21 && a < artN; a++)
+                            diag.Append(" a").Append(a).Append(art[a].ToString());
+                        Debug.Log(diag.ToString());
+                    }
                     string[] seats = { "coach.line", "coach.rule", "ad.hand", "gift.yours" };
                     for (int seat = 0; seat < seats.Length; seat++)
                     {
@@ -128,7 +138,7 @@ namespace FlockFive.Editor
                                 && framed.yMin >= giftHost.yMin - 0.6f && framed.yMax <= giftHost.yMax + 0.6f;
                         }
                         bool hit = false;
-                        int hitAt = -1;
+                        var hitList = new StringBuilder();
                         int rowSlots = WorldBuilder.Rows * 2;
                         for (int a = 0; a < artN; a++)
                         {
@@ -158,14 +168,13 @@ namespace FlockFive.Editor
                                 if (underCard) continue;
                             }
                             hit = true;
-                            hitAt = a;
-                            break;
+                            hitList.Append(" a=").Append(a).Append(" ").Append(art[a].ToString());
                         }
                         if (sizeOk && capOk && aboveSafe && !hit && artN > 12) continue;
                         bad.Append(winW).Append(s == 0 ? "" : "+safe").Append(" ").Append(seats[seat])
                             .Append(" y=").Append(framed.y.ToString("0"))
                             .Append("-").Append(framed.yMax.ToString("0"))
-                            .Append(hit ? " overlaps a=" + hitAt : "")
+                            .Append(hit ? " overlaps" + hitList + " plate " + framed : "")
                             .Append(aboveSafe ? "" : " low")
                             .Append(capOk ? "" : " cap")
                             .Append(" art=").Append(artN).Append("; ");
@@ -229,7 +238,7 @@ namespace FlockFive.Editor
                         var klass = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spot);
                         var pill = FlockFiveApp.TipPlate(fieldW, fieldH, safe, spot, text);
                         bool phone = TipPill.PhoneField(fieldW);
-                        float content = TipPill.InnerWidth(pill, cap, fieldW);
+                        float content = TipPill.InnerWidth(pill, FlockFiveApp.TipTextPad(fieldW, fieldH, safe, spot));
                         int drawPx = TipPill.PaintSize(styleFit, text, content, cap, out string shown);
                         float wide = TipPill.WidestLine(styleFit, shown, drawPx);
                         bool wholeWords = TipPill.WholeWords(text, shown);
@@ -257,7 +266,22 @@ namespace FlockFive.Editor
                             .Append(" px ").Append(drawPx).Append("/").Append(cap)
                             .Append(" need ").Append(need.ToString("0"))
                             .Append(" avail ").Append(pill.height.ToString("0"))
-                            .Append(" ").Append(shown.Replace("\n", " / ")).Append("; ");
+                            .Append(" fitW ").Append(content.ToString("0.0"));
+                        int rowAt = 0;
+                        while (rowAt <= shown.Length)
+                        {
+                            int rowEnd = shown.IndexOf('\n', rowAt);
+                            if (rowEnd < 0) rowEnd = shown.Length;
+                            if (rowEnd > rowAt)
+                            {
+                                string row = shown.Substring(rowAt, rowEnd - rowAt);
+                                float rowW = CaptionLayout.LineWidth(styleFit, row, drawPx);
+                                lineBad.Append(" [").Append(row).Append(" ").Append(rowW.ToString("0.0")).Append("]");
+                            }
+                            if (rowEnd >= shown.Length) break;
+                            rowAt = rowEnd + 1;
+                        }
+                        lineBad.Append("; ");
                     }
                 }
             }

@@ -81,6 +81,9 @@ namespace FlockFive
         // inner margin, so the text box is the band minus that pad on each side.
         public const float PhoneSideInset = 14f;
         public const float PhoneTextPad = 20f;
+        // Flush 820 home plate only. 20 px leaves "Tap poker to bet them."
+        // outside a 371 px box. 14 px makes that box about 383.
+        public const float HomeFlushTextPad = 14f;
         public const float PhoneRadiusMin = 17f;
         public const float PhoneRadiusMax = 20f;
 
@@ -487,11 +490,17 @@ namespace FlockFive
         }
 
         // The text box is the pill minus 20 px on each side, on the phone band
-        // and on every iPad pill. fieldW is accepted so callers can pass the
-        // layout they measured.
+        // and on every iPad pill except the flush 820 home plate (14 px).
+        // fieldW is accepted so callers can pass the layout they measured.
         public static float InnerWidth(Rect pill, int cap, float fieldW)
         {
             float pad = fieldW < -1f ? TextPad(cap) : PhoneTextPad;
+            return InnerWidth(pill, pad);
+        }
+
+        // pad is the inset on each side. The text box is the pill minus that twice.
+        public static float InnerWidth(Rect pill, float pad)
+        {
             float w = pill.width - pad * 2f;
             if (w < 48f) w = pill.width > 16f ? pill.width - 16f : Mathf.Max(8f, pill.width);
             return w;

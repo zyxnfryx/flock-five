@@ -6174,6 +6174,16 @@ namespace FlockFive
 
         public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
 
+        // 20 px on every pill except the flush 820 home plate, which uses 14.
+        // The notched home plate stays at 20. Widening that plate would close
+        // the 4 px gap in front of the right rail.
+        public static float TipTextPad(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot) && fieldH - safe.yMax <= 1f)
+                return TipPill.HomeFlushTextPad;
+            return TipPill.PhoneTextPad;
+        }
+
         // FLOCK FIVE lockup. The face plus the letter extrusion.
         public static Rect HomeLogoRect(float w, float h, Rect safe)
         {
@@ -6411,7 +6421,7 @@ namespace FlockFive
             if (snug.Font < 0) cap = TipPill.Cap(fieldH);
             try
             {
-                float colW = TipPill.InnerWidth(pill, cap, fieldW);
+                float colW = TipPill.InnerWidth(pill, TipTextPad(fieldW, fieldH, safe, spot));
                 int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
                 st.fontSize = drawPx;
                 // Shown already broke on spaces. Leaving wrap on lets the
@@ -7249,7 +7259,7 @@ namespace FlockFive
             }
             int cap = TipCap(fieldW, fieldH, safe, spot);
             var style = CoachCaptionStyle();
-            float content = TipPill.InnerWidth(plate, cap);
+            float content = TipPill.InnerWidth(plate, TipTextPad(fieldW, fieldH, safe, spot));
             TipPill.PaintSize(style, text, content, cap, out string shown);
             int lines = TipPill.CountLines(shown);
             float need = TipPill.LinesHeight(cap, lines, plate.height);
