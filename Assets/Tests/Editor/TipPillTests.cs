@@ -216,6 +216,65 @@ namespace FlockFive.Editor
             }
             DeviceFit.TestWindow = keepFit;
             Check("every-tip", bad.Length == 0, bad.ToString());
+            var phoneBand = new StringBuilder();
+            for (int d = 0; d < windows.Length; d++)
+            {
+                int winW = windows[d].x;
+                int winH = windows[d].y;
+                if (winW == 820) continue;
+                PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                DeviceFit.TestWindow = fieldW / (float)fieldH;
+                var safe = new Rect(0f, 0f, fieldW, fieldH);
+                var art = new Rect[CornerAnchor.GardenArtMax];
+                int artN = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, true);
+                var words = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
+                var cards = FlockFiveApp.PokerHandRow(fieldW, fieldH, safe);
+                var deal = FlockFiveApp.PokerDealRect(fieldW, fieldH, safe);
+                var vip = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
+                var noAds = FlockFiveApp.SplashNoAdsRibbon(vip);
+                CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hiveArt);
+                string[] spots = { "coach.line", "coach.rule", "gift.yours", "home.intro", "home.daily", "home.poker", "poker.table", "album.coach" };
+                for (int p = 0; p < spots.Length; p++)
+                {
+                    var bandR = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spots[p]);
+                    void Hit(string what, Rect r)
+                    {
+                        if (r.width > 2f && bandR.Overlaps(r))
+                            phoneBand.Append(winW).Append(" ").Append(spots[p]).Append(" ").Append(what).Append("; ");
+                    }
+                    for (int slot = 0; slot < 3; slot++)
+                    {
+                        Hit("railL" + slot, FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, slot));
+                        Hit("railR" + slot, FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, slot));
+                    }
+                    Hit("noads", noAds);
+                    Hit("level", words);
+                    if (spots[p] == "poker.table" || spots[p] == "poker.back" || spots[p] == "home.poker")
+                    {
+                        Hit("cards", cards);
+                        Hit("deal", deal);
+                    }
+                    if (spots[p] == "coach.line" || spots[p] == "coach.rule" || spots[p] == "gift.yours")
+                    {
+                        for (int a = 0; a < artN; a++)
+                            Hit("art" + a, art[a]);
+                    }
+                    if (spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker")
+                    {
+                        Hit("hive", hiveArt);
+                        Hit("goldie", FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe));
+                        Hit("coins", FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe));
+                    }
+                    if (spots[p] == "home.poker")
+                        Hit("poker", FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2));
+                    if (spots[p] == "home.daily")
+                        Hit("daily", FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0));
+                    if (spots[p] == "home.intro")
+                        Hit("hive", hiveArt);
+                }
+            }
+            DeviceFit.TestWindow = keepFit;
+            Check("phone-band-clears", phoneBand.Length == 0, phoneBand.ToString());
             var lineBad = new StringBuilder();
             var styleFit = FlockFiveApp.CoachCaptionStyle();
             for (int d = 0; d < windows.Length; d++)

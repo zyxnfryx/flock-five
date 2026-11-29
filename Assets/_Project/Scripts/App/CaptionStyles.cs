@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 public static class CaptionStyles
 {
-    public const float BannerAlpha = 0.86f; // near-opaque, close to the solid snug box
+    public const float BannerAlpha = 0.97f; // one opacity. 0.86 let card type read through the band.
 
     // Drop is extra reach past the home VIP badge, in UI units (times DeviceFit.Ui).
     // 0 keeps the shared banner seat. Ink 0 uses BannerAlpha. Only the adopt greet
