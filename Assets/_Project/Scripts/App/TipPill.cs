@@ -342,7 +342,10 @@ namespace FlockFive
             float bandBot = safeFloor;
             if (gapFloor - pill.height >= bandTop)
                 bandBot = gapFloor;
-            var seated = DodgeHive(InBand(pill, bandTop, bandBot, fieldH), fieldW, fieldH, safe);
+            var seated = InBand(pill, bandTop, bandBot, fieldH);
+            // Keep the full width. A hive that meets the ground band lifts the
+            // pill; it does not narrow the words.
+            seated = LiftOffHive(seated, fieldW, fieldH, safe);
             float floorH = MinBandHeight(fieldH);
             if (seated.height + 0.5f < floorH)
             {
@@ -353,24 +356,14 @@ namespace FlockFive
             return Snap(seated);
         }
 
-        // A full-width plate in the ground band meets the corner hive. Keep the
-        // same height and pull the overlapping side in so the rects do not meet.
-        static Rect DodgeHive(Rect pill, float fieldW, float fieldH, Rect safe)
+        // Full width, lifted so the ground pill does not meet the corner hive.
+        static Rect LiftOffHive(Rect pill, float fieldW, float fieldH, Rect safe)
         {
             CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
             if (hive.width < 2f || hive.height < 2f || !pill.Overlaps(hive)) return Snap(pill);
-            float air = 8f;
-            float left = hive.xMin - air - pill.xMin;
-            float right = pill.xMax - (hive.xMax + air);
-            float minW = Mathf.Max(48f, pill.width * 0.55f);
-            if (left >= minW)
-                pill = new Rect(pill.x, pill.y, hive.xMin - air - pill.x, pill.height);
-            else if (right >= minW)
-            {
-                float x = hive.xMax + air;
-                pill = new Rect(x, pill.y, pill.xMax - x, pill.height);
-            }
-            return Snap(pill);
+            float y = hive.yMin - 8f - pill.height;
+            if (y < 4f) y = 4f;
+            return Snap(new Rect(pill.x, y, pill.width, pill.height));
         }
 
         // Class-sized pill whose top is the caller's own seat. Used by tips that
@@ -457,10 +450,12 @@ namespace FlockFive
             return InnerWidth(pill, cap, 0f);
         }
 
-        // fieldW selects the phone pad. The text box is the band minus that pad.
+        // The text box is the pill minus 20 px on each side, on the phone band
+        // and on every iPad pill. fieldW is accepted so callers can pass the
+        // layout they measured.
         public static float InnerWidth(Rect pill, int cap, float fieldW)
         {
-            float pad = PhoneField(fieldW) ? PhoneTextPad : TextPad(cap);
+            float pad = fieldW < -1f ? TextPad(cap) : PhoneTextPad;
             float w = pill.width - pad * 2f;
             if (w < 48f) w = pill.width > 16f ? pill.width - 16f : Mathf.Max(8f, pill.width);
             return w;

@@ -238,15 +238,13 @@ namespace FlockFive
             else
             {
                 // The shared pivot leaves the rest frame inside the icon, so a slide
-                // along that edge can never clear it. Seat Daily first, then slide.
-                if (keep.width > 2f)
-                {
-                    prefer = DailySeat(prefer);
-                    other = DailySeat(other);
-                }
-                if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                // along that edge can never clear it. Seat Daily first, then slide
+                // off the caption as well as any keep-out.
+                prefer = DailySeat(prefer);
+                other = DailySeat(other);
+                if (TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
                     chosen = prefer;
-                else if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                else if (TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
                     chosen = other;
                 else if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
                     chosen = down;
@@ -6197,7 +6195,6 @@ namespace FlockFive
         // It is never squashed: a short band picks this gap instead of shrinking.
         static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
         {
-            float s = DeviceFit.Ui(fieldW, fieldH);
             var logo = HomeLogoRect(fieldW, fieldH, safe);
             var coins = HomeCoinRowRect(fieldW, fieldH, safe);
             var level = SplashPress.LevelRect(fieldW, fieldH, safe);
@@ -6222,21 +6219,9 @@ namespace FlockFive
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
-            // The Daily glove sits on the top icon, pointing left. Its painted
-            // box is wider than the upright quad, and the rest pose sits another
-            // CoachTapPressPx back. A plate that shares that row starts past
-            // the whole poke. A plate under the icon already clears it.
-            var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
-            float gloveW = 0f;
-            float dh = GloveDh(s);
-            for (int dip = 0; dip <= 1; dip++)
-            {
-                var box = GlovePaintedBox(Vector2.zero, -90f, dh, dip, false);
-                if (box.width > gloveW) gloveW = box.width;
-            }
-            float gloveCol = (daily.width > 2f ? daily.xMax : x0) + gloveW + CoachTapPressPx + 4f;
-            if (daily.width > 2f && y < daily.yMax && gloveCol > x0 && x1 - gloveCol >= 80f)
-                x0 = gloveCol;
+            // The open gap between the rails is the pill. A glove that would
+            // cross that gap stays on the button; CoachTapSide slides it off
+            // the words instead of narrowing them.
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
         }
 
