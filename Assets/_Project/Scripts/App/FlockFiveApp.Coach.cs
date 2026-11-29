@@ -217,7 +217,9 @@ namespace FlockFive
             other.Flipped = true;
             if (fitPrefer) return prefer;
             if (fitOther) return other;
-            if (TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
+            // A coin-row keepout may drop the hand under the icon. Every other
+            // poke keeps the side seat from 3811684b, fingertip on the target.
+            if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
                 return down;
             var pick = preferBad <= otherBad ? prefer : other;
             Debug.Log("[coach-tap] neither side fits target " + target
@@ -2467,8 +2469,8 @@ namespace FlockFive
                     if (!RailGloveSettled(RailDaily, box)) return;
                     // The coin ink sits in the column beside this icon. A side
                     // hand covers the "$", so the seat drops under the icon.
-                    var coins = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-                    CoachTapAt(box, default, dt, null, coins);
+                    _dailyTapKeep = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+                    CoachTapAt(box, default, dt, null);
                 }
                 return;
             }
@@ -3386,8 +3388,14 @@ namespace FlockFive
         // Horizontal pointing finger. It sits beside the control and pokes
         // straight in until the fingertip meets the near edge, then draws back.
         // No perch, no wind-up, no GloveTravelScale. An empty rect hides it.
-        bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null, Rect keep = default)
+        // Coin ink for the next CoachTapAt only. Reflection calls the four-argument
+        // method, so the Daily row is not a fifth parameter.
+        Rect _dailyTapKeep;
+
+        bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)
         {
+            var keep = _dailyTapKeep;
+            _dailyTapKeep = default;
             if (target.width < 2f || target.height < 2f)
             {
                 HideCoachTap();
