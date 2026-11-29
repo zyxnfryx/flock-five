@@ -4740,6 +4740,7 @@ namespace FlockFive
             _coachLine.fontStyle = FontStyle.Bold;
             _coachLine.alignment = TextAnchor.MiddleCenter;
             _coachLine.wordWrap = true;
+            _coachLine.padding = new RectOffset(0, 0, 0, 0);
             return _coachLine;
         }
 
@@ -6252,9 +6253,23 @@ namespace FlockFive
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
-            // The open gap between the rails is the pill. A glove that would
-            // cross that gap stays on the button; CoachTapSide slides it off
-            // the words instead of narrowing them.
+            // The Daily hand points in from the right of that icon. The plate
+            // starts 4 px past the rest and press frames so the hand stays off it.
+            var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
+            if (daily.width > 2f)
+            {
+                var ink = HomeCoinInk(fieldW, fieldH, safe);
+                var pose = CoachTapSide(daily, logo, fieldW, fieldH, safe, default, default, default, ink);
+                float dh = GloveDh(DeviceFit.Ui(fieldW, fieldH));
+                float right = 0f;
+                for (int dip = 0; dip <= 1; dip++)
+                {
+                    var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                    if (box.xMax > right) right = box.xMax;
+                }
+                float edge = right + 4f;
+                if (edge > x0 && x1 - edge >= 80f) x0 = edge;
+            }
             return new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
         }
 

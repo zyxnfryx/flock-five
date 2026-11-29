@@ -117,6 +117,10 @@ namespace FlockFive
             if (style != null && style.font != null)
                 style.font.RequestCharactersInTexture(line, size, style.fontStyle);
             Bind(style, line, size, false);
+            // The text box is already inset. CalcSize adds the style's own
+            // padding on top of that, so a line that fits the box reads as too wide
+            // and the authored break is thrown away.
+            _scratch.padding = new RectOffset(0, 0, 0, 0);
             // Bold dynamic fonts report a short width on the first CalcSize.
             float a = _scratch.CalcSize(_content).x;
             float b = _scratch.CalcSize(_content).x;

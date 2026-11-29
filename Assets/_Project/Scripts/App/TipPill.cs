@@ -346,6 +346,7 @@ namespace FlockFive
             // Keep the full width. A hive that meets the ground band lifts the
             // pill, but not up into the first-garden hand.
             seated = LiftOffHive(seated, fieldW, fieldH, safe);
+            seated = ClearBottomRow(seated, fieldW, fieldH, safe);
             float floorH = MinBandHeight(fieldH);
             if (seated.height + 0.5f < floorH)
             {
@@ -368,6 +369,37 @@ namespace FlockFive
             float hand = FlockFiveApp.FirstGardenHandBottom(fieldW, fieldH);
             if (hand > 8f && y < hand + 8f) return Snap(pill);
             return Snap(new Rect(pill.x, y, pill.width, pill.height));
+        }
+
+        // Index 12 is the bottom play row's left limb (row 6, trunk side). Index 13
+        // is that row's right limb. A full-width pill that starts inside that wood
+        // is dropped to 8 px under the wood, then shortened so it also misses the hive.
+        static Rect ClearBottomRow(Rect pill, float fieldW, float fieldH, Rect safe)
+        {
+            var art = new Rect[CornerAnchor.GardenArtMax];
+            int n = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, false);
+            int rows = WorldBuilder.Rows * 2;
+            float low = -1f;
+            for (int i = 0; i < n && i < rows; i++)
+                if (art[i].width > 2f && art[i].yMax > low) low = art[i].yMax;
+            if (low < 0f) return Snap(pill);
+            float y = pill.y;
+            if (y < low + 8f) y = low + 8f;
+            float bot = fieldH - SafeBottom(fieldH, safe) - 4f;
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
+            if (hive.width > 2f && hive.yMin - 8f < bot) bot = hive.yMin - 8f;
+            float h = pill.height;
+            if (y + h > bot) h = bot - y;
+            float minH = MinBandHeight(fieldH);
+            if (h < minH) h = minH;
+            if (h > Height(fieldH)) h = Height(fieldH);
+            if (y + h > bot && bot - minH >= 4f)
+            {
+                h = minH;
+                y = bot - h;
+            }
+            if (y < 4f) y = 4f;
+            return Snap(new Rect(pill.x, y, pill.width, h));
         }
 
         // Class-sized pill whose top is the caller's own seat. Used by tips that
