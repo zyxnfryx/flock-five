@@ -6,10 +6,11 @@ using UnityEngine;
 
 namespace FlockFive.Editor
 {
-    // Shipping path. At iPad portrait the LEVEL square reaches the cards icon.
-    // A tap on that art opens Poker. Padding past the icon still opens the rail,
-    // except the padding that sits on the flower. 402 and 412 stay clear, and
-    // an open spot on the flower still starts the level.
+    // Shipping path. The pig is not drawn. Its slot stays, and the coin row
+    // sits on that center, so hive is the next icon and poker the one under
+    // it, the same seats as when the pig was present. Padding
+    // past an icon still opens the rail, except the padding that sits on the
+    // flower. An open spot on the flower still starts the level.
     public static class HomeRailPriorityTests
     {
         const string Out = "/tmp/flock-five-home-rail-priority-tests.txt";
@@ -52,7 +53,6 @@ namespace FlockFive.Editor
             PhoneArea.PlayPixels(screenW, screenH, out int w, out int h);
             var safe = new Rect(0f, 0f, w, h);
             var level = SplashPress.LevelRect(w, h, safe);
-            var pig = FlockFiveApp.SettledRailIcon(w, h, safe, true, 0);
             var hive = FlockFiveApp.SettledRailIcon(w, h, safe, true, 1);
             var poker = FlockFiveApp.SettledRailIcon(w, h, safe, true, 2);
             var daily = FlockFiveApp.SettledRailIcon(w, h, safe, false, 0);
@@ -65,7 +65,7 @@ namespace FlockFive.Editor
 
             var icons = new[]
             {
-                ("pig", pig), ("hive", hive), ("poker", poker), ("daily", daily), ("vip", vip), ("gear", gear),
+                ("hive", hive), ("poker", poker), ("daily", daily), ("vip", vip), ("gear", gear),
             };
             for (int i = 0; i < icons.Length; i++)
             {

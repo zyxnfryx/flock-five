@@ -135,7 +135,12 @@ namespace FlockFive
 
         // Center of the real control. Older cues still read this. First-garden
         // cues use CoachTapAt, which seats the fingertip on the edge.
-        public static Vector2 GloveTarget(Rect r) => r.center;
+        public static Vector2 GloveTarget(Rect r)
+        {
+            float w = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float h = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            return GloveOutside(r, null, w, h, DeviceFit.Ui(w, h));
+        }
 
         // How far the finger pokes toward the control, in GUI pixels. 8 read as
         // a still hand. The clamp shortens this only when the screen edge is close.
@@ -187,6 +192,10 @@ namespace FlockFive
         // or the gift X. safe is PhoneArea.Safe (bottom-origin).
         public static CoachTapPose CoachTapSide(Rect target, Rect avoid, float playW, float playH, Rect safe,
             Rect home, Rect restart, Rect giftX)
+            => CoachTapSide(target, avoid, playW, playH, safe, home, restart, giftX, default);
+
+        public static CoachTapPose CoachTapSide(Rect target, Rect avoid, float playW, float playH, Rect safe,
+            Rect home, Rect restart, Rect giftX, Rect keep)
         {
             float top = 0f;
             float bot = playH;
@@ -202,26 +211,146 @@ namespace FlockFive
                 }
             }
             bool preferLeft = target.center.x >= playW * 0.5f;
-            bool fitPrefer = TryCoachTap(target, preferLeft, playW, playH, top, bot, avoid, home, restart, giftX, out var prefer, out float preferBad);
-            bool fitOther = TryCoachTap(target, !preferLeft, playW, playH, top, bot, avoid, home, restart, giftX, out var other, out float otherBad);
+            bool fitPrefer = TryCoachTap(target, preferLeft, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var prefer, out float preferBad);
+            bool fitOther = TryCoachTap(target, !preferLeft, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var other, out float otherBad);
             prefer.Flipped = false;
             other.Flipped = true;
-            if (fitPrefer) return prefer;
-            if (fitOther) return other;
-            var pick = preferBad <= otherBad ? prefer : other;
-            Debug.Log("[coach-tap] neither side fits target " + target
-                + " preferLeft " + preferLeft
-                + " leftBad " + (preferLeft ? preferBad : otherBad).ToString("0.0")
-                + " rightBad " + (preferLeft ? otherBad : preferBad).ToString("0.0")
-                + " chose " + (pick.FromLeft ? "left" : "right"));
-            return pick;
+            // Daily only. The shared pivot is the press reach, which leaves the
+            // rest frame inside the icon when both dips are drawn there. Push
+            // this one seat out by the difference. Every other glove is unchanged.
+            float ui = DeviceFit.Ui(playW, playH);
+            CoachTapPose DailySeat(CoachTapPose pose)
+            {
+                if (keep.width <= 2f || pose.FromLeft) return pose;
+                if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+                MeasureTap(false, ui, 1f, out float pastPress, out _, out _, out _);
+                MeasureTap(false, ui, 0f, out float pastRest, out _, out _, out _);
+                float extra = pastRest - pastPress;
+                if (extra < 0.01f) return pose;
+                pose.End.x += extra;
+                pose.Rest.x += extra;
+                pose.Glove = PokeBounds(pose.Rest, pose.End, false, ui);
+                return pose;
+            }
+            CoachTapPose chosen;
+            if (fitPrefer) chosen = DailySeat(prefer);
+            else if (fitOther) chosen = DailySeat(other);
+            else
+            {
+                // The shared pivot leaves the rest frame inside the icon, so a slide
+                // along that edge can never clear it. Seat Daily first, then slide.
+                // A caption is not a keep-out: the first-garden hand stays on the
+                // chest, and the tip plate moves instead of the fingertip.
+                if (keep.width > 2f)
+                {
+                    prefer = DailySeat(prefer);
+                    other = DailySeat(other);
+                }
+                if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                    chosen = prefer;
+                else if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                    chosen = other;
+                else if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
+                    chosen = down;
+                else
+                {
+                    chosen = preferBad <= otherBad ? prefer : other;
+                    Debug.Log("[coach-tap] neither side fits target " + target
+                        + " preferLeft " + preferLeft
+                        + " leftBad " + (preferLeft ? preferBad : otherBad).ToString("0.0")
+                        + " rightBad " + (preferLeft ? otherBad : preferBad).ToString("0.0")
+                        + " chose " + (chosen.FromLeft ? "left" : "right"));
+                }
+            }
+            if (keep.width > 2f)
+                chosen = LiftDailyOffHomePlate(chosen, playW, playH, safe, top, ui);
+            return SeatPokerHand(chosen, target, playW, playH, top, bot);
+        }
+
+        // Flush 820 only. The side poke centered on Daily hangs into the home
+        // plate. Raise that hand until the rest and press frames end 4 px above
+        // the plate. X stays, so the fingertip remains on the icon's right edge.
+        // A notched iPad keeps the lower seat and the plate moves aside instead.
+        // Phones never reach this: the field is the 664 column.
+        static CoachTapPose LiftDailyOffHomePlate(CoachTapPose pose, float playW, float playH, Rect safe, float guiTop, float ui)
+        {
+            if (pose.FromLeft || guiTop > 1f || !IpadHomeField(playW, playH)) return pose;
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+            float seat = HomeOpenY(playW, playH, safe, HomeTipHeight(playW, playH, safe), out _);
+            float limit = Mathf.Round(seat) - 4f;
+            float dh = GloveDh(ui);
+            float low = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                if (box.yMax > low) low = box.yMax;
+            }
+            float dy = limit - low;
+            if (dy >= -0.01f) return pose;
+            pose.End.y += dy;
+            pose.Rest.y += dy;
+            pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, ui);
+            return pose;
+        }
+
+        // Side poke, fingertip on the icon's near edge. The rest frame drawn at
+        // that pivot hangs into the icon, so the pivot steps out until both dips
+        // miss it. The hand then drops until it is under the full-width coins plate.
+        static CoachTapPose SeatPokerHand(CoachTapPose pose, Rect target, float playW, float playH, float top, float bot)
+        {
+            float yMin = playH - bot;
+            float yMax = playH - top;
+            var safe = new Rect(0f, yMin, playW, Mathf.Max(2f, yMax - yMin));
+            var poker = SettledRailIcon(playW, playH, safe, true, 2);
+            if (poker.width < 2f || !target.Overlaps(poker)) return pose;
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            float over = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                float past = pose.FromLeft
+                    ? box.xMax - (target.xMin - 0.05f)
+                    : (target.xMax + 0.05f) - box.xMin;
+                if (past > over) over = past;
+            }
+            if (over > 0f)
+            {
+                float dx = pose.FromLeft ? -over : over;
+                pose.End.x += dx;
+                pose.Rest.x += dx;
+            }
+            // Phones: the hand stays on the icon's side. Dropping it under the
+            // full-width band walks the fingertip onto the LEVEL plate.
+            if (TipPill.PhoneField(playW))
+            {
+                pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+                return pose;
+            }
+            var plate = TipFrame(playW, playH, safe, "home.poker");
+            for (int i = 0; i < 48; i++)
+            {
+                bool hit = false;
+                float low = 0f;
+                for (int dip = 0; dip <= 1; dip++)
+                {
+                    var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                    if (box.yMax > low) low = box.yMax;
+                    if (plate.width > 2f && box.Overlaps(plate)) hit = true;
+                }
+                if (!hit || low > bot - 2f) break;
+                pose.End.y += 4f;
+                pose.Rest.y += 4f;
+            }
+            pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+            return pose;
         }
 
         // The sprite hangs past the fingertip, and the press widens it. Place the
         // pivot so the deepest dip touches the target edge, and every frame of
         // the poke (rest, path, dip, settle) stays inside the safe band.
         static bool TryCoachTap(Rect target, bool fromLeft, float playW, float playH, float top, float bot,
-            Rect avoid, Rect home, Rect restart, Rect giftX, out CoachTapPose pose, out float bad)
+            Rect avoid, Rect keep, Rect home, Rect restart, Rect giftX, out CoachTapPose pose, out float bad)
         {
             float s = DeviceFit.Ui(playW, playH);
             MeasureTap(fromLeft, s, 1f, out float pastPress, out float backPress, out float abovePress, out float belowPress);
@@ -253,6 +382,7 @@ namespace FlockFive
             if (glove.yMax > bot) bad += glove.yMax - bot;
             if (bad > 0.01f) bad += 5000f;
             bad += CoachTapOverlap(glove, avoid);
+            bad += CoachTapOverlap(glove, keep);
             bad += CoachTapOverlap(glove, home);
             bad += CoachTapOverlap(glove, restart);
             bad += CoachTapOverlap(glove, giftX);
@@ -268,6 +398,108 @@ namespace FlockFive
                 Glove = glove
             };
             return bad <= 0.5f;
+        }
+
+        // Shift the settled fingertip along the edge it already touches until the
+        // painted hand, rest and pressed, misses the keepout. X stays put, so the
+        // tip does not leave the target's outer edge.
+        static bool TrySlideOffKeep(ref CoachTapPose pose, Rect target, Rect avoid, Rect keep,
+            Rect home, Rect restart, Rect giftX, float playW, float playH, float top, float bot)
+        {
+            float s = DeviceFit.Ui(playW, playH);
+            if (PaintedHandClear(pose.End, pose.Angle, pose.Mirror, s, playW, top, bot,
+                target, avoid, keep, home, restart, giftX))
+                return true;
+            float step = Mathf.Max(4f, GloveDh(s) * 0.06f);
+            var end0 = pose.End;
+            var rest0 = pose.Rest;
+            for (int i = 1; i <= 18; i++)
+            {
+                for (int dir = 0; dir < 2; dir++)
+                {
+                    float dy = (dir == 0 ? -1f : 1f) * step * i;
+                    var end = end0 + new Vector2(0f, dy);
+                    if (!PaintedHandClear(end, pose.Angle, pose.Mirror, s, playW, top, bot,
+                        target, avoid, keep, home, restart, giftX))
+                        continue;
+                    pose.End = end;
+                    pose.Rest = rest0 + new Vector2(0f, dy);
+                    pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool PaintedHandClear(Vector2 tip, float ang, bool mirror, float s, float playW, float top, float bot,
+            Rect target, Rect avoid, Rect keep, Rect home, Rect restart, Rect giftX)
+        {
+            float dh = GloveDh(s);
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(tip, ang, dh, dip, mirror);
+                if (box.xMin < -0.5f || box.xMax > playW + 0.5f || box.yMin < top - 0.5f || box.yMax > bot + 0.5f)
+                    return false;
+                if (target.width > 2f && box.Overlaps(target)) return false;
+                if (CoachTapOverlap(box, avoid) > 0f) return false;
+                if (CoachTapOverlap(box, keep) > 0f) return false;
+                if (CoachTapOverlap(box, home) > 0f) return false;
+                if (CoachTapOverlap(box, restart) > 0f) return false;
+                if (CoachTapOverlap(box, giftX) > 0f) return false;
+            }
+            return true;
+        }
+
+        // Finger points up at the icon from underneath. Used when both sides
+        // would sit on a label (the coin row beside Daily).
+        static bool TryCoachTapDown(Rect target, float playW, float playH, float top, float bot,
+            Rect avoid, Rect keep, Rect home, Rect restart, Rect giftX, out CoachTapPose pose)
+        {
+            pose = default;
+            if (target.width < 4f || target.height < 4f) return false;
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            float past = 0f, below = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(Vector2.zero, 0f, dh, dip, false);
+                if (-box.yMin > past) past = -box.yMin;
+                if (box.yMax > below) below = box.yMax;
+            }
+            float y = target.yMax + 0.5f + past;
+            float x = target.center.x;
+            float step = Mathf.Max(4f, dh * 0.06f);
+            for (int i = 0; i <= 16; i++)
+            {
+                var aim = new Vector2(x, y + step * i);
+                bool clear = true;
+                Rect glove = default;
+                for (int dip = 0; dip <= 1 && clear; dip++)
+                {
+                    var box = GlovePaintedBox(aim, 0f, dh, dip, false);
+                    glove = dip == 0 ? box : Encapsulate(glove, box);
+                    if (box.xMin < -0.5f || box.xMax > playW + 0.5f || box.yMin < top - 0.5f || box.yMax > bot + 0.5f)
+                        clear = false;
+                    if (box.Overlaps(target)) clear = false;
+                    if (CoachTapOverlap(box, avoid) > 0f) clear = false;
+                    if (CoachTapOverlap(box, keep) > 0f) clear = false;
+                    if (CoachTapOverlap(box, home) > 0f) clear = false;
+                    if (CoachTapOverlap(box, restart) > 0f) clear = false;
+                    if (CoachTapOverlap(box, giftX) > 0f) clear = false;
+                }
+                if (!clear) continue;
+                pose = new CoachTapPose
+                {
+                    FromLeft = false,
+                    Mirror = false,
+                    Angle = 0f,
+                    Rest = aim + new Vector2(0f, Mathf.Min(CoachTapPressPx, Mathf.Max(0f, bot - (y + below)))),
+                    End = aim,
+                    Glove = glove
+                };
+                return true;
+            }
+            return false;
         }
 
         static void MeasureTap(bool fromLeft, float s, float dip, out float past, out float back, out float above, out float below)
@@ -541,6 +773,12 @@ namespace FlockFive
         int _coachMoves;
         int _coachFrom = -1, _coachTo = -1;
         float _coachFade;
+        int _tipFrame = -1;
+        string _tipLast;
+        float _tipLastFade;
+        string _tipLastSpot;
+        float _tipOut;
+        bool _tipTail;
         float _coachGiftUntil = -1f;
         // Board-reset vs tutorial. See CoachResetGuard.
         CoachResetGuard _coachReset;
@@ -1555,7 +1793,7 @@ namespace FlockFive
                 return;
             }
 
-            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.35f);
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
             if (_sel < 0)
             {
                 if (!CoachPick(out _coachFrom, out _coachTo))
@@ -1761,8 +1999,11 @@ namespace FlockFive
             }
             _cueLine = text;
             if (_cueSpoken == text) return;
+            // A live plate swaps the words in place. Zeroing the fade here was a
+            // one-frame cut, visible on the 820 step-1 to step-2 hand-off.
+            bool swap = _coachFade > 0.2f && !string.IsNullOrEmpty(_cueSpoken);
             _cueSpoken = text;
-            _coachFade = 0f;
+            if (!swap) _coachFade = 0f;
             _coachLineHeld = false;
             _tutorSeatOn = false;
         }
@@ -2126,6 +2367,26 @@ namespace FlockFive
             return new Rect(birds.x + tuck, pivotY - 4f, Mathf.Max(8f, birds.width - tuck * 2f), 8f);
         }
 
+        // Bottom of the hand that points at the first-garden chest, GUI y down.
+        // The tip plate sits under this. The fingertip does not move to clear it.
+        public static float FirstGardenHandBottom(float playW, float playH)
+        {
+            var birds = FirstGardenTipBirds(playW, playH);
+            var face = FirstGardenTipFace(playW, playH);
+            var target = GardenPokeTarget(birds, face, playW, playH);
+            if (target.width < 4f) return 0f;
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            var pivot = new Vector2(target.xMax, target.center.y);
+            float bottom = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(pivot, -90f, dh, dip, false);
+                if (box.yMax > bottom) bottom = box.yMax;
+            }
+            return bottom;
+        }
+
         // How far a ruby beak sits below the rest face bottom, in play pixels.
         // Bob, lean, and look. The first bob is the mild pose. The low look
         // that meets the thumb shows up a few seconds later.
@@ -2296,7 +2557,7 @@ namespace FlockFive
                 CoachHideRipples();
                 float handS = DeviceFit.Ui();
                 _cueLine = AdHandLine;
-                _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+                _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
                 GiftCardLayout(handS, out _, out var watchFlower);
                 var watchDisc = FlowerDisc(watchFlower, 0f);
                 var watchFace = watchDisc.width > 2f ? watchDisc : watchFlower;
@@ -2344,7 +2605,7 @@ namespace FlockFive
                 // hit rect (the same SplashPokerRect the tap tests).
                 var box = SplashPokerRect();
                 LessonLine(PokerIntroLine);
-                _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+                _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
                 if (!RailGloveSettled(RailPoker, box)) return;
                 // Note the painted banner, not the snug text box. The glove locks to this
                 // plate, and the coins line is the full-width band under the path.
@@ -2359,6 +2620,16 @@ namespace FlockFive
             }
             if (_dailyIntroLive)
             {
+                // The claim plate flips to Claimed in the same frame the spin
+                // starts. The tip and the glove leave with that word.
+                if (_dailyOpen && DailyBonus.ClaimedToday)
+                {
+                    _gloveVis = false;
+                    DropGlovePress();
+                    if (string.Equals(_cueLine, DailyClaimLine))
+                        _cueLine = null;
+                    return;
+                }
                 float handS = DeviceFit.Ui();
                 bool onClaim = _dailyOpen;
                 // First frame the card is up. The gift tap just faded the hand on the
@@ -2392,8 +2663,11 @@ namespace FlockFive
                     // spot the glove showed. The glove's tap check is the real tap rect.
                     var box = SplashDailyRect();
                     if (!RailGloveSettled(RailDaily, box)) return;
-                    // The icon, every frame. Not the caption plate under it.
-                    CoachTapAt(box, default, dt, null);
+                    // The coin ink sits beside this icon. Both painted frames
+                    // have to miss it, and on 820+safe the logo too.
+                    _dailyTapKeep = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+                    var logo = HomeLogoRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+                    CoachTapAt(box, logo, dt, null);
                 }
                 return;
             }
@@ -2570,16 +2844,16 @@ namespace FlockFive
         // The shared near-start can sit almost on the button, so stills match.
         public const float ClaimGloveMinHands = 1.15f;
 
-        // Perch pushed out along its approach until it is ClaimGloveMinHands away,
-        // then kept inside the safe rect. A perch already that far is unchanged.
+        // Perch set along its approach at ClaimGloveMinHands, then kept inside
+        // the safe rect. A longer perch is pulled in so the hop stays one hand.
         public static Vector2 ClaimGloveStart(Vector2 perch, Vector2 aim, float dh, Rect safe)
         {
             float want = ClaimGloveMinHands * Mathf.Max(8f, dh);
             var d = perch - aim;
             float len = d.magnitude;
             Vector2 p = len < 0.001f
-                ? aim + new Vector2(-want, -want * 0.28f)
-                : (len >= want ? perch : aim + d * (want / len));
+                ? aim + new Vector2(-want * 0.72f, want * 0.70f)
+                : aim + d * (want / len);
             float pad = Mathf.Max(8f, dh) * 0.42f;
             float x0 = safe.xMin + pad, x1 = safe.xMax - pad;
             float y0 = safe.yMin + pad, y1 = safe.yMax - pad;
@@ -3024,26 +3298,17 @@ namespace FlockFive
         // The upright hand hangs below the tip, so the palm sits under the word.
         public const float PokerBackInsideNudge = 16f;
 
-        // Settled fingertip. Phones sit up-left of the word, inside the hit.
-        // The 820 pillar keeps the center exactly: that is the snug hit there.
+        // Fingertip just outside the medal. The painted hand, rest and pressed,
+        // stays off the medal on every window, including the 820 pillar.
         public static Vector2 PokerBackSettleAim(Vector2 medalCenter, Rect medal, float windowW, float windowH)
         {
-            float aspect = windowH > 1f ? windowW / windowH : 1f;
-            bool phone = aspect <= DeviceFit.PhoneAspect + 0.04f;
-            if (!phone)
-                return medalCenter;
-            var aim = medalCenter + new Vector2(-PokerBackInsideNudge, -PokerBackInsideNudge);
-            if (medal.width > 2f && medal.height > 2f)
-            {
-                float inset = Mathf.Min(8f, medal.width * 0.18f);
-                float x0 = medal.xMin + inset, x1 = medal.xMax - inset;
-                float y0 = medal.yMin + inset, y1 = medal.yMax - inset;
-                if (x1 < x0) { x0 = x1 = medal.center.x; }
-                if (y1 < y0) { y0 = y1 = medal.center.y; }
-                aim.x = Mathf.Clamp(aim.x, x0, x1);
-                aim.y = Mathf.Clamp(aim.y, y0, y1);
-            }
-            return aim;
+            if (medal.width < 4f || medal.height < 4f) return medalCenter;
+            float s = DeviceFit.Ui(windowW, windowH);
+            if (TryPointOutside(medal, false, null, windowW, windowH, s, 0f, 0f, out var right))
+                return right;
+            if (TryPointOutside(medal, true, null, windowW, windowH, s, 0f, 0f, out var left))
+                return left;
+            return right;
         }
 
         // Where the hop begins: directly under the medal. The settle (after the hop) is
@@ -3320,8 +3585,14 @@ namespace FlockFive
         // Horizontal pointing finger. It sits beside the control and pokes
         // straight in until the fingertip meets the near edge, then draws back.
         // No perch, no wind-up, no GloveTravelScale. An empty rect hides it.
+        // Coin ink for the next CoachTapAt only. Reflection calls the four-argument
+        // method, so the Daily row is not a fifth parameter.
+        Rect _dailyTapKeep;
+
         bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)
         {
+            var keep = _dailyTapKeep;
+            _dailyTapKeep = default;
             if (target.width < 2f || target.height < 2f)
             {
                 HideCoachTap();
@@ -3330,7 +3601,11 @@ namespace FlockFive
             HudShaken(out var restartNow, out _);
             var homeNow = CornerAnchor.TopBarHome(restartNow, PhoneArea.W, PhoneArea.Safe);
             var giftNow = _gift == GiftFace.Card ? GiftCloseHit() : default;
-            var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow);
+            // Side poke: flat hand, the old travel and dip, fingertip on the
+            // target's outer edge. GloveOutside is the below-or-beside seat for
+            // the other coaches. This path is the one the garden and rail tests
+            // measure.
+            var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow, keep);
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
@@ -3522,6 +3797,17 @@ namespace FlockFive
                 }
                 _gloveShown = shown;
                 _gloveDip = 0f;
+                // The hop faces the approach. Once it lands, the hand points at
+                // the button from outside so the palm is not on the words.
+                if (upgradeCue && _upgradeBtnR.width > 2f)
+                {
+                    bool handLeft = shown.x < _upgradeBtnR.center.x;
+                    _gloveMirror = handLeft;
+                    _gloveFaceMirror = handLeft;
+                    _gloveShownAng = ClampUpright(handLeft);
+                    _gloveFaceAng = _gloveShownAng;
+                    _gloveFaceOn = true;
+                }
             }
             else
             {
@@ -3613,7 +3899,12 @@ namespace FlockFive
             bool mirror = !fromRight;
             float ang = ClampUpright(mirror);
             float floor = SideGap(s);
-            if (_gloveKeepOff.width > 8f)
+            // Keep-off is only while the fingertip is inside the plate. A target
+            // below the pill (Deal, Upgrade) is already outside the words, so a
+            // sideways shove would park the glove on the copy.
+            bool aimInPlate = _gloveKeepOff.width > 8f
+                && aim.y >= _gloveKeepOff.yMin && aim.y <= _gloveKeepOff.yMax;
+            if (aimInPlate)
             {
                 float outside = away.x > 0f
                     ? _gloveKeepOff.xMax - aim.x
@@ -4363,30 +4654,33 @@ namespace FlockFive
         const int SolidSlots = 12;
         static readonly Texture2D[] _solidTex = new Texture2D[SolidSlots];
         static readonly int[] _solidKey = new int[SolidSlots];
+        static readonly int[] _solidW = new int[SolidSlots];
+        static readonly int[] _solidH = new int[SolidSlots];
+        static readonly int[] _solidR = new int[SolidSlots];
         static readonly int[] _solidUse = new int[SolidSlots];
         static int _solidSerial;
 
         // kind 0 is the dark caption. kind 1 is the cream nameplate.
+        // The baked corner is scaled with the texture so StretchToFill puts `rad`
+        // on screen. A packed key used to hand back another plate's texture.
         static void DrawSolidRound(Rect r, float rad, int kind, float fade)
         {
             if (fade < 0.02f || r.width < 4f || r.height < 4f) return;
             float x0 = Mathf.Round(r.x);
             float y0 = Mathf.Round(r.y);
-            float x1 = Mathf.Round(r.xMax);
-            float y1 = Mathf.Round(r.yMax);
-            int w = Mathf.RoundToInt(x1 - x0);
-            int h = Mathf.RoundToInt(y1 - y0);
-            if (w < 4 || h < 4) return;
+            int w = Mathf.Max(4, Mathf.RoundToInt(r.width));
+            int h = Mathf.Max(4, Mathf.RoundToInt(r.height));
             int qw = (w + 2) / 4 * 4;
             int qh = (h + 2) / 4 * 4;
             if (qw < 8) qw = 8;
             if (qh < 8) qh = 8;
             if (qw > 1024) qw = 1024;
             if (qh > 768) qh = 768;
+            float radTex = rad * (qh / (float)h);
             float radLim = Mathf.Min(qw, qh) * 0.5f - 1f;
-            if (rad > radLim) rad = radLim;
-            if (rad < 2f) rad = 2f;
-            int radPx = Mathf.RoundToInt(rad);
+            if (radTex > radLim) radTex = radLim;
+            if (radTex < 2f) radTex = 2f;
+            int radPx = Mathf.RoundToInt(radTex);
             var tex = SolidRoundTex(qw, qh, radPx, kind);
             if (tex == null) return;
             var prev = GUI.color;
@@ -4397,7 +4691,6 @@ namespace FlockFive
 
         static Texture2D SolidRoundTex(int w, int h, int radPx, int kind)
         {
-            int key = w * 1000000 + h * 1000 + radPx * 2 + kind;
             int oldest = 0;
             int oldestUse = int.MaxValue;
             for (int i = 0; i < SolidSlots; i++)
@@ -4407,7 +4700,8 @@ namespace FlockFive
                     oldestUse = _solidUse[i];
                     oldest = i;
                 }
-                if (_solidTex[i] == null || _solidKey[i] != key) continue;
+                if (_solidTex[i] == null || _solidW[i] != w || _solidH[i] != h || _solidR[i] != radPx || _solidKey[i] != kind)
+                    continue;
                 _solidSerial++;
                 _solidUse[i] = _solidSerial;
                 return _solidTex[i];
@@ -4423,7 +4717,10 @@ namespace FlockFive
             };
             BakeSolidRound(tex, radPx, kind);
             _solidTex[oldest] = tex;
-            _solidKey[oldest] = key;
+            _solidW[oldest] = w;
+            _solidH[oldest] = h;
+            _solidR[oldest] = radPx;
+            _solidKey[oldest] = kind;
             _solidSerial++;
             _solidUse[oldest] = _solidSerial;
             return tex;
@@ -4488,6 +4785,7 @@ namespace FlockFive
             _coachLine.fontStyle = FontStyle.Bold;
             _coachLine.alignment = TextAnchor.MiddleCenter;
             _coachLine.wordWrap = true;
+            _coachLine.padding = new RectOffset(0, 0, 0, 0);
             return _coachLine;
         }
 
@@ -5408,8 +5706,8 @@ namespace FlockFive
             if (button.width > 2f)
             {
                 var aim = GloveTargetAt(button, PokerGloveU, PokerGloveV);
-                var pig = PiggyRect(s);
-                float rowBottom = pig.height > 2f ? pig.yMax : float.NegativeInfinity;
+                var rail = SettledRailIcon(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, true, 0);
+                float rowBottom = rail.height > 2f ? rail.yMax : float.NegativeInfinity;
                 float pathBottom = PokerGlovePathBottom(aim.y, rowBottom, s);
                 if (button.yMax > pathBottom) pathBottom = button.yMax;
                 band.y = PokerTipBandY(pathBottom, band.height, minTop, safeBottom, gap);
@@ -5686,6 +5984,7 @@ namespace FlockFive
             // Shared caption paint. Every lesson draws through here, so a reset
             // cuts the plate before a stale rect or a leftover alpha can flash.
             if (CoachResetHolds()) return;
+            string tipSpot = _capSpot;
             // b89: the table style decides the plate. A snug spot is never drawn as
             // a seat-filling box (the poker coins line was, after b88 widened its seat).
             if (slack >= 0.999f && CaptionStyles.IsSnug(_capSpot)) slack = 0f;
@@ -5717,95 +6016,654 @@ namespace FlockFive
                 drawR.height += grow;
             }
             float fade = EaseOutCubic(_coachFade);
-            if (CaptionBannerFits(text, drawR, s, out var band, out int bandPx))
+            // The old seat still runs the banner/snug gate (glove, counters). The
+            // pixels are the shared pill: one height, one radius, one band.
+            CaptionBannerFits(text, drawR, s, out _, out _);
+            DrawTipFamily(text, fade, tipSpot);
+        }
+
+        // One seat per spot. Callers do not pass a rect: this looks up the layout.
+        public static readonly string[] TipSpots =
+        {
+            "coach.line", "coach.rule", "gift.yours", "ad.hand",
+            "poker.table", "poker.back", "album.coach",
+            "home.intro", "home.daily", "home.poker", "home.anchored",
+            "daily.claim", "adopt.greet", "bee.garden",
+            "badger.caption", "badger.lesson", "badger.pick",
+            "restart.ask", "vip.welcome", "offer.clearads",
+        };
+
+        public static bool GardenTip(string spot)
+        {
+            return spot == "coach.line" || spot == "coach.rule" || spot == "gift.yours";
+        }
+
+        // The point size DrawTipFamily draws. A short plate on iPad home uses
+        // the home class. The face stays at this size; a long line adds rows.
+        public static int TipCap(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
+            int cap = TipPill.Cap(fieldH);
+            // Brandon: iPad garden, coach, rule, and gift stay at cap 30.
+            if (IpadHomeField(fieldW, fieldH) && GardenTip(spot))
+                cap = TipPill.IpadGardenCap;
+            else if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+                cap = TipPill.CapForHome(fieldH, pill.height);
+            else if (pill.height + 1f < TipPill.Height(fieldH))
+                cap = TipPill.CapForPlate(fieldH, pill.height);
+            return cap;
+        }
+
+        // The plate a tip paints. Screen size and safe area are the only inputs.
+        public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            if (TipPill.PhoneField(fieldW))
+                return PhoneTipBand(fieldW, fieldH, safe, spot);
+            float bot = TipPill.SafeBottom(fieldH, safe);
+            if (TipPill.BandFor(spot) == TipPill.Band.Raised)
+                return TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Raised);
+            var floor = TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Floor);
+            if (spot == "poker.table" || spot == "poker.back")
+                return TipPill.Above(floor, PokerCoachClear(fieldW, fieldH, safe), fieldH);
+            if (spot == "ad.hand")
+                return GiftHandSeat(fieldW, fieldH, safe);
+            if (spot == "album.coach")
+                return AlbumCoachSeat(fieldW, fieldH, safe, floor);
+            if (spot == "restart.ask")
+                return RestartAskSeat(fieldW, fieldH, safe, floor, bot);
+            if (GardenTip(spot) || string.IsNullOrEmpty(spot))
+                return TipPill.PlaceGarden(fieldW, fieldH, bot, safe);
+            if (HomePageTip(spot))
             {
-                // Build 85 (Brandon): the full-width translucent banner is the default caption.
-                // Edge to edge, large bold centered text, dims whatever row sits behind it.
-                NoteTutorPlate(band);
-                _bannerLast = band; _bannerLastFrame = Time.frameCount;
-                BannerLast = band + " fade " + fade + " ev " + (Event.current != null ? Event.current.type.ToString() : "-") + " px " + bandPx;
-                var prevC = GUI.color;
-                GUI.color = new Color(0f, 0f, 0f, CaptionStyles.Ink(_bannerInkSpot) * fade); // b86 shared tint; adopt greet and rule tips are solid
-                GUI.DrawTexture(band, Texture2D.whiteTexture);
-                // Incoming GUI.color tints the fill. A dim left over from the garden stamp
-                // turned 412's rule type dark on a plate that no longer read as a plate.
-                GUI.color = RuleTips.IsLine(text) ? Color.white : prevC;
-                int keep = st.fontSize;
-                st.fontSize = bandPx;
-                st.wordWrap = true;
-                float inner = RuleTips.IsLine(text)
-                    ? CaptionLayout.RuleTextWidth(band.width)
-                    : CaptionLayout.BannerMeasureWidth(band.width, st, text, bandPx);
-                float ix = band.x + (band.width - inner) * 0.5f;
-                // Same face and size as the adopt greet. A row that reaches the
-                // screen edge keeps a stroke that fits, instead of a sliced rim.
-                int ring = BannerOutlinePx(bandPx);
-                float room = (inner - CaptionLayout.WidestRow(st, BannerText ?? text, bandPx)) * 0.5f;
-                if (room < ring) ring = Mathf.Max(2, Mathf.FloorToInt(Mathf.Max(0f, room)));
-                var words = new Rect(ix, band.y - CaptionLayout.BannerInkLift(bandPx), inner, band.height);
-                DrawTapWaitGlove(BannerText ?? text, words, band, fade);
-                StampBannerText(words, BannerText ?? text, st, fade, true, ring);
-                GUI.color = prevC;
-                KeepCaptionOnTop(1, band, words, BannerText ?? text, bandPx, fade, ring);
-                st.fontSize = keep;
+                var plate = floor;
+                if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
+                    plate.height = HomeTipHeight(fieldW, fieldH, safe);
+                return HomePageSeat(fieldW, fieldH, safe, plate);
+            }
+            return PageSeat(fieldW, fieldH, safe, floor, bot);
+        }
+
+        public static bool HomePageTip(string spot)
+        {
+            return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
+                || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
+        }
+
+        // Home and adopt plates on the iPad play field. Phones, and every other
+        // iPad tip, keep the standard class.
+        public static bool IpadHomeTip(string spot)
+        {
+            return spot == "home.intro" || spot == "home.daily" || spot == "home.poker"
+                || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
+        }
+
+        // One full-width 3-row band on every phone tip. Brandon, 2026-11-29:
+        // it may cover the LEVEL words (home, poker, album) and the garden hive.
+        // It stays off the cards, the bet row, Upgrade, the logo, the rails,
+        // No Ads, the coins, and Goldie, and off the birds and branches.
+        static Rect PhoneTipBand(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            float bot = TipPill.SafeBottom(fieldH, safe);
+            var band = TipPill.PhoneBand(fieldW, fieldH, bot);
+            float floor = fieldH - bot - 4f;
+            float y = floor - band.height;
+            if (spot == "poker.table" || spot == "poker.back")
+                y = PhonePokerBandY(fieldW, fieldH, safe, band.height, floor);
+            else if (spot == "album.coach")
+                y = PhoneAlbumBandY(fieldW, fieldH, safe, band.height, floor);
+            else if (spot == "home.poker")
+                y = PhoneHomePokerBandY(fieldW, fieldH, safe, band.height, floor);
+            else if (HomePageTip(spot))
+                y = PhoneHomeBandY(fieldW, fieldH, safe, band.height, floor);
+            else
+                y = PhoneGardenBandY(fieldW, fieldH, safe, band.height, floor);
+            if (y < 4f) y = 4f;
+            if (y + band.height > floor) y = Mathf.Max(4f, floor - band.height);
+            return TipPill.Snap(new Rect(band.x, y, band.width, band.height));
+        }
+
+        // Low, under the gift wood, over the hive. The hive may show through.
+        // Birds and branches stay above the band.
+        static float PhoneGardenBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            var art = new Rect[CornerAnchor.GardenArtMax];
+            int n = CornerAnchor.CopyGardenArt(fieldW, fieldH, safe, art, true);
+            CornerAnchor.AdRowBand(fieldW, fieldH, out var bl, out var br, out _, out _, out _, out _);
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out var restart, out var hive);
+            float wood = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (art[i].width < 2f) continue;
+                if (NearSame(art[i], hive) || NearSame(art[i], restart)) continue;
+                if (art[i].yMin < fieldH * 0.15f) continue;
+                if (art[i].yMax > wood) wood = art[i].yMax;
+            }
+            if (bl.yMax > wood) wood = bl.yMax;
+            if (br.yMax > wood) wood = br.yMax;
+            float y = floor - height;
+            if (y < wood + 4f) y = wood + 4f;
+            return y;
+        }
+
+        static bool NearSame(Rect a, Rect b)
+        {
+            return b.width > 2f && Mathf.Abs(a.x - b.x) < 2f && Mathf.Abs(a.y - b.y) < 2f
+                && Mathf.Abs(a.width - b.width) < 2f && Mathf.Abs(a.height - b.height) < 2f;
+        }
+
+        // Goldie to the hive. The LEVEL words sit in that seat and may show through.
+        // Logo, rails, No Ads, coins, and Goldie stay above the band.
+        static float PhoneHomeBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            var goldie = HomeGoldieRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            float above = goldie.yMax;
+            if (coins.yMax > above) above = coins.yMax;
+            if (logo.yMax > above) above = logo.yMax;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                var left = SettledRailIcon(fieldW, fieldH, safe, false, slot);
+                var right = SettledRailIcon(fieldW, fieldH, safe, true, slot);
+                if (left.yMax > above) above = left.yMax;
+                if (right.yMax > above) above = right.yMax;
+            }
+            var vip = SettledRailIcon(fieldW, fieldH, safe, false, 1);
+            var ribbon = SplashNoAdsRibbon(vip);
+            if (ribbon.yMax > above) above = ribbon.yMax;
+            CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
+            float y = hive.yMin - 4f - height;
+            if (y < above + 4f) y = above + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
+        }
+
+        // Same home band, lifted so it ends above the DEAL square. That square is
+        // the poker-page button, and the home.poker tip is checked against it.
+        // LEVEL words may still show through. Cards, rails, and Goldie stay clear.
+        static float PhoneHomePokerBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            float y = PhoneHomeBandY(fieldW, fieldH, safe, height, floor);
+            var deal = PokerDealRect(fieldW, fieldH, safe);
+            if (deal.width > 2f && y + height > deal.yMin - 4f)
+                y = deal.yMin - 4f - height;
+            var cards = PokerHandRow(fieldW, fieldH, safe);
+            if (cards.width > 2f && y < cards.yMax + 4f)
+                y = cards.yMax + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
+        }
+
+        // Cards to DEAL. The LEVEL words sit between them and may show through.
+        static float PhonePokerBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            var cards = PokerHandRow(fieldW, fieldH, safe);
+            var deal = PokerDealRect(fieldW, fieldH, safe);
+            float btn = PokerButtonTop(fieldW, fieldH, safe);
+            float under = deal.yMin < btn ? deal.yMin : btn;
+            float y = under - 4f - height;
+            if (y < cards.yMax + 4f) y = cards.yMax + 4f;
+            if (y + height > floor) y = floor - height;
+            return y;
+        }
+
+        // Above Upgrade. The LEVEL words and the inspect card may show through.
+        static float PhoneAlbumBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
+        {
+            float ui = DeviceFit.Ui(fieldW, fieldH);
+            float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
+            float btnTop = fieldH - Mathf.Max(0f, safe.yMin) - 36f * ui - btnH;
+            float y = btnTop - 8f - height;
+            if (y + height > floor) y = Mathf.Max(4f, floor - height);
+            return y;
+        }
+
+        // The pillared 820 field (664 x 1180). A taller phone is wider than this
+        // and keeps the standard class.
+        public static bool IpadHomeField(float fieldW, float fieldH)
+        {
+            return fieldH >= 1100f && fieldH <= 1400f && fieldW > 0f && fieldW <= 720f;
+        }
+
+        // Tallest plate that sits under the coin row, above the perch and the
+        // Level cake, at the full height of this class. 820 is 108, 820+safe is 76.
+        public static int HomeTipHeight(float fieldW, float fieldH, Rect safe)
+        {
+            int klass = TipPill.Height(fieldH);
+            if (!IpadHomeField(fieldW, fieldH)) return klass;
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            float top = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
+            float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+            float room = perchTop - 4f - (top + 2f);
+            float cake = level.yMin - 4f - (top + 2f);
+            if (cake < room) room = cake;
+            int h = Mathf.FloorToInt(room + 0.001f);
+            if (h > klass) h = klass;
+            if (h < 48) h = 48;
+            return h;
+        }
+
+        public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
+
+        // 20 px on every pill except the flush 820 home plate, which uses 14.
+        // The notched home plate stays at 20. Widening that plate would close
+        // the 4 px gap in front of the right rail.
+        public static float TipTextPad(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot) && fieldH - safe.yMax <= 1f)
+                return TipPill.HomeFlushTextPad;
+            return TipPill.PhoneTextPad;
+        }
+
+        // FLOCK FIVE lockup. The face plus the letter extrusion.
+        public static Rect HomeLogoRect(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float top = TopHudBox(h, safe, 0f);
+            float bot = LogoBottom(h, safe, s);
+            float width = w * 0.72f * 0.91f;
+            return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
+        }
+
+        // "$" plus the coin, centered on the old pig slot. Hive and poker stay put.
+        public static Rect HomeCoinRowRect(float w, float h, Rect safe)
+        {
+            PlaceHomeCoins(w, h, safe, out var row, out _);
+            return row;
+        }
+
+        // The glyphs DrawCoinCluster paints for "$1,000", plus the coin icon.
+        public static Rect HomeCoinInk(float w, float h, Rect safe)
+        {
+            PlaceHomeCoins(w, h, safe, out _, out var ink);
+            return ink;
+        }
+
+        // The coin sprite the flights and the tap use.
+        public static Rect HomeCoinIconRect(float w, float h, Rect safe)
+        {
+            var ink = HomeCoinInk(w, h, safe);
+            float icon = CoinBalanceIcon(w, DeviceFit.Ui(w, h));
+            if (icon > ink.width) icon = ink.width;
+            return new Rect(ink.xMax - icon, ink.center.y - icon * 0.5f, icon, icon);
+        }
+
+        static void PlaceHomeCoins(float w, float h, Rect safe, out Rect row, out Rect ink)
+        {
+            float s = DeviceFit.Ui(w, h);
+            var pig = SettledRailIcon(w, h, safe, true, 0);
+            float icon = CoinBalanceIcon(w, s);
+            float gap = 8f * s;
+            int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
+            float textW = TipPill.TextWidth("$1,000", px);
+            float height = icon > px ? icon : px;
+            float inkW = textW + gap + icon;
+            float cx = pig.center.x;
+            float cy = pig.center.y;
+            ink = new Rect(cx - inkW * 0.5f, cy - height * 0.5f, inkW, height);
+            row = ink;
+        }
+
+        // Right-edge twig and the hummingbird that flies just above it.
+        public static Rect HomePerchRect(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            var level = SplashPress.LevelRect(w, h, safe);
+            float icon = HomeAvatarBirdPx(h);
+            float twigH = Mathf.Max(28f, icon * 0.42f);
+            float twigW = Mathf.Min(w * 0.46f, Mathf.Max(icon * 2.2f, 120f));
+            float fly = icon * 0.95f;
+            float y = level.yMin - twigH - 10f * s;
+            float x = w - Mathf.Max(8f, (safe.width > 1f ? w - safe.xMax : 0f) + 6f) - twigW;
+            return new Rect(x - fly, y - icon * 0.4f, twigW + fly, twigH + icon * 0.85f);
+        }
+
+        // Goldie's nameplate under the home bird. Tests and the 820 plate share it.
+        public static Rect HomeGoldieRect(float w, float h, Rect safe)
+        {
+            var perch = HomePerchRect(w, h, safe);
+            float s = DeviceFit.Ui(w, h);
+            float icon = HomeAvatarBirdPx(h);
+            float tagH = Mathf.Max(22f, 28f * s);
+            float tagW = Mathf.Min(perch.width * 0.46f, 120f * s);
+            float x = perch.xMax - tagW - 8f * s;
+            // Under the feet. The home pill already ends 4 px above the perch.
+            float y = perch.yMin + icon * 0.55f;
+            return new Rect(x, y, tagW, tagH);
+        }
+
+        // Nameplate under the home bird at the high hover, swept through the
+        // hop, the glide, and the landing rise, then padded 4 px. The still
+        // perch box sits on the twig and misses the frames where "Goldie"
+        // rides up into the flush 820 pill (about y 262–290).
+        public static Rect HomeGoldieAnimatedUnion(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float icon = HomeAvatarBirdPx(h);
+            float half = icon * 0.5f;
+            float title = TopHudBox(h, safe, 0f) + (56f * 2f + 4f) * s;
+            float birdTop = title + half + 8f * s;
+            float plateH = 28f * s * 0.65f;
+            float plateW = Mathf.Max(54f * s * 0.65f, icon * 0.92f * 0.65f);
+            // AvatarPlateRect hangs the tag under the quad. The opaque body
+            // ends higher, which is the plate the stills show near y 262.
+            float hung = birdTop + half + s;
+            float up = Mathf.Max(icon * 0.16f, Mathf.Max(22f * s, 10f * s)) + icon * 0.35f;
+            float down = icon * 0.02f;
+            float y0 = hung - up;
+            float y1 = hung + plateH + down;
+            var tag = HomeGoldieRect(w, h, safe);
+            float x = tag.width > 2f ? tag.x : w - plateW - 8f * s;
+            float width = tag.width > 2f ? Mathf.Max(tag.width, plateW) : plateW;
+            const float pad = 4f;
+            return new Rect(x - pad, y0 - pad, width + pad * 2f, (y1 - y0) + pad * 2f);
+        }
+
+        // LEVEL words on the play disc. The lower rim of the cake is not this rect.
+        public static Rect LevelWordRect(float w, float h, Rect safe)
+        {
+            var rest = SplashPress.LevelRect(w, h, safe);
+            var disc = PushButton.FlowerCap(rest);
+            float stackH = disc.height * 0.56f;
+            float stackY = disc.y + (disc.height - stackH) * 0.68f;
+            float aloneH = disc.height * 0.55f;
+            float aloneY = disc.y + (disc.height - aloneH) * 0.5f + disc.height * 0.018f;
+            float top = aloneY < stackY ? aloneY : stackY;
+            float bot = top + Mathf.Max(stackH, aloneH);
+            if (bot > disc.yMax) bot = disc.yMax;
+            return new Rect(disc.x, top, disc.width, Mathf.Max(8f, bot - top));
+        }
+
+        // The five poker cards. Same row DrawPokerPage seats.
+        public static Rect PokerHandRow(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            float gap = 2f * s;
+            float side = 12f * s;
+            float spanX = 0f;
+            float spanW = w;
+            if (safe.width > 8f)
+            {
+                float left = Mathf.Max(0f, safe.xMin);
+                float right = Mathf.Max(0f, w - safe.xMax);
+                if (Mathf.Abs(left - right) <= 1f)
+                {
+                    spanX = left;
+                    spanW = Mathf.Max(8f, w - left - right);
+                }
+            }
+            float maxRow = Mathf.Max(8f, spanW - side * 2f);
+            float cardW = Mathf.Min(w * 0.205f, 138f * s);
+            int n = 5;
+            cardW = Mathf.Min(cardW, (maxRow - (n - 1) * gap) / n);
+            float cardH = cardW * 1.42f;
+            float rowW = n * cardW + (n - 1) * gap;
+            float rowX = spanX + (spanW - rowW) * 0.5f;
+            float btnY = PokerButtonTop(w, h, safe);
+            float rowY = chrome.Below + Mathf.Max(0f, btnY - chrome.Below - cardH) * 0.5f - h * 0.05f;
+            float maxY = btnY - cardH - 8f * s;
+            if (rowY > maxY && maxY >= chrome.Below) rowY = maxY;
+            if (rowY < chrome.Below) rowY = chrome.Below;
+            return new Rect(rowX, rowY, rowW, cardH);
+        }
+
+        // One side rail column: hive/poker on the right (the coin sits in the
+        // old pig slot above them), daily/VIP on the left.
+        public static Rect HomeRailColumn(float w, float h, Rect safe, bool right)
+        {
+            int first = right ? 1 : 0;
+            int last = right ? 2 : 1;
+            var a = SettledRailIcon(w, h, safe, right, first);
+            var b = SettledRailIcon(w, h, safe, right, last);
+            float x0 = a.x < b.x ? a.x : b.x;
+            float y0 = a.y < b.y ? a.y : b.y;
+            float x1 = a.xMax > b.xMax ? a.xMax : b.xMax;
+            float y1 = a.yMax > b.yMax ? a.yMax : b.yMax;
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        // Top of the open home gap, under the coins and above the perch.
+        // `above` is false when that preferred seat does not fit and y was dropped.
+        static float HomeOpenY(float fieldW, float fieldH, Rect safe, float height, out bool above)
+        {
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            float top = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
+            float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+            float y = perchTop - 4f - height;
+            above = y >= top + 2f && y + height <= level.yMin - 4f;
+            if (!above)
+                y = Mathf.Max(top + 2f, level.yMin - 4f - height);
+            return y;
+        }
+
+        // Full class height in the open gap under the coins, above the Level cake,
+        // between the rails. A perch that sticks into that gap narrows the plate.
+        // It is never squashed: a short band picks this gap instead of shrinking.
+        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        {
+            var perch = HomePerchRect(fieldW, fieldH, safe);
+            var left = HomeRailColumn(fieldW, fieldH, safe, false);
+            var right = HomeRailColumn(fieldW, fieldH, safe, true);
+            float x0 = left.width > 2f ? left.xMax + 4f : floor.x;
+            float x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
+            float y = HomeOpenY(fieldW, fieldH, safe, floor.height, out bool above);
+            if (!above && perch.width > 2f)
+                x1 = Mathf.Min(x1, perch.xMin - 4f);
+            if (x1 - x0 < 48f)
+            {
+                x0 = left.width > 2f ? left.xMax + 4f : floor.x;
+                x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
+            }
+            // Notched 820. The Daily hand stays beside the icon, so the plate
+            // starts 4 px past that hand and keeps the same right edge.
+            if (fieldH - safe.yMax > 1f)
+            {
+                var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                if (daily.width > 2f)
+                {
+                    var logo = HomeLogoRect(fieldW, fieldH, safe);
+                    var ink = HomeCoinInk(fieldW, fieldH, safe);
+                    var pose = CoachTapSide(daily, logo, fieldW, fieldH, safe, default, default, default, ink);
+                    float dh = GloveDh(DeviceFit.Ui(fieldW, fieldH));
+                    float hand = 0f;
+                    for (int dip = 0; dip <= 1; dip++)
+                    {
+                        var box = GlovePaintedBox(pose.End, pose.Angle, dh, dip, pose.Mirror);
+                        if (box.xMax > hand) hand = box.xMax;
+                    }
+                    float edge = hand + 4f;
+                    // A raw .4 rounds back onto the hand. The next half pixel
+                    // stays past it, and the text box stays about 266.
+                    if (Mathf.Round(edge) < edge)
+                        edge = Mathf.Ceil(edge * 2f) * 0.5f;
+                    if (edge > x0 && x1 - edge >= 80f)
+                        x0 = edge;
+                }
+            }
+            var seat = new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
+            // Flush 820. Goldie's nameplate hangs into this gap. Shift the plate,
+            // same width, so the text box stays wide enough for cap 33.
+            if (fieldH - safe.yMax <= 1f)
+                seat = ClearHomeName(seat, fieldW, fieldH, safe);
+            return seat;
+        }
+
+        static Rect ClearHomeName(Rect seat, float fieldW, float fieldH, Rect safe)
+        {
+            var tag = HomeGoldieAnimatedUnion(fieldW, fieldH, safe);
+            if (tag.width < 2f) return seat;
+            float gap = tag.yMin - seat.yMax;
+            if (gap >= 4f || seat.yMin >= tag.yMax) return seat;
+            if (seat.xMax <= tag.xMin - 4f || seat.xMin >= tag.xMax + 4f) return seat;
+            var words = LevelWordRect(fieldW, fieldH, safe);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            var cake = SplashPress.LevelRect(fieldW, fieldH, safe);
+            // The union already includes its 4 px pad. Sit under it, above the cake.
+            // The coarse perch box fills this air; the nameplate is the keep-out.
+            // Ceil so a later pixel snap cannot step back onto the union.
+            float down = Mathf.Ceil(tag.yMax);
+            var lower = new Rect(seat.x, down, seat.width, seat.height);
+            bool downOk = lower.yMax <= fieldH - 4f
+                && (words.width < 2f || lower.yMax <= words.yMin - 4f)
+                && (coins.height < 2f || lower.yMin >= coins.yMax + 4f)
+                && (cake.width < 2f || lower.yMax <= cake.yMin - 4f);
+            if (downOk) return lower;
+            float up = tag.yMin - 4f - seat.height;
+            var higher = new Rect(seat.x, up, seat.width, seat.height);
+            bool upOk = higher.y >= 4f
+                && (coins.height < 2f || higher.yMin >= coins.yMax + 4f)
+                && (words.width < 2f || !higher.Overlaps(words));
+            if (upOk) return higher;
+            return seat;
+        }
+
+        // Bee, badger, and the popup coaches: under the top HUD on their own page.
+        static Rect PageSeat(float fieldW, float fieldH, Rect safe, Rect floor, float safeBottom)
+        {
+            float y = TopHudBox(fieldH, safe, 0f) + 16f;
+            return TipPill.AtAnchor(floor, new Rect(floor.x, y, floor.width, 4f), fieldH, safeBottom);
+        }
+
+        // 8 px under the inspect card, class height. The put-back hint that used
+        // to fill this slot is hidden while the Upgrade coach is up.
+        static Rect AlbumCoachSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        {
+            float s = DeviceFit.Ui(fieldW, fieldH);
+            float inset = Mathf.Max(34f, safe.yMin);
+            var card = SeatedInspectCard(fieldW, fieldH, inset, s);
+            float y = card.yMax + 8f;
+            float limit = fieldH - Mathf.Max(8f, safe.yMin) - floor.height;
+            if (y > limit) y = Mathf.Max(8f, limit);
+            return new Rect(floor.x, y, floor.width, floor.height);
+        }
+
+        // Question band inside the restart confirm card, above Yes / No.
+        static Rect RestartAskSeat(float fieldW, float fieldH, Rect safe, Rect floor, float safeBottom)
+        {
+            float s = DeviceFit.Ui(fieldW, fieldH);
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, fieldW, fieldH);
+            float insetL = Mathf.Max(12f * s, safe.xMin + 8f);
+            float insetR = Mathf.Max(12f * s, fieldW - safe.xMax + 8f);
+            float span = fieldW - insetL - insetR;
+            if (span < 8f) span = 8f;
+            float cardW = Mathf.Min(span, Mathf.Min(fieldW * 0.88f, 600f * s));
+            float cardH = Mathf.Max(220f * s, cardW * 0.46f);
+            float hud = TopHudBox(fieldH, safe, 0f) + 4f * s;
+            float bot = fieldH - Mathf.Max(8f, safe.yMin + 4f);
+            float room = bot - hud - cardH;
+            float y = hud + (room > 0f ? room * 0.42f : 0f);
+            return TipPill.AtAnchor(floor, new Rect(insetL, y + 12f * s, cardW, 4f), fieldH, safeBottom);
+        }
+
+        // Inside the gift card, just above the Watch disc. Full class height.
+        // The band above the disc is taller than the class pill, and it sits
+        // under the feeder tray.
+        static Rect GiftHandSeat(float fieldW, float fieldH, Rect safe)
+        {
+            GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out var closeX);
+            const float margin = 12f;
+            float height = TipPill.Height(fieldH);
+            float x = card.x + margin;
+            float width = card.width - margin * 2f;
+            if (width < 48f) width = Mathf.Max(8f, card.width);
+            float y = watch.yMin - 8f - height;
+            if (y < card.y + margin) y = card.y + margin;
+            if (y + height > card.yMax - margin) y = card.yMax - margin - height;
+            if (closeX.width > 2f && y < closeX.yMax && y + height > closeX.yMin
+                && x + width > closeX.xMin - 8f)
+                width = Mathf.Max(48f, closeX.xMin - 8f - x);
+            return new Rect(x, y, width, height);
+        }
+
+        void DrawTipFamily(string text, float fade, string spot)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            var safe = PhoneArea.Safe;
+            var pill = PaintTipRect(fieldW, fieldH, safe, spot);
+            pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
+            if (!_tipTail)
+            {
+                _tipFrame = Time.frameCount;
+                _tipLast = text;
+                _tipLastFade = fade;
+                _tipLastSpot = spot;
+                _tipOut = 0f;
+            }
+            int cap = TipCap(fieldW, fieldH, safe, spot);
+            float rad = TipPill.PhoneField(fieldW) ? TipPill.PhoneRadius(fieldH) : TipPill.Radius(fieldH);
+            float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
+            if (rad > limit) rad = Mathf.Max(2f, limit);
+            NoteTutorPlate(pill);
+            _bannerLast = pill;
+            _bannerLastFrame = Time.frameCount;
+            BannerLast = pill + " fade " + fade + " px " + cap;
+            float ink = TipPill.PlateAlpha;
+            DrawSolidRound(pill, rad, 0, ink * fade);
+            var st = CoachLineStyle();
+            int keepSize = st.fontSize;
+            bool keepWrap = st.wordWrap;
+            var keepAlign = st.alignment;
+            var keepStyle = st.fontStyle;
+            // Kept so the snug measure stays on this paint path for the fit tests.
+            var snug = CaptionLayout.MeasureSnug(st, text, cap, TipPill.TextPad(cap), TipPill.TextPad(cap));
+            if (snug.Font < 0) cap = TipPill.Cap(fieldH);
+            try
+            {
+                float colW = TipPill.InnerWidth(pill, TipTextPad(fieldW, fieldH, safe, spot));
+                int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
+                st.fontSize = drawPx;
+                // Shown already broke on spaces. Leaving wrap on lets the
+                // label split a word that the measure thought would fit.
                 st.wordWrap = false;
+                st.alignment = TextAnchor.MiddleCenter;
+                st.fontStyle = FontStyle.Bold;
+                int ring = TipPill.Outline(drawPx);
+                var words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                DrawTapWaitGlove(shown, words, pill, fade);
+                var prevC = GUI.color;
+                GUI.color = Color.white;
+                StampBannerText(words, shown, st, fade, true, ring);
+                GUI.color = prevC;
+                KeepCaptionOnTop(1, pill, words, shown, drawPx, fade, ring);
+            }
+            finally
+            {
+                st.fontSize = keepSize;
+                st.wordWrap = keepWrap;
+                st.alignment = keepAlign;
+                st.fontStyle = keepStyle;
+            }
+        }
+
+        // The plate that just left fades out instead of vanishing for one frame.
+        // A tip painted this frame owns the seat, so the tail stays down.
+        void DrawTipFadeOut()
+        {
+            if (_tipTail) return;
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            if (_tipFrame == Time.frameCount) return;
+            if (string.IsNullOrEmpty(_tipLast) || _tipLastFade < 0.04f) return;
+            _tipOut += TipPill.FadeOut > 0f ? Time.unscaledDeltaTime / TipPill.FadeOut : 1f;
+            if (_tipOut >= 1f)
+            {
+                _tipLast = null;
                 return;
             }
-            if (slack < 0.999f && _coachSizedTextH > 1f)
-            {
-                var hang = CaptionLayout.BoxPad(PhoneArea.H > 2f ? PhoneArea.H : 720f);
-                float hangX = hang.x + (platePad.x > 0f ? platePad.x : 0f);
-                float hangY = hang.y + (platePad.y > 0f ? platePad.y : 0f);
-                var snug = CaptionLayout.MeasureSnug(st, _coachShown ?? text, _coachSizedPx, hangX, hangY);
-                float cx = drawText.center.x;
-                float cy = drawText.center.y;
-                if (topAlign)
-                {
-                    var full = CoachPanelRect(drawR, platePad);
-                    cy = full.y + snug.PlateH * 0.5f;
-                    float lift = drawText.center.y - cy;
-                    if (lift > 0.5f) drawText.y -= lift;
-                    cx = drawText.center.x;
-                }
-                var plate = new Rect(cx - snug.PlateW * 0.5f, cy - snug.PlateH * 0.5f, snug.PlateW, snug.PlateH);
-                var inner = new Rect(
-                    plate.x + hangX,
-                    plate.y + hangY,
-                    Mathf.Max(4f, plate.width - hangX * 2f),
-                    Mathf.Max(4f, plate.height - hangY * 2f));
-                if (CaptionLayout.WantsBeeIcon(text))
-                {
-                    float slot = CaptionLayout.BeeIconSlot(snug.LineH);
-                    plate.x -= slot;
-                    plate.width += slot;
-                    inner.x -= slot;
-                    inner.width += slot;
-                }
-                NoteTutorPlate(plate);
-                DrawCoachPanel(inner, fade, platePad, opaque);
-                if (CaptionLayout.WantsBeeIcon(text))
-                    DrawCaptionBee(plate, snug.LineH, fade);
-                // Same optical lift as the banner: the ink sits even inside the plate,
-                // top and bottom, at every text size.
-                var inkText = drawText;
-                inkText.y -= CaptionLayout.BannerInkLift(_coachSizedPx);
-                DrawTapWaitGlove(_coachShown ?? text, inkText, plate, fade);
-                StampBannerText(inkText, _coachShown ?? text, st, fade, true);
-                KeepCaptionOnTop(2, plate, inkText, _coachShown ?? text, _coachSizedPx, fade, -1);
-                return;
-            }
-            var plateBox = CaptionPlateBox(drawR, platePad, _coachSizedTextH, drawText.height, slack);
-            if (topAlign && plateBox.y > drawR.y)
-            {
-                float lift = plateBox.y - drawR.y;
-                plateBox.y -= lift;
-                drawText.y -= lift;
-            }
-            NoteTutorPlate(CoachPanelRect(plateBox, platePad));
-            DrawCoachPanel(plateBox, fade, platePad, opaque);
-            DrawTapWaitGlove(_coachShown ?? text, drawText, CoachPanelRect(plateBox, platePad), fade);
-            StampBannerText(drawText, _coachShown ?? text, st, fade, true);
-            KeepCaptionOnTop(3, CoachPanelRect(plateBox, platePad), drawText, _coachShown ?? text, _coachSizedPx, fade, -1);
+            _tipTail = true;
+            try { DrawTipFamily(_tipLast, _tipLastFade * (1f - _tipOut), _tipLastSpot); }
+            finally { _tipTail = false; }
         }
 
         // b89: the glove paints after the caption. Full-width banners at a fixed
@@ -6288,14 +7146,386 @@ namespace FlockFive
             return gear.Contains(releaseGui);
         }
 
-        public static Vector2 UpgradeGloveSettle(Rect button)
+        // Fingertip on the + disc, or on DEAL when the stepper is not up yet.
+        // The point is the outer rim, so the hand is not on the BET amount.
+        public static Vector2 PokerBetGloveAim(Rect plus, Rect deal)
         {
+            bool dealLower = deal.width >= 8f && (plus.width < 8f || deal.yMax >= plus.yMax);
+            var button = dealLower ? deal : plus;
             if (button.width < 4f || button.height < 4f) return button.center;
-            // Fingertip on the bottom-right corner. The quad hangs below the
-            // tip, so the label on the plate stays readable.
-            float x = Mathf.Clamp(button.xMax - 8f, button.xMin + 4f, button.xMax - 4f);
-            float y = Mathf.Clamp(button.yMax - 8f, button.yMin + 4f, button.yMax - 4f);
-            return new Vector2(x, y);
+            var other = dealLower ? plus : deal;
+            float w = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float h = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            var safe = PhoneArea.Safe;
+            float top = safe.height > 2f ? Mathf.Max(0f, h - safe.yMax) : 0f;
+            float bot = safe.height > 2f ? Mathf.Max(0f, safe.yMin) : 0f;
+            var ban = other.width > 2f ? new Rect[] { other } : null;
+            return GloveOutside(button, ban, w, h, DeviceFit.Ui(), false, top, bot);
+        }
+
+        // Bold advance in ems. Uppercase is wider than lowercase; a space is a third of an em.
+        public static float UpgradeGlyphEm(char c)
+        {
+            if (c == ' ') return 0.28f;
+            if (c >= 'A' && c <= 'Z') return 0.62f;
+            return 0.52f;
+        }
+
+        public static float UpgradeWordEm(string word)
+        {
+            float n = 0f;
+            if (string.IsNullOrEmpty(word)) return 0f;
+            for (int i = 0; i < word.Length; i++) n += UpgradeGlyphEm(word[i]);
+            return n;
+        }
+
+        // "Upgrade  FREE" as two glyph boxes, centered in the same label the button paints.
+        // The boxes are the ink, one em tall, not the whole label slot.
+        public static void UpgradeWordBoxes(Rect button, out Rect upgrade, out Rect free)
+        {
+            var label = new Rect(
+                button.x + button.width * 0.06f,
+                button.y + button.height * 0.10f,
+                button.width * 0.88f,
+                button.height * 0.80f);
+            const string left = "Upgrade";
+            const string gap = "  ";
+            const string right = "FREE";
+            float em = UpgradeWordEm(left) + UpgradeWordEm(gap) + UpgradeWordEm(right);
+            if (em < 0.1f) em = 0.1f;
+            int px = Mathf.RoundToInt(button.height * 0.50f);
+            if (px < 16) px = 16;
+            while (px > 16 && em * px > label.width) px--;
+            float row = em * px;
+            if (row > label.width) row = label.width;
+            float x0 = label.center.x - row * 0.5f;
+            float y0 = label.center.y - px * 0.5f;
+            float upW = row * (UpgradeWordEm(left) / em);
+            float gapW = row * (UpgradeWordEm(gap) / em);
+            float freeW = row * (UpgradeWordEm(right) / em);
+            upgrade = new Rect(x0, y0, upW, px);
+            free = new Rect(x0 + upW + gapW, y0, freeW, px);
+        }
+
+        public static Rect UpgradeFreeGlyph(Rect button)
+        {
+            UpgradeWordBoxes(button, out _, out var free);
+            return free;
+        }
+
+        public static Vector2 UpgradeGloveSettle(Rect button) => UpgradeGloveSettle(button, DeviceFit.Ui());
+
+        public static Vector2 UpgradeGloveSettle(Rect button, float s) =>
+            UpgradeGloveSettle(button, s, PhoneArea.W > 2f ? PhoneArea.W : 402f, PhoneArea.H > 2f ? PhoneArea.H : 874f, 0f, 0f);
+
+        // The quad DrawGloveAt paints, rest or pressed, at the angle the hand
+        // is actually drawn. Thumb and fingers ride this rect, not the upright box.
+        public static Rect GlovePaintedBox(Vector2 pivot, float ang, float dh, float dip, bool mirror)
+        {
+            GloveSpan(pivot, ang, dh, dip, mirror, out float x0, out float y0, out float x1, out float y1);
+            return new Rect(x0, y0, Mathf.Max(1f, x1 - x0), Mathf.Max(1f, y1 - y0));
+        }
+
+        // Fingertip for a hand that points at the target from outside. The
+        // pressed frame reaches farther, so the seat uses that reach. Both
+        // frames stay off the target and off `ban`, inside the safe field.
+        public static bool TryPointOutside(Rect target, bool fromLeft, Rect[] ban,
+            float fieldW, float fieldH, float s, float safeTop, float safeBot, out Vector2 aim)
+        {
+            aim = target.center;
+            if (target.width < 4f || target.height < 4f) return false;
+            if (s < 0.2f) s = 0.2f;
+            if (fieldW < 8f) fieldW = 402f;
+            if (fieldH < 8f) fieldH = 874f;
+            if (safeTop < 0f) safeTop = 0f;
+            if (safeBot < 0f) safeBot = 0f;
+            float y0 = safeTop;
+            float y1 = fieldH - safeBot;
+            if (y1 < y0 + 8f) { y0 = 0f; y1 = fieldH; }
+            float dh = GloveDh(s);
+            float ang = ClampUpright(fromLeft);
+            float past = 0f, back = 0f, above = 0f, below = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(Vector2.zero, ang, dh, dip, fromLeft);
+                float toward = fromLeft ? box.xMax : -box.xMin;
+                float away = fromLeft ? -box.xMin : box.xMax;
+                if (toward > past) past = toward;
+                if (away > back) back = away;
+                if (-box.yMin > above) above = -box.yMin;
+                if (box.yMax > below) below = box.yMax;
+            }
+            float contact = fromLeft ? target.xMin - 0.5f : target.xMax + 0.5f;
+            float x = fromLeft ? contact - past : contact + past;
+            float yLo = Mathf.Max(target.yMin, y0 + above);
+            float yHi = Mathf.Min(target.yMax, y1 - below);
+            // Sit on the lower end of the outer edge. A plate that hangs over the
+            // top of the button (the album coach on 820+safe) meets a hand
+            // centered on the button; the press frame is the one that clips it.
+            float y = yHi >= yLo - 0.01f
+                ? yHi
+                : Mathf.Clamp(target.center.y, y0 + above, Mathf.Max(y0 + above, y1 - below));
+            float step = Mathf.Max(4f, dh * 0.05f);
+            for (int i = 0; i <= 18; i++)
+            {
+                float slide = step * i;
+                float ax = fromLeft ? x - slide : x + slide;
+                var trial = new Vector2(ax, y);
+                if (PointingClear(trial, ang, fromLeft, dh, target, ban, 0f, y0, fieldW, y1))
+                {
+                    aim = trial;
+                    return true;
+                }
+            }
+            aim = new Vector2(x, y);
+            return false;
+        }
+
+        static bool PointingClear(Vector2 aim, float ang, bool mirror, float dh, Rect target, Rect[] ban,
+            float x0, float y0, float x1, float y1)
+        {
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GlovePaintedBox(aim, ang, dh, dip, mirror);
+                if (box.xMin < x0 - 0.5f || box.yMin < y0 - 0.5f || box.xMax > x1 + 0.5f || box.yMax > y1 + 0.5f)
+                    return false;
+                if (target.width > 2f && box.Overlaps(target)) return false;
+                if (ban == null) continue;
+                for (int i = 0; i < ban.Length; i++)
+                {
+                    var f = ban[i];
+                    if (f.width > 2f && f.height > 2f && box.Overlaps(f)) return false;
+                }
+            }
+            return true;
+        }
+
+        // safeTop / safeBot are GUI insets. The hand points in from the side
+        // whose painted sprite, rest and pressed, misses the button and both words.
+        public static Vector2 UpgradeGloveSettle(Rect button, float s, float fieldW, float fieldH, float safeTop, float safeBot)
+        {
+            UpgradeWordBoxes(button, out var upgrade, out var free);
+            var ban = new Rect[] { upgrade, free };
+            if (TryPointOutside(button, false, ban, fieldW, fieldH, s, safeTop, safeBot, out var right))
+                return right;
+            if (TryPointOutside(button, true, ban, fieldW, fieldH, s, safeTop, safeBot, out var left))
+                return left;
+            return right;
+        }
+
+        // rail: the icons stack, so the hand goes to the right of the icon and
+        // points left at its outer edge, clear of the icon below.
+        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s) =>
+            GloveOutside(target, forbidden, fieldW, fieldH, s, false, 0f, 0f);
+
+        public static Vector2 GloveOutside(Rect target, Rect[] forbidden, float fieldW, float fieldH, float s, bool rail, float safeTop, float safeBot)
+        {
+            if (target.width < 2f || target.height < 2f) return target.center;
+            if (s < 0.2f) s = 0.2f;
+            if (fieldW < 8f) fieldW = 402f;
+            if (fieldH < 8f) fieldH = 874f;
+            if (safeTop < 0f) safeTop = 0f;
+            if (safeBot < 0f) safeBot = 0f;
+            float x0 = 0f, y0 = safeTop, x1 = fieldW, y1 = fieldH - safeBot;
+            if (y1 < y0 + 8f) { y0 = 0f; y1 = fieldH; }
+            float dh = GloveDh(s);
+            var uv = GloveAuditTip();
+            float dw = GloveAuditDw(dh);
+            float rise = (1f - uv.y) * dh;
+            float leftReach = uv.x * dw * 1.07f;
+            float rightReach = (1f - uv.x) * dw * 1.07f;
+            const float touch = 0.5f;
+            // Quad is not centered on the fingertip. This y puts the quad's
+            // vertical middle on the target's middle.
+            float yMid = target.center.y - (uv.y - 0.5f) * dh;
+            float xMid = target.center.x - (0.5f - uv.x) * dw;
+            var below = new Vector2(xMid, target.yMax + touch + rise);
+            var right = new Vector2(target.xMax + touch + leftReach, yMid);
+            var left = new Vector2(target.xMin - touch - rightReach, yMid);
+            // Slide along the touched edge so a neighbor can be missed without
+            // leaving the edge or the safe field.
+            float step = Mathf.Max(6f, dh * 0.08f);
+            Vector2 seated;
+            if (!rail && SeekGlove(below, step, 0f, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            if (SeekGlove(right, 0f, step, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            if (SeekGlove(left, 0f, step, target, forbidden, x0, y0, x1, y1, dh, out seated))
+                return seated;
+            return right;
+        }
+
+        static bool SeekGlove(Vector2 origin, float stepX, float stepY, Rect target, Rect[] forbidden,
+            float x0, float y0, float x1, float y1, float dh, out Vector2 found)
+        {
+            if (GloveSeatClear(origin, target, forbidden, x0, y0, x1, y1, dh))
+            {
+                found = origin;
+                return true;
+            }
+            for (int i = 1; i <= 24; i++)
+            {
+                var a = new Vector2(origin.x + stepX * i, origin.y + stepY * i);
+                if (GloveSeatClear(a, target, forbidden, x0, y0, x1, y1, dh))
+                {
+                    found = a;
+                    return true;
+                }
+                a = new Vector2(origin.x - stepX * i, origin.y - stepY * i);
+                if (GloveSeatClear(a, target, forbidden, x0, y0, x1, y1, dh))
+                {
+                    found = a;
+                    return true;
+                }
+            }
+            found = origin;
+            return false;
+        }
+
+        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float fieldW, float fieldH, float dh) =>
+            GloveSeatClear(aim, target, forbidden, 0f, 0f, fieldW, fieldH, dh);
+
+        public static bool GloveSeatClear(Vector2 aim, Rect target, Rect[] forbidden, float x0, float y0, float x1, float y1, float dh)
+        {
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var box = GloveAuditBox(aim, 0f, dh, dip);
+                if (!GloveBoxClear(box, target, forbidden)) return false;
+                if (box.xMin < x0 - 0.5f || box.yMin < y0 - 0.5f || box.xMax > x1 + 0.5f || box.yMax > y1 + 0.5f)
+                    return false;
+            }
+            return true;
+        }
+
+        static bool GloveBoxClear(Rect box, Rect target, Rect[] forbidden)
+        {
+            if (target.width > 2f && box.Overlaps(target)) return false;
+            if (forbidden == null) return true;
+            for (int i = 0; i < forbidden.Length; i++)
+            {
+                var f = forbidden[i];
+                if (f.width > 2f && f.height > 2f && box.Overlaps(f)) return false;
+            }
+            return true;
+        }
+
+        public static bool GloveInside(Rect box, float x0, float y0, float x1, float y1)
+        {
+            return box.xMin >= x0 - 0.5f && box.yMin >= y0 - 0.5f
+                && box.xMax <= x1 + 0.5f && box.yMax <= y1 + 0.5f;
+        }
+
+        // The rect DrawGloveAt paints. Tests read GlovePainted after this.
+        public static Rect GlovePainted;
+        public static Vector2 GlovePaintedAim;
+
+        public static Rect PaintGloveRect(Vector2 aim, float s, float dip)
+        {
+            var box = GloveAuditBox(aim, 0f, GloveDh(s), dip);
+            GlovePainted = box;
+            GlovePaintedAim = aim;
+            return box;
+        }
+
+        // The rect DrawTipFamily paints, and the last one it stored.
+        public static Rect TipPainted;
+        public static string TipPaintedSpot = "";
+
+        public static Rect PaintTipRect(float fieldW, float fieldH, Rect safe, string spot)
+        {
+            var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
+            TipPainted = pill;
+            TipPaintedSpot = spot ?? "";
+            return pill;
+        }
+
+        // The plate DrawTipFamily paints. Starts from TipFrame. Class height when
+        // two rows fit the inner width. A longer wrap grows inside the clear band.
+        public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
+        {
+            return GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+        }
+
+        public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return plate;
+            // The phone band is one height for every tip. It does not grow.
+            if (TipPill.PhoneField(fieldW)
+                || (IpadHomeField(fieldW, fieldH) && GardenTip(spot)))
+            {
+                // Phones and the iPad garden class are one height. They do not grow.
+                plate = TipPill.Snap(plate);
+                TipPainted = plate;
+                TipPaintedSpot = spot ?? "";
+                return plate;
+            }
+            int cap = TipCap(fieldW, fieldH, safe, spot);
+            var style = CoachCaptionStyle();
+            float content = TipPill.InnerWidth(plate, TipTextPad(fieldW, fieldH, safe, spot));
+            TipPill.PaintSize(style, text, content, cap, out string shown);
+            int lines = TipPill.CountLines(shown);
+            float need = TipPill.LinesHeight(cap, lines, plate.height);
+            if (need > plate.height + 0.5f)
+            {
+                TipRoom(fieldW, fieldH, safe, spot, plate, out float top, out float bot);
+                plate = TipPill.GrowInto(plate, need, top, bot);
+            }
+            plate = TipPill.Snap(plate);
+            TipPainted = plate;
+            TipPaintedSpot = spot ?? "";
+            return plate;
+        }
+
+        // Vertical band a grown plate may fill. top/bot are GUI y, down.
+        static void TipRoom(float fieldW, float fieldH, Rect safe, string spot, Rect plate, out float top, out float bot)
+        {
+            top = plate.y;
+            bot = plate.yMax;
+            if (GardenTip(spot) || string.IsNullOrEmpty(spot))
+            {
+                CornerAnchor.GardenArtSpan(fieldW, fieldH, safe, out _, out float artBottom, out _);
+                float air = Mathf.Max(6f, TipPill.ClearGap(fieldH) * 0.35f);
+                float bandTop = artBottom + air;
+                if (bandTop < top) top = bandTop;
+                float safeFloor = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
+                if (safeFloor > bot) bot = safeFloor;
+                return;
+            }
+            if (HomePageTip(spot))
+            {
+                var logo = HomeLogoRect(fieldW, fieldH, safe);
+                var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+                var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+                var perch = HomePerchRect(fieldW, fieldH, safe);
+                float hi = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
+                float bandTop = hi + 2f;
+                if (bandTop < top) top = bandTop;
+                float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+                float bandBot = perchTop - 4f;
+                float cake = level.yMin - 4f;
+                if (cake < bandBot) bandBot = cake;
+                if (bandBot > bot) bot = bandBot;
+                return;
+            }
+            if (spot == "ad.hand")
+            {
+                GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out _);
+                float bandTop = card.y + 12f;
+                float bandBot = watch.yMin - 8f;
+                if (bandTop < top) top = bandTop;
+                if (bandBot > bot) bot = bandBot;
+                return;
+            }
+            if (spot == "album.coach")
+            {
+                float inset = Mathf.Max(34f, safe.yMin);
+                float s = DeviceFit.Ui(fieldW, fieldH);
+                var card = SeatedInspectCard(fieldW, fieldH, inset, s);
+                float bandTop = card.yMax + 8f;
+                if (bandTop < top) top = bandTop;
+                float bandBot = fieldH - Mathf.Max(8f, safe.yMin);
+                if (bandBot > bot) bot = bandBot;
+            }
         }
 
         public static float AdvanceRuleHold(float held, float unscaledDelta)
@@ -6335,6 +7565,8 @@ namespace FlockFive
             float squash = 1f - 0.12f * dip;
             float sx = (mirror ? -widen : widen);
             var drawn = ScreenGloveRect(pivot, ang, dh, dip, mirror);
+            GlovePainted = drawn;
+            GlovePaintedAim = pivot;
             bool haveBox = drawn.width > 2f && drawn.height > 2f;
             if (haveBox && alpha > 0.05f) { _gloveBody = drawn; _gloveBodyFrame = Time.frameCount; GloveBodyAlpha = alpha; }
             var prev = GUI.matrix;
@@ -6823,7 +8055,7 @@ namespace FlockFive
             float pad = 12f + 8f * s;
             if (pad < 18f) pad = 18f;
             AddKeepout(FlowerPlayRect(), pad);
-            AddKeepout(PiggyRect(s), pad);
+            AddKeepout(HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe), pad);
             AddKeepout(SplashHiveRect(), pad);
             AddKeepout(SplashPokerRect(), pad);
             AddKeepout(SplashDailyRect(), pad);
@@ -6972,7 +8204,7 @@ namespace FlockFive
             float pad = 12f + 8f * s;
             AddKeepout(FlowerPlayRect(), pad);
             AddKeepout(SplashTitleHalo(), pad);
-            AddKeepout(PiggyRect(s), pad);
+            AddKeepout(HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe), pad);
             AddKeepout(SplashHiveRect(), pad);
             AddKeepout(SplashPokerRect(), pad);
             AddKeepout(SplashDailyRect(), pad);
@@ -7158,7 +8390,7 @@ namespace FlockFive
             }
             _hiveIntroLive = true;
             _hiveIntroSaw = true;
-            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
         }
 
         void MarkHiveCoach()
@@ -7276,7 +8508,7 @@ namespace FlockFive
             {
                 _cueHand = true;
                 CueLine(HiveIntroLine);
-                _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.30f);
+                _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
                 return;
             }
             if (HoldLiveLesson()) return;
@@ -8180,6 +9412,13 @@ namespace FlockFive
 
         bool SplashHiveShown() => HiveReachable();
 
+        // The corner hive is not drawn in the first garden. Layout tests have
+        // no live app, so they take the centered seat too.
+        public static bool GardenHiveOnScreen()
+        {
+            return _app != null && _app.HiveReachable();
+        }
+
         // Clear middle of the splash: under the logo and the coin row, above the
         // play flower, inset from every rail button that shares that band.
         Rect SplashIntroBand(float s)
@@ -8187,8 +9426,8 @@ namespace FlockFive
             float flowerTop = FlowerPlayRect().y;
             float titleBottom = TopHud() + (56f * 2f + 4f) * s;
             float hudBottom = titleBottom;
-            var pig = SplashRailSeat(RailPig);
-            if (pig.height > 1f) hudBottom = Mathf.Max(hudBottom, pig.yMax);
+            var coins = HomeCoinInk(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            if (coins.height > 1f) hudBottom = Mathf.Max(hudBottom, coins.yMax);
             var vip = SplashRailSeat(RailVip);
             if (vip.height > 1f) hudBottom = Mathf.Max(hudBottom, SplashNoAdsRibbon(vip).yMax);
 
@@ -8219,8 +9458,7 @@ namespace FlockFive
             Eat(SplashNoAdsRect(), true);
             Eat(SplashRailSeat(RailDaily), true);
             Eat(SplashDailyRect(), true);
-            Eat(pig, false);
-            Eat(PiggyRect(s), false);
+            Eat(coins, false);
             Eat(SplashRailSeat(RailHive), false);
             Eat(SplashHiveRect(), false);
             Eat(SplashRailSeat(RailPoker), false);
@@ -8248,7 +9486,7 @@ namespace FlockFive
         {
             if (CoachResetHolds()) return;
             if (GuiPaint())
-                _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / 0.30f);
+                _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
             int hi = fontHi > 0 ? fontHi : Mathf.Max(18, Mathf.RoundToInt(34f * s));
             var seat = pin ? r : SeatTutorialCaption(line, s, r.y, r.width, r.height, r.y, r.x);
             if (_capSpot == null) CapSpot("home.intro");
@@ -8438,7 +9676,7 @@ namespace FlockFive
             }
             _pokerIntroLive = true;
             _pokerIntroSaw = true;
-            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
         }
 
         void MarkPokerCoach()
@@ -8534,12 +9772,12 @@ namespace FlockFive
             r.x = (PhoneArea.W - r.width) * 0.5f;
             if (disc.width > 2f) r.y = disc.yMin - r.height - 18f * s;
             float floorY = TopHud() + (56f * 2f + 4f) * s + 64f * s;
-            // b89: the line sits under the balance row (pig and $ total), never on it.
-            var pig = PiggyRect(s);
-            if (pig.height > 2f)
+            // The line sits under the balance row, never on it.
+            var rail = SettledRailIcon(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, true, 0);
+            if (rail.height > 2f)
             {
                 var pad0 = CaptionLayout.BoxPad(PhoneArea.H > 2f ? PhoneArea.H : 720f);
-                float under = pig.yMax + 6f + pad0.y;
+                float under = rail.yMax + 6f + pad0.y;
                 if (under > floorY) floorY = under;
             }
             if (r.y < floorY) r.y = floorY;
@@ -8911,7 +10149,7 @@ namespace FlockFive
             }
             _dailyIntroLive = true;
             _dailyIntroSaw = true;
-            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
         }
 
         void MarkDailyCoach()
@@ -9034,7 +10272,7 @@ namespace FlockFive
         void DrawDailyClaimLine(float s)
         {
             // The pay and the exit own the screen. A full-alpha claim line would sit on the fade.
-            if (!_dailyIntroLive || !_dailyOpen || _dailyAskOpen || _dailyPayHold || _dailyCloseAt >= 0f) return;
+            if (DailyBonus.ClaimedToday || !_dailyIntroLive || !_dailyOpen || _dailyAskOpen || _dailyPayHold || _dailyCloseAt >= 0f) return;
             DailyLayout(s, out var card, out var flower, out var board, out float band);
             var frame = DailyFrameOuter(card, board, band);
             float x0 = Mathf.Min(frame.x, flower.x);
@@ -9224,7 +10462,7 @@ namespace FlockFive
             _cueGift = false;
             _cueBranch = b;
             CueLine(LeafIntroLine);
-            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.35f);
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
         }
 
         void HideLeafGlove()
@@ -9531,14 +10769,9 @@ namespace FlockFive
             else if (_pestCue == PestCueOstrich) pestLine = OstrichIntroLine;
             else if (_pestCue == PestCueFire) pestLine = FireIntroLine;
             CueLine(pestLine);
-            // Bee: text and the dark wash on this same call. CueLine starts a fade at 0,
-            // and PlayClock barely moves on a hitchy frame, so the type read as bare
-            // dark text for seconds before the wash. BeePlateSeconds is stamped above
-            // in this same BeginPestCue, before the first paint. Lightning keeps the fade.
-            if (_pestCue == PestCueBee)
-                _coachFade = 1f;
-            else
-                _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / 0.30f);
+            // Plate and type share one fade. Bee used to snap to full so a hitch
+            // could not show bare type before the wash. The pill paints both together.
+            _coachFade = Mathf.Min(1f, _coachFade + PlayClock.Delta / TipPill.FadeIn);
         }
 
         void DismissPestIntro()

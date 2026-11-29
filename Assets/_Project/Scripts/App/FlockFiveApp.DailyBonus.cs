@@ -77,7 +77,7 @@ namespace FlockFive
         static int _dailyAskNoPx = 16;
         static Texture2D _dailyMedal;
 
-        const string DailyAskCopy = "Want a reminder so you never miss your streak?";
+        public const string DailyAskCopy = "Want a reminder so you never miss your streak?";
         const string DailyAskYes = "Yes please";
         const string DailyAskNo = "Not now";
 
@@ -804,14 +804,13 @@ namespace FlockFive
         void DrawDailyPayOverScrim(float s)
         {
             if (!_dailyPayHold && _dailyCloseAt < 0f && !_rewardPayLive && _flies.Count == 0) return;
-            var pig = PiggyRect(s);
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             var prev = GUI.matrix;
             var prevC = GUI.color;
             GUI.matrix = PhoneArea.GuiBase;
             GUI.color = Color.white;
-            DrawRailIcon(pig, SpriteCatalog.Piggy);
-            DrawCoinBalance(s, pig.x - 12f, pig.center.y);
-            DrawCoinFly(pig);
+            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            DrawCoinFly(icon);
             GUI.color = prevC;
             GUI.matrix = prev;
         }
@@ -1069,17 +1068,9 @@ namespace FlockFive
         // far enough left that the finger sits beside the label.
         public static Vector2 DailyClaimGloveSeat(Rect disc)
         {
-            var word = DailyClaimWordCenter(disc);
-            var aim = new Vector2(word.x - disc.width * DailyClaimGloveBeside, word.y);
-            // On the claim face. A fingertip past the left edge covers nothing
-            // and falls off a 360-wide phone.
-            float minX = Mathf.Max(8f, disc.xMin + 4f);
-            float maxX = Mathf.Max(minX, disc.xMax - 4f);
-            float minY = Mathf.Max(8f, disc.yMin + 4f);
-            float maxY = Mathf.Max(minY, disc.yMax - 4f);
-            aim.x = Mathf.Clamp(aim.x, minX, maxX);
-            aim.y = Mathf.Clamp(aim.y, minY, maxY);
-            return aim;
+            float w = Mathf.Max(disc.xMax + 160f, 402f);
+            float h = Mathf.Max(disc.yMax + 180f, 874f);
+            return GloveOutside(disc, null, w, h, DeviceFit.Ui(w, h));
         }
 
         // Claim step. Fingertip is beside the word, on the pedestal face.
@@ -2361,11 +2352,12 @@ namespace FlockFive
             DrawAskFrame(card, s, breathe, glow);
             EnsureAskStyles();
             EnsureAskFit(s, body, yesR);
-            _dailyAsk.fontSize = _dailyAskBodyPx;
-            int ink = Mathf.Max(2, Mathf.RoundToInt(_dailyAskBodyPx * 0.10f));
-            StampOutlined(body, DailyAskCopy, _dailyAsk, new Color(1f, 0.96f, 0.78f), 1, ink);
             DrawAskButton(yesR, DailyAskYes, _dailyAskYesPx, true, yesHeld);
             DrawAskButton(noR, DailyAskNo, _dailyAskNoPx, false, noHeld);
+            // The question is dialog copy, inside the card, not a garden tip.
+            _dailyAsk.fontSize = _dailyAskBodyPx > 0 ? _dailyAskBodyPx : Mathf.Max(14, Mathf.RoundToInt(18f * s));
+            int qInk = Mathf.Max(1, Mathf.RoundToInt(_dailyAsk.fontSize * 0.08f));
+            StampOutlined(body, DailyAskCopy, _dailyAsk, new Color(1f, 0.96f, 0.86f), 1, qInk);
             GUI.matrix = prev;
             GUI.color = Color.white;
 

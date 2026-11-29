@@ -16,16 +16,26 @@ namespace FlockFive.Editor
                 Debug.Log("[inspector-262] " + (ok ? "PASS " : "FAIL ") + name + " " + detail);
             }
 
+            float gloveW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float gloveH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            float gloveS = DeviceFit.Ui(gloveW, gloveH);
             var bird = new Rect(120f, 400f, 80f, 90f);
             var landed = FlockFiveApp.GloveTarget(bird);
+            var birdHand = FlockFiveApp.PaintGloveRect(landed, gloveS, 0f);
             Check("adopt-glove-aims-landed-bird",
-                bird.Contains(landed),
+                !bird.Contains(landed) && !birdHand.Overlaps(bird)
+                    && GloveNearEdge(birdHand, bird, 4f)
+                    && FlockFiveApp.GloveInside(birdHand, 0f, 0f, gloveW, gloveH)
+                    && (birdHand.yMin <= bird.yMax + 8f || birdHand.xMin <= bird.xMax + 8f),
                 landed.ToString());
 
             var daily = new Rect(24f, 280f, 72f, 72f);
             var dailyAim = FlockFiveApp.GloveTarget(daily);
+            var dailyHand = FlockFiveApp.PaintGloveRect(dailyAim, gloveS, 0f);
             Check("daily-glove-on-icon",
-                daily.Contains(dailyAim) && !new Rect(24f, 360f, 200f, 80f).Contains(dailyAim),
+                !daily.Contains(dailyAim) && !dailyHand.Overlaps(daily)
+                    && GloveNearEdge(dailyHand, daily, 4f)
+                    && FlockFiveApp.GloveInside(dailyHand, 0f, 0f, gloveW, gloveH),
                 dailyAim.ToString());
 
             string dailyLine = "Tap Daily\nfor a bonus!";
@@ -35,8 +45,14 @@ namespace FlockFive.Editor
 
             var claim = new Rect(40f, 500f, 160f, 120f);
             var claimSeat = FlockFiveApp.DailyClaimGloveSeat(claim);
+            float claimW = Mathf.Max(claim.xMax + 160f, 402f);
+            float claimH = Mathf.Max(claim.yMax + 180f, 874f);
+            var claimHand = FlockFiveApp.PaintGloveRect(claimSeat, DeviceFit.Ui(claimW, claimH), 0f);
             Check("claim-glove-on-button",
-                claim.Contains(claimSeat) && claimSeat.x >= 8f && claimSeat.y >= 8f,
+                !claim.Contains(claimSeat) && !claimHand.Overlaps(claim)
+                    && GloveNearEdge(claimHand, claim, 4f)
+                    && FlockFiveApp.GloveInside(claimHand, 0f, 0f, claimW, claimH)
+                    && claimSeat.x >= 8f && claimSeat.y >= 8f,
                 claimSeat.ToString());
 
             var go = new GameObject("inspector-262");
@@ -74,9 +90,25 @@ namespace FlockFive.Editor
             }
 
             var medal = new Rect(18f, 40f, 48f, 48f);
-            var backAim = FlockFiveApp.PokerBackSettleAim(medal.center, medal, 412f, 915f);
-            Check("back-glove-on-medal", medal.Contains(backAim) && backAim.x < medal.center.x,
-                backAim.ToString());
+            bool backOut = true;
+            string backDetail = "";
+            float[] backW = { 412f, 820f };
+            float[] backH = { 915f, 1180f };
+            for (int bi = 0; bi < backW.Length; bi++)
+            {
+                var backAim = FlockFiveApp.PokerBackSettleAim(medal.center, medal, backW[bi], backH[bi]);
+                bool fromLeft = backAim.x < medal.center.x;
+                float ang = fromLeft ? 90f : -90f;
+                float s = DeviceFit.Ui(backW[bi], backH[bi]);
+                float dh = FlockFiveApp.GloveDh(s);
+                var rest = FlockFiveApp.GlovePaintedBox(backAim, ang, dh, 0f, fromLeft);
+                var press = FlockFiveApp.GlovePaintedBox(backAim, ang, dh, 1f, fromLeft);
+                float gap = fromLeft ? medal.xMin - rest.xMax : rest.xMin - medal.xMax;
+                bool edge = !medal.Contains(backAim) && !rest.Overlaps(medal) && !press.Overlaps(medal)
+                    && gap >= -0.5f && gap <= 8f;
+                if (!edge) { backOut = false; backDetail = backW[bi] + " " + rest; }
+            }
+            Check("back-glove-at-medal-edge", backOut, backDetail);
 
             var openHit = FlockFiveApp.PopupHitDuringOpen(new Rect(80f, 600f, 120f, 48f), new Vector2(200f, 500f), 0.88f);
             var grown = openHit.center;
@@ -162,7 +194,7 @@ namespace FlockFive.Editor
                 t.GetField("_garden", flags).SetValue(app, garden);
                 var tip = t.GetField("_ruleTip", flags);
                 tip.SetValue(app, RuleTip.Feeder);
-                t.GetField("_cueLine", flags).SetValue(app, "Nice! That feeder now wants\na new color. Check the top.");
+                t.GetField("_cueLine", flags).SetValue(app, RuleTips.FeederLine);
                 object[] hud = { default(Rect), default(Rect) };
                 t.GetMethod("HudShaken", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, hud);
                 var restart = (Rect)hud[0];
@@ -236,7 +268,7 @@ namespace FlockFive.Editor
                 t.GetField("_garden", flags).SetValue(app, garden);
                 var tip = t.GetField("_ruleTip", flags);
                 tip.SetValue(app, RuleTip.Feeder);
-                t.GetField("_cueLine", flags).SetValue(app, "Nice! That feeder now wants\na new color. Check the top.");
+                t.GetField("_cueLine", flags).SetValue(app, RuleTips.FeederLine);
                 t.GetMethod("ActRestart", flags).Invoke(app, null);
                 var snap = (System.Collections.IEnumerator)t.GetField("EditorSnapRound", flags).GetValue(app);
                 int frames = 0;
@@ -652,7 +684,7 @@ namespace FlockFive.Editor
             var guard = t.GetField("_lessonGuardUntil", flags);
             if (guard != null) guard.SetValue(app, 0f);
             t.GetField("_ruleTip", flags).SetValue(app, RuleTip.Feeder);
-            t.GetField("_cueLine", flags).SetValue(app, "Nice! That feeder now wants\na new color. Check the top.");
+            t.GetField("_cueLine", flags).SetValue(app, RuleTips.FeederLine);
             t.GetField("EditorRuleRestartDirect", flags).SetValue(app, false);
             t.GetField("EditorSnapRound", flags).SetValue(app, null);
             t.GetField("EditorRuleSwallowEntered", flags).SetValue(app, 0);
@@ -2863,6 +2895,16 @@ namespace FlockFive.Editor
                 Id = id,
                 Window = new Vector2(gui.x + PhoneArea.OffX, gui.y)
             };
+        }
+
+        static bool GloveNearEdge(Rect hand, Rect target, float limit)
+        {
+            float below = hand.yMin - target.yMax;
+            float right = hand.xMin - target.xMax;
+            float left = target.xMin - hand.xMax;
+            return (below >= 0f && below <= limit)
+                || (right >= 0f && right <= limit)
+                || (left >= 0f && left <= limit);
         }
 
         // Editor HitPad with whatever Event.current is. No draw.

@@ -7,7 +7,8 @@ using UnityEngine;
 namespace FlockFive.Editor
 {
     // b123: streak reminder only after a claim, phone corner seats, no garden
-    // multiplier chip on the play HUD, piggy poke pays nothing and shows the coin note.
+    // multiplier chip on the play HUD. The home piggy is gone: no poke pay, no
+    // poke tip. Coins fly to the coin icon, and that row clears the Daily glove.
     // Batch: -executeMethod FlockFive.Editor.Build123DriveTests.Run
     public static class Build123DriveTests
     {
@@ -243,57 +244,97 @@ namespace FlockFive.Editor
 
         static void Pig(System.Action<string, bool, string> Check)
         {
-            PlayerPrefs.DeleteKey("flockfive.pig.pokes");
-            PigPoke.Boot();
-            int before = Purse.Coins;
-            bool zero = true;
-            string pays = "";
-            for (int n = 0; n < 120; n++)
-            {
-                var award = PigPoke.Poke();
-                if (award.Coins != 0 || award.TripleCoin || award.MilestoneCoin)
-                {
-                    zero = false;
-                    pays += n + ":" + award.Coins + " ";
-                }
-            }
-            int after = Purse.Coins;
-            Check("piggy-poke-awards-0-coins", zero && after == before,
-                "delta " + (after - before) + " " + pays);
+            string appSrc = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.cs"));
+            string coachSrc = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.Coach.cs"));
+            bool noPig = appSrc.IndexOf("SpriteCatalog.Piggy") < 0
+                && appSrc.IndexOf("TryPigPoke") < 0
+                && appSrc.IndexOf("HitPad(pig") < 0
+                && coachSrc.IndexOf("PiggyRect(") < 0;
+            Check("home-draws-no-pig", noPig, noPig ? "" : "a home path still draws or hits the pig");
 
-            AdPause.ResetForTest();
-            var go = new GameObject("drive-pig");
-            string fault = "";
-            bool tipped = false;
+            int fly = appSrc.IndexOf("void FlyCoinsToBalance(");
+            int flyEnd = fly < 0 ? -1 : appSrc.IndexOf("void DrawCoinFly(", fly);
+            string flyBody = fly >= 0 && flyEnd > fly ? appSrc.Substring(fly, flyEnd - fly) : "";
+            bool lands = flyBody.IndexOf("HomeCoinIconRect(") >= 0
+                && flyBody.IndexOf("icon.center") >= 0
+                && appSrc.IndexOf("DrawCoinFly(icon)") >= 0
+                && appSrc.IndexOf("var dest = land.center;") >= 0;
+            Check("coin-flights-land-on-the-icon", lands, lands ? "" : "flight still aims at the pig");
+
+            bool words = appSrc.IndexOf("Coins you win land here.") >= 0
+                && appSrc.IndexOf("Coins you win go in the piggy.") < 0;
+            Check("coin-tip-names-no-piggy", words, words ? "" : "tip copy");
+
+            var windows = new[]
+            {
+                new Vector2Int(360, 780),
+                new Vector2Int(402, 874),
+                new Vector2Int(412, 915),
+                new Vector2Int(820, 1180),
+            };
+            var bad = new System.Text.StringBuilder();
+            float? keepFit = DeviceFit.TestWindow;
             try
             {
-                var app = go.AddComponent<FlockFiveApp>();
-                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                var poke = typeof(FlockFiveApp).GetMethod("TryPigPoke", flags);
-                poke.Invoke(app, null);
-                float until = (float)typeof(FlockFiveApp).GetField("_coinTipUntil", flags).GetValue(app);
-                float now = AdPause.Unscaled;
-                float hold = until - now;
-                tipped = hold + 0.05f >= FlockFiveApp.CoinTipSeconds && hold < FlockFiveApp.CoinTipSeconds + 1f;
-                fault = "hold " + hold.ToString("0.00");
-            }
-            catch (System.Exception ex)
-            {
-                var inner = ex.InnerException ?? ex;
-                fault = inner.GetType().Name + " " + inner.Message;
+                for (int d = 0; d < windows.Length; d++)
+                {
+                    PhoneArea.PlayPixels(windows[d].x, windows[d].y, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    int safes = windows[d].x == 820 ? 2 : 1;
+                    for (int s = 0; s < safes; s++)
+                    {
+                        float safeBot = s == 0 ? 0f : 34f;
+                        float safeTop = s == 0 ? 0f : 59f;
+                        var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                        var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                        var pig = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
+                        var hive = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 1);
+                        var ink = FlockFiveApp.HomeCoinInk(fieldW, fieldH, safe);
+                        var icon = FlockFiveApp.HomeCoinIconRect(fieldW, fieldH, safe);
+                        var homePlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "home.poker");
+                        var logo = FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe);
+                        var pose = FlockFiveApp.CoachTapSide(daily, logo, fieldW, fieldH, safe, default, default, default, ink);
+                        float gdh = FlockFiveApp.GloveDh(DeviceFit.Ui(fieldW, fieldH));
+                        var rest = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 0f, pose.Mirror);
+                        var press = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 1f, pose.Mirror);
+                        float logoGap = FacingGap(ink, logo);
+                        float hiveGap = FacingGap(ink, hive);
+                        bool onPig = Mathf.Abs(ink.center.x - pig.center.x) <= 0.6f
+                            && Mathf.Abs(ink.center.y - pig.center.y) <= 0.6f;
+                        bool clear = onPig
+                            && !rest.Overlaps(ink) && !press.Overlaps(ink)
+                            && !rest.Overlaps(icon) && !press.Overlaps(icon)
+                            && !rest.Overlaps(logo) && !press.Overlaps(logo)
+                            && !homePlate.Overlaps(ink)
+                            && rest.xMin + 0.5f >= daily.xMax - 0.6f
+                            && logoGap >= 4f - 0.05f
+                            && hiveGap >= 4f - 0.05f;
+                        if (!clear)
+                            bad.Append(windows[d].x).Append(s == 0 ? " " : "+safe ")
+                                .Append("logo ").Append(logoGap.ToString("0.0"))
+                                .Append(" hive ").Append(hiveGap.ToString("0.0"))
+                                .Append(" ink ").Append(ink).Append("; ");
+                    }
+                }
             }
             finally
             {
-                Object.DestroyImmediate(go);
+                DeviceFit.TestWindow = keepFit;
             }
-            string appSrc = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.cs"));
-            int pokeAt = appSrc.IndexOf("void TryPigPoke()");
-            int next = pokeAt < 0 ? -1 : appSrc.IndexOf("static bool OnGuiOpen", pokeAt);
-            string pokeBody = pokeAt >= 0 && next > pokeAt ? appSrc.Substring(pokeAt, next - pokeAt) : "";
-            bool shows = pokeBody.IndexOf("ShowCoinTip()") >= 0
-                && pokeBody.IndexOf("Purse.Credit") < 0
-                && appSrc.IndexOf("Coins you win go in the piggy.") >= 0;
-            Check("piggy-tap-sets-the-coin-tip", tipped && shows, fault + " shows " + shows);
+            Check("coin-row-clears-the-daily-glove", bad.Length == 0, bad.ToString());
+        }
+
+        // Gap on the axis the two rects face. Negative when they overlap.
+        static float FacingGap(Rect a, Rect b)
+        {
+            bool xOver = a.xMin < b.xMax - 0.01f && a.xMax > b.xMin + 0.01f;
+            bool yOver = a.yMin < b.yMax - 0.01f && a.yMax > b.yMin + 0.01f;
+            float xGap = a.xMin >= b.xMax ? a.xMin - b.xMax : b.xMin >= a.xMax ? b.xMin - a.xMax : -1f;
+            float yGap = a.yMin >= b.yMax ? a.yMin - b.yMax : b.yMin >= a.yMax ? b.yMin - a.yMax : -1f;
+            if (xOver && yOver) return -1f;
+            if (xOver) return yGap;
+            if (yOver) return xGap;
+            return xGap > yGap ? xGap : yGap;
         }
 
         static void HiveGround(System.Action<string, bool, string> Check)

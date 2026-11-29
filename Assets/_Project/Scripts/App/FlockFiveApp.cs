@@ -95,8 +95,6 @@ namespace FlockFive
         int _streakRollShown;
         int _streakTickBucket = -1;
         bool _streakFlyArmed;
-        float _pigBurst;
-        float _pigJiggle;
         // Splash rails. Presence eases 0..1; a hidden button takes no slot.
         const int RailPig = 0;
         const int RailHive = 1;
@@ -184,7 +182,7 @@ namespace FlockFive
         // Set on the first Deal. The bet sentence never returns after that.
         const string CoachPokerDealtKey = "flockfive.coach.pokerdealt";
         const string CoachPokerBackKey = "flockfive.coach.pokerback";
-        const string PokerBetLine = "Pick your bet, then tap Deal.";
+        const string PokerBetLine = "Pick a bet.\nTap Deal.";
         const string PokerHoldLine = "Tap a card to hold it, then tap Draw.";
         const string PokerBackLine = "Tap the back button to return home.";
         int _pokerPageStep;
@@ -1054,7 +1052,6 @@ namespace FlockFive
             if (Purse.Pending <= 0)
                 SettleUnshownStreakPay();
             Invite.Warm();
-            PigPoke.Boot();
             BirdPoker.Boot();
             ArmStreakSlide();
             CloseAvatarRename();
@@ -3788,7 +3785,6 @@ namespace FlockFive
             _home = HomeFace.Poker;
             BirdPoker.Boot();
             Purse.Boot();
-            PigPoke.Boot();
             if (Purse.Coins < 40) Purse.Credit(40 - Purse.Coins);
             Line("coins " + Purse.Coins + " bet " + BirdPoker.Bet);
             yield return new WaitForSecondsRealtime(0.5f);
@@ -8906,7 +8902,7 @@ namespace FlockFive
             // Item 8: the warm cover eats taps until the home is shown.
             if (WarmCoverUp && Event.current != null && (Event.current.isMouse || Event.current.type == EventType.TouchDown))
                 Event.current.Use();
-            if (!StartupTrace.Open) { OnGUIBody(); DrawRewardChoiceTop(); DrawWarmCover(); PaintPressRainbow(); FinishTapLog(); return; }
+            if (!StartupTrace.Open) { OnGUIBody(); DrawRewardChoiceTop(); DrawWarmCover(); PaintPressRainbow(); DrawTipFadeOut(); FinishTapLog(); return; }
             var ev = Event.current != null ? Event.current.type : EventType.Ignore;
             var sp = StartupTrace.Begin(ev == EventType.Repaint ? "GUI.Repaint" : ev == EventType.Layout ? "GUI.Layout" : "GUI.Input");
             try { OnGUIBody(); }
@@ -8914,6 +8910,7 @@ namespace FlockFive
             DrawRewardChoiceTop();
             DrawWarmCover();
             PaintPressRainbow();
+            DrawTipFadeOut();
             FinishTapLog();
             if (ev == EventType.Repaint) _guiEndTick = System.Diagnostics.Stopwatch.GetTimestamp();
         }
@@ -9514,7 +9511,7 @@ namespace FlockFive
 
         static float SplashRailGap() => Mathf.Max(24f, SplashRailSize() * 0.30f);
 
-        // Right rail, top to bottom: pig, hive, poker. Left: daily, then VIP.
+        // Right rail, top to bottom: hive, poker. Left: daily, then VIP.
         // Both pack from their top. A hidden button takes no slot and the rest slide up.
         void TickSplashRails()
         {
@@ -9611,7 +9608,9 @@ namespace FlockFive
             if (id == RailVip) return vip;
             if (id == RailPoker) return poker;
             if (id == RailDaily) return daily;
-            return 1f;
+            // The piggy is not drawn. PackRail still keeps its slot so hive and
+            // poker stay where they were, and the coin row takes that center.
+            return 0f;
         }
 
         void EnsureSplashRails()
@@ -9626,17 +9625,18 @@ namespace FlockFive
             float gap = SplashRailGap();
             var right = HomeRailRect(true, size);
             var left = HomeRailRect(false, size);
-            float top = right.y - size - gap;
+            float topL = left.y - size - gap;
+            float topR = right.y - size - gap;
             float rightCx = right.center.x;
             float leftCx = left.center.x;
             for (int pass = 0; pass < 2; pass++)
             {
                 bool visual = pass == 0;
-                float y = top;
+                float y = topR;
                 PackRail(ref y, rightCx, gap, RailPig, size, visual);
                 PackRail(ref y, rightCx, gap, RailHive, size, visual);
                 PackRail(ref y, rightCx, gap, RailPoker, size, visual);
-                y = top;
+                y = topL;
                 PackRail(ref y, leftCx, gap, RailDaily, size, visual);
                 PackRail(ref y, leftCx, gap, RailVip, size, visual);
             }
@@ -9646,6 +9646,16 @@ namespace FlockFive
         // and the new icon grows in the opening. At rest the gap is SplashRailGap.
         void PackRail(ref float y, float cx, float gap, int id, float size, bool visual)
         {
+            // The pig is gone. Its slot stays, full size, so the icons under it
+            // do not move. The coin row is centered on this rect.
+            if (id == RailPig)
+            {
+                var slot = new Rect(cx - size * 0.5f, y, size, size);
+                if (visual) _railRect[id] = slot;
+                else _railSeat[id] = slot;
+                y += size + gap;
+                return;
+            }
             float presence = visual ? _railK[id] : _railGoal[id];
             if (presence <= 0.001f)
             {
@@ -9752,12 +9762,6 @@ namespace FlockFive
             DailyBonus.Boot();
             if (DailyBonus.IconState != DailyBonusIconState.Flame) return plate;
             return UnionRect(plate, DailyFlameRect(plate));
-        }
-
-        Rect PiggyRect(float s)
-        {
-            EnsureSplashRails();
-            return _railRect[RailPig];
         }
 
         static void DrawRailIcon(Rect r, Sprite spr)
@@ -11368,80 +11372,58 @@ namespace FlockFive
 
         void DrawStreakRewards(float s, bool raiseSign = false)
         {
-            var pig = PiggyRect(s);
-            var prevM = GUI.matrix;
-            if (_pigJiggle > 0f)
-            {
-                _pigJiggle = Mathf.Max(0f, _pigJiggle - AdPause.UnscaledDelta / 0.30f);
-                float j = _pigJiggle;
-                float wobble = Mathf.Sin(j * Mathf.PI * 3.2f) * 7f * j;
-                float sx = 1f + 0.14f * Mathf.Sin(j * Mathf.PI);
-                float sy = 1f - 0.18f * Mathf.Sin(j * Mathf.PI);
-                GUIUtility.RotateAroundPivot(wobble, pig.center);
-                GUIUtility.ScaleAroundPivot(new Vector2(sx, sy), pig.center);
-            }
-            DrawRailIcon(pig, SpriteCatalog.Piggy);
-            GUI.matrix = prevM;
-
             // Step before the balance so a pay this frame can hold its coins until they land.
             if (GuiPaint())
                 StepStreakReward();
 
-            // Bigger persistent balance: "$12" + coin sprite on the right.
-            DrawCoinBalance(s, pig.x - 12f, pig.center.y);
-            if (AdPause.Unscaled < _coinTipUntil)
-            {
-                var tip = GuiPool.Label(GuiSlot.SettingsLink);
-                tip.fontStyle = FontStyle.Bold;
-                tip.alignment = TextAnchor.MiddleCenter;
-                tip.wordWrap = true;
-                tip.fontSize = Mathf.Max(14, Mathf.RoundToInt(16f * s));
-                float tipW = Mathf.Clamp(280f * s, 188f, 340f);
-                float tipH = Mathf.Max(44f * s, tip.fontSize * 2.6f);
-                float tipX = pig.x - 10f * s - tipW;
-                if (tipX < 12f) tipX = 12f;
-                var tr = new Rect(tipX, pig.y - tipH - 8f * s, tipW, tipH);
-                var tipInk = GUI.color;
-                GUI.color = new Color(0.08f, 0.06f, 0.04f, 0.94f);
-                GUI.DrawTexture(tr, Texture2D.whiteTexture);
-                GUI.color = tipInk;
-                tip.normal.textColor = new Color(1f, 0.97f, 0.86f);
-                GUI.Label(tr, "Coins you win go in the piggy.", tip);
-            }
+            DrawHomeCoinBalance(s);
             if (!raiseSign) DrawStreakSignLayer(s);
         }
 
-        // The reward streak pop-up as one layer: sign (box, multiplier, brass sparkles), the
-        // coins it launches, and the piggy's catch glow. Draw-only, no hits. The home screen
-        // paints it after the side rails (DrawSplash) so the rails never cover it; every other
-        // caller gets it inside DrawStreakRewards as before.
+        // "$" plus the coin icon. The same rect the flights aim at.
+        void DrawHomeCoinBalance(float s)
+        {
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            if (AdPause.Unscaled >= _coinTipUntil) return;
+            var tip = GuiPool.Label(GuiSlot.SettingsLink);
+            tip.fontStyle = FontStyle.Bold;
+            tip.alignment = TextAnchor.MiddleCenter;
+            tip.wordWrap = true;
+            tip.fontSize = Mathf.Max(14, Mathf.RoundToInt(16f * s));
+            float tipW = Mathf.Clamp(280f * s, 188f, 340f);
+            float tipH = Mathf.Max(44f * s, tip.fontSize * 2.6f);
+            float tipX = icon.x - 10f * s - tipW;
+            if (tipX < 12f) tipX = 12f;
+            var tr = new Rect(tipX, icon.y - tipH - 8f * s, tipW, tipH);
+            var tipInk = GUI.color;
+            GUI.color = new Color(0.08f, 0.06f, 0.04f, 0.94f);
+            GUI.DrawTexture(tr, Texture2D.whiteTexture);
+            GUI.color = tipInk;
+            tip.normal.textColor = new Color(1f, 0.97f, 0.86f);
+            GUI.Label(tr, "Coins you win land here.", tip);
+        }
+
+        // The reward streak pop-up as one layer: sign (box, multiplier, brass sparkles) and the
+        // coins it launches. Draw-only, no hits. The home screen paints it after the side rails
+        // (DrawSplash) so the rails never cover it; every other caller gets it inside
+        // DrawStreakRewards as before. The flight lands on the coin icon.
         void DrawStreakSignLayer(float s)
         {
-            var pig = PiggyRect(s);
-            // Streak sign holds, then fades on its own.
-            DrawStreakToast(s, pig);
-            DrawCoinFly(pig);
-            if (_pigBurst > 0f)
-            {
-                _pigBurst = Mathf.Max(0f, _pigBurst - AdPause.UnscaledDelta / 0.55f);
-                var glow = GlowTex();
-                float b = _pigBurst;
-                float pad = pig.width * (0.12f + 0.22f * b);
-                GUI.color = new Color(1f, 0.88f, 0.40f, 0.18f + 0.38f * b);
-                GUI.DrawTexture(new Rect(pig.x - pad, pig.y - pad, pig.width + pad * 2f, pig.height + pad * 2f), glow, ScaleMode.ScaleToFit, true);
-                GUI.color = Color.white;
-            }
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            DrawStreakToast(s, icon);
+            DrawCoinFly(icon);
         }
 
         // THE coin balance ($ amount + coin icon), shared by the home screen and the poker page:
         // one icon size, one type scale, one font. rightX is the icon's right edge, centerY its
-        // middle (home: just left of the piggy; poker: the top-right corner on the back-medal
+        // middle (home: the shifted coin row; poker: the top-right corner on the back-medal
         // row, where the home rail slot would sit on the PAY TABLE tab). Held-coin count-up
         // rides CoinsDrawn() inside DrawCoinCluster, so both screens roll the same way.
         const float CoinBalanceType = 0.95f;
 
-        // Icon edge from the rail size at rest (the piggy is the rail's size), so the poker
-        // page, which has no rail, gets the exact home size.
+        // Icon edge from the rail size at rest, so the poker page, which has no rail,
+        // gets the exact home size.
         public static float CoinBalanceIcon(float screenW, float s) =>
             Mathf.Clamp(SplashRailSize(screenW) * 0.48f * 0.80f, 29f * s, 51f * s);
 
@@ -11450,7 +11432,7 @@ namespace FlockFive
         float _coinTipUntil = -1f;
         Rect _homeCoinR;
 
-        // Long enough to read "Coins you win go in the piggy."
+        // Long enough to read "Coins you win land here."
         public const float CoinTipSeconds = 3.5f;
 
         void ShowCoinTip()
@@ -11998,12 +11980,6 @@ namespace FlockFive
             float bh = Mathf.Max(PopupBarHeight(s, w) * 1.28f, 56f * s);
             if (sure)
             {
-                const string ask = "Are you sure you want to restart?";
-                var titleR = new Rect(inner.x, inner.y, inner.width, Mathf.Max(40f, inner.height - bh - 12f * s));
-                st.wordWrap = true;
-                int hi = Mathf.Max(20, Mathf.RoundToInt(36f * s));
-                st.fontSize = FitFontWrapped(st, ask, titleR.width, titleR.height * 0.9f, 16, hi);
-                StampOutlined(titleR, ask, st, new Color(1f, 0.97f, 0.90f, 1f), 0, Mathf.Max(3, Mathf.RoundToInt(st.fontSize * 0.12f)));
                 var noR = new Rect(inner.x, inner.yMax - bh, bw, bh);
                 var yesR = new Rect(inner.xMax - bw, inner.yMax - bh, bw, bh);
                 bool no = HitPad(noR, out bool noHeld);
@@ -12012,6 +11988,7 @@ namespace FlockFive
                 DrawPopupButton(yesR, yesHeld, PopupTint.Green);
                 DrawPopupWord(noR, "No", st, s);
                 DrawPopupWord(yesR, "Yes", st, s);
+                DrawTipFamily(CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
                 if (no) { _restartAsk = RestartAsk.None; Sfx.CardTap(); return; }
                 if (yes)
                 {
@@ -12708,7 +12685,7 @@ namespace FlockFive
             return n <= 0 ? 0f : (n - 1) * CoinFlyStaggerSec + CoinFlyDurSec;
         }
 
-        // Leaves the wheel moving (no dead ease-in after the tap), still settles into the pig.
+        // Leaves the wheel moving (no dead ease-in after the tap), still settles on the coin icon.
         // Half smoothstep, half ease-out quad: start speed 1, end speed 0.
         public static float CoinFlyEase(float u)
         {
@@ -12726,8 +12703,8 @@ namespace FlockFive
             if (n <= 0) return;
             int share = coins / n;
             int extra = coins - share * n;
-            var pig = PiggyRect(DeviceFit.Ui());
-            var dest = new Vector2(pig.x + pig.width * 0.5f, pig.y + pig.height * 0.42f);
+            var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            var dest = icon.center;
             _coinInFlight += coins;
             for (int i = 0; i < n; i++)
             {
@@ -12745,7 +12722,7 @@ namespace FlockFive
             }
         }
 
-        void DrawCoinFly(Rect pig)
+        void DrawCoinFly(Rect land)
         {
             if (_flies.Count == 0)
             {
@@ -12760,7 +12737,7 @@ namespace FlockFive
             _coinFlyFrame = Time.frameCount;
             float dt = step ? Mathf.Min(AdPause.UnscaledDelta, CoinFlyMaxStep) : 0f;
             float size = 68f * DeviceFit.Ui();
-            var dest = new Vector2(pig.x + pig.width * 0.5f, pig.y + pig.height * 0.42f);
+            var dest = land.center;
             for (int i = _flies.Count - 1; i >= 0; i--)
             {
                 var f = _flies[i];
@@ -12797,7 +12774,6 @@ namespace FlockFive
                 if (u >= 1f)
                 {
                     Sfx.Clink();
-                    _pigBurst = 1f;
                     _coinInFlight -= f.Worth;
                     if (_coinInFlight < 0 || _flies.Count == 1)
                         _coinInFlight = 0;
@@ -12838,8 +12814,9 @@ namespace FlockFive
         }
 
         // Settled rail icon, presence 1. slot 0 is the top of that column
-        // (right: pig, hive, poker; left: daily, VIP). The pack starts one
-        // icon above HomeRailRect's anchor, matching ApplySplashRails.
+        // (right: the old pig seat, now the coin row, then hive, poker;
+        // left: daily, VIP). The pack starts one icon above HomeRailRect's
+        // anchor, matching ApplySplashRails. Same y as 3811684b.
         public static Rect SettledRailIcon(float w, float h, Rect safe, bool right, int slot)
         {
             float size = SplashRailSize(w);
@@ -12850,15 +12827,6 @@ namespace FlockFive
             float x = right ? Mathf.Min(w, xMax) - 20f - size : Mathf.Max(20f, xMin + 12f);
             float y = top + slot * (size + gap);
             return new Rect(x, y, size, size);
-        }
-
-        void TryPigPoke()
-        {
-            Sfx.Oink();
-            _pigJiggle = 1f;
-            _pigBurst = Mathf.Max(_pigBurst, 0.55f);
-            PigPoke.Poke();
-            ShowCoinTip();
         }
 
         static bool OnGuiOpen => _app != null && _app._onGuiDepth > 0;
@@ -12884,8 +12852,7 @@ namespace FlockFive
 
         // Drawn art that may keep a LEVEL tap this frame. False when the icon
         // is visible but blocked, so the flower can still start.
-        bool _yieldHive, _yieldPoker, _yieldDaily, _yieldVip, _yieldPig;
-        Rect _yieldPigR;
+        bool _yieldHive, _yieldPoker, _yieldDaily, _yieldVip;
 
         // Finger slop around the fixed 1.48× body. Does not change the drawn bird.
         const float HomeBirdHitPad = 8f;
@@ -13099,7 +13066,7 @@ namespace FlockFive
             try
             {
             _homeTapTaken = false;
-            _yieldHive = _yieldPoker = _yieldDaily = _yieldVip = _yieldPig = false;
+            _yieldHive = _yieldPoker = _yieldDaily = _yieldVip = false;
             float s = DeviceFit.Ui();
 #if UNITY_EDITOR
             if (ShotDailyWheel != 0) PoseDailyWheelShot();
@@ -13147,7 +13114,6 @@ namespace FlockFive
 
             int next = LevelData.NextPlay;
 
-            // VIP before the pig so a medallion tap cannot run TryPigPoke.
             // Drawn from the packed rect so a shrink-out keeps its hit on the icon.
             EnsureSplashRails();
             StartupTrace.Lap("L.Rails");
@@ -13170,20 +13136,10 @@ namespace FlockFive
             bool noAdsHeld = vipView.Pressed;
             bool vipTap = vipView.Launch;
 
-            // Pig above hive: hit-test before the album so taps don't open it.
-            // The offer card swallows the rail so a dismiss tap cannot oink.
-            var pigR = PiggyRect(s);
-            _yieldPig = !modal && HomeTapAllowed(RailPig) && !VeilBlocks(pigR);
-            _yieldPigR = pigR;
-            if (_yieldPig && HitPad(pigR, out _) && !(vipDraw && offerVip && !vipHold && VipContains(noAdsR, PlayPointer.Gui(Event.current))))
-            {
-                TryPigPoke();
-                ShowCoinTip();
-            }
             if (_homeCoinR.width > 2f && HitPad(_homeCoinR, out _))
                 ShowCoinTip();
 
-            // Hive lesson hides that slot. The packer closes it; poker slides up under the pig.
+            // Hive lesson hides that slot. The packer closes it; poker slides up under the hive.
             bool hiveDraw = RailLive(RailHive);
             var hiveR = SplashHiveRect();
             bool hiveOpening = hiveDraw && !RailSettled(RailHive);
@@ -13352,7 +13308,7 @@ namespace FlockFive
             if (_welcomeOpen) DrawWelcome(s);
             if (_dailyOpen && !_dailyPayHold && _dailyCloseAt < 0f) DrawDailyClaimLine(s);
             StartupTrace.Lap("L.Daily2");
-            if (_welcomeGlove || (_dailyIntroLive && _dailyOpen && !_dailyAskOpen && !_dailyPayHold && _dailyCloseAt < 0f))
+            if (_welcomeGlove || (_dailyIntroLive && _dailyOpen && !_dailyAskOpen && !_dailyPayHold && _dailyCloseAt < 0f && !DailyBonus.ClaimedToday))
                 DrawTutorOverlay(s);
             if (_avatarRename) DrawAvatarRename(s);
             PaintHomeGear();
@@ -13382,7 +13338,6 @@ namespace FlockFive
             if (_yieldPoker) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Poker), frame);
             if (_yieldDaily) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Daily), frame);
             if (_yieldVip) SplashPress.Reserve(_homeSamples, SplashPress.PressHit(SplashPress.Id.Vip), frame);
-            if (_yieldPig) SplashPress.Reserve(_homeSamples, _yieldPigR, frame);
             var gearArt = SettingsGearDrawnRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             var gearHit = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             if (!_settingsOpen && HomeGear.AcceptsTap(HomeGearNow()) && !VeilBlocks(gearHit))
@@ -15684,7 +15639,6 @@ namespace FlockFive
 
         bool AvatarRectHitsRails(Rect body, float s)
         {
-            if (RailHits(body, PiggyRect(s))) return true;
             if (RailHits(body, SplashHiveRect())) return true;
             if (RailHits(body, SplashPokerRect())) return true;
             if (RailHits(body, SplashDailyRect())) return true;
@@ -16186,15 +16140,19 @@ namespace FlockFive
                 return true;
             }
             float s = DeviceFit.Ui();
-            _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
             LessonLine(PokerBetLine);
             // Live DEAL rect every frame. A cached aim was landing on card 4
             // after the first poke cycle.
             var deal = PokerDealButtonRect();
-            _pokerTutorAim = CoachTapSeat(deal, CoachTapLabel(deal), PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            _pokerTutorTap = deal;
+            var plus = _pokerPlusR;
+            var aim = PokerBetGloveAim(plus, deal);
+            var tap = plus.width >= 8f ? plus : deal;
+            _pokerTutorAim = aim;
+            _pokerTutorTap = tap;
             _pokerTutorAimOk = true;
-            CoachTapAt(deal, CoachTapLabel(deal), dt, null);
+            // From below the outer rim, so the hand stays off "BET $xx" and the pill.
+            CoachGloveBelow(aim, dt, s, tap);
             bool parked = Vector2.Distance(_gloveTip, _gloveRest) > 32f * s;
             if (parked) _pokerPageAge = 0f;
             else _pokerPageAge += dt;
@@ -16390,17 +16348,19 @@ namespace FlockFive
             return y;
         }
 
-        // Standard caption for a poker page step; the anchor and pin come from PokerStepAnchor.
+        // Standard caption for a poker page step. clearTop is the top of the
+        // bet and deal controls (GUI y, down). The bet and hold lines sit above it.
         void DrawPokerStandardLine(string line, float s)
         {
             if (CoachResetHolds()) return;
             var r = PokerCaptionSeat(line, s, out bool topAlign);
             StandardCaptionBox(s, out _, out _, out int lo, out int hi);
             if (GuiPaint())
-                _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / 0.30f);
+                _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
             bool pin = PokerStepPinned(PokerStepAnchor(line));
             var seat = pin ? r : SeatTutorialCaption(line, s, r.y, r.width, r.height, r.y, r.x);
-            CapSpot(line == PokerBackLine ? "poker.back" : "poker.table"); PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign);
+            CapSpot(line == PokerBackLine ? "poker.back" : "poker.table");
+            PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign);
         }
 
         // Above the cards: from ceilingY down to the top of the card reach (held cards and the
@@ -16430,7 +16390,7 @@ namespace FlockFive
                 && PlayerPrefs.GetInt(CoachPokerDealtKey, 0) == 0)
                 line = PokerBetLine;
             if (line != null)
-                DrawPokerStandardLine(line, s);   // seat from PokerStepAnchor
+                DrawPokerStandardLine(line, s);
             DrawTutorOverlay(s);
         }
 
@@ -16448,12 +16408,15 @@ namespace FlockFive
                 return true;
             }
             float handS = DeviceFit.Ui();
-            _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
             LessonLine(PokerBetLine);
             var dealNow = PokerDealButtonRect();
-            _pokerDealAim = CoachTapSeat(dealNow, CoachTapLabel(dealNow), PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            _pokerDealTap = dealNow;
-            CoachTapAt(dealNow, CoachTapLabel(dealNow), dt, null);
+            var plusNow = _pokerPlusR;
+            var aimNow = PokerBetGloveAim(plusNow, dealNow);
+            var tapNow = plusNow.width >= 8f ? plusNow : dealNow;
+            _pokerDealAim = aimNow;
+            _pokerDealTap = tapNow;
+            CoachGloveBelow(aimNow, dt, handS, tapNow);
             return true;
         }
 
@@ -16495,7 +16458,7 @@ namespace FlockFive
         public static bool PokerLessonHolds(bool splash, bool onPoker, bool backDone, bool backGateLive, bool broke, bool lessonActive = true)
             => splash && onPoker && !backDone && !backGateLive && !broke && lessonActive;
 
-        // 'Pick your bet, then tap Deal.' The hand has not started, so Back may leave.
+        // 'Pick a bet. / Tap Deal.' The hand has not started, so Back may leave.
         public static bool PokerBetCoachOpen(bool coachUp, bool idle, bool motionClear)
             => coachUp && idle && motionClear;
 
@@ -16583,10 +16546,10 @@ namespace FlockFive
                 return true;
             }
             float handS = DeviceFit.Ui();
-            _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
             LessonLine(PokerBackLine);
-            // Short rise from just under the medal. The hop ends on the medal and stays
-            // there, so the settled fingertip is inside the Back hit. Only that rect counts.
+            // Short rise from just under the medal. The settled hand stays outside
+            // the medal. Only that rect counts as the tap.
             var medal = _pokerBackTap.width > 2f ? _pokerBackTap : new Rect(_pokerBackAim.x - 22f, _pokerBackAim.y - 22f, 44f, 44f);
             CoachTapAt(medal, CoachTapLabel(medal), dt, null);
             return true;
@@ -16794,8 +16757,7 @@ namespace FlockFive
             float rowW = BirdPoker.HandSize * cardW + (BirdPoker.HandSize - 1) * gap;
             float rowX = spanX + (spanW - rowW) * 0.5f;
             float btnSize = PokerActSize(PhoneArea.W, s);
-            float botPad = Mathf.Max(12f, safe.yMin + 6f);
-            float btnY = PhoneArea.H - botPad - btnSize;
+            float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, safe);
             var payTab = chrome.PayTab;
             // Equal air between the wordmark and the bet/deal controls. Drop below the PAY TABLE chip when that still fits.
             float bandTop = below;
@@ -16938,9 +16900,7 @@ namespace FlockFive
                 float panelW = PhoneArea.W * 0.94f;
                 int rows = BirdPoker.PayTableRows.Length;
                 var safe = PhoneArea.Safe;
-                float btnSize = PokerActSize(PhoneArea.W, s);
-                float botPad = Mathf.Max(12f, safe.yMin + 6f);
-                float btnY = PhoneArea.H - botPad - btnSize;
+                float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, safe);
                 float panelTop = tab.yMax + 8f * s;
                 float floor = btnY - 12f * s;
                 float avail = Mathf.Max(320f, floor - panelTop);
@@ -18155,9 +18115,7 @@ namespace FlockFive
             float mid = 1f - Mathf.Abs(t * 2f - 1f);
             // Idle row is centered under the logo. The dealt fan stays just above the deal disc.
             float sc = DeviceFit.Ui();
-            float btnSize = PokerActSize(PhoneArea.W, sc);
-            float botPad = Mathf.Max(12f, PhoneArea.Safe.yMin + 6f);
-            float btnY = PhoneArea.H - botPad - btnSize;
+            float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             float y = btnY - 8f * sc - cardH - mid * 12f + bump - PokerRowLiftPx();
             if (y < 0f) y = 0f;
             return new Rect(x, y, cardW, cardH);
@@ -18653,17 +18611,40 @@ namespace FlockFive
             => _home == HomeFace.Poker && !PokerBackDone() && BirdPoker.PhaseNow == BirdPoker.Phase.Drawn;
 
         // Same DEAL control the poker page hits. Event.current is the press.
+        // Top of DEAL / the bet row. DrawPokerPage and the bet coach both use this.
+        public static float PokerButtonTop(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float btnSize = PokerActSize(w, s);
+            float botPad = Mathf.Max(12f, safe.yMin + 6f);
+            return h - botPad - btnSize;
+        }
+
+        // Pill bottom clears the buttons and the glove that points up at them.
+        public static float PokerCoachClear(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float lift = TipPill.GloveClear(h);
+            float hand = GloveDh(s) * 0.85f;
+            if (hand > lift) lift = hand;
+            return PokerButtonTop(w, h, safe) - lift;
+        }
+
+        public static Rect PokerDealRect(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float btnSize = PokerActSize(w, DeviceFit.Ui(w, h));
+            float btnY = PokerButtonTop(w, h, safe);
+            float actX = w - Mathf.Max(10f, w - safe.xMax + 8f) - btnSize;
+            return new Rect(actX, btnY, btnSize, btnSize);
+        }
+
         public Rect PokerDealButtonRect()
         {
-            float s = DeviceFit.Ui();
-            var safe = PhoneArea.Safe;
-            if (safe.width < 2f || safe.height < 2f)
-                safe = new Rect(0f, 0f, PhoneArea.W, PhoneArea.H);
-            float btnSize = PokerActSize(PhoneArea.W, s);
-            float botPad = Mathf.Max(12f, safe.yMin + 6f);
-            float btnY = PhoneArea.H - botPad - btnSize;
-            float actX = PhoneArea.W - Mathf.Max(10f, PhoneArea.W - safe.xMax + 8f) - btnSize;
-            return new Rect(actX, btnY, btnSize, btnSize);
+            return PokerDealRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
         }
 
         // The page's DEAL hit. A Down only arms it. The Up deals.
@@ -20084,6 +20065,9 @@ namespace FlockFive
             return -slack;
         }
 
+        // Collection page title (hive mark, "Collection", and the two how-to
+        // lines). Not a coach tip: Build119 locks the three sentences, and the
+        // plate is the header, not a TipPill.
         float DrawAlbumHeader(float s, Rect back)
         {
             int floor = Mathf.Max(16, Mathf.RoundToInt(17f * s));
@@ -20195,6 +20179,10 @@ namespace FlockFive
 
         bool AlbumPageSettled()
         {
+#if UNITY_WEBGL && DEVELOPMENT_BUILD
+            if (DevLevelSkip.ForceUpgradeArmed && _home == HomeFace.Hive && _hiveInspect >= 0)
+                return true;
+#endif
             if (_albumOpenFrames < 2 || _albumOpenAt < 0f) return false;
             if (PlayClock.Now - _albumOpenAt < 0.34f) return false;
             if (_hivePageTurn < 0.55f) return false;
@@ -20597,7 +20585,7 @@ namespace FlockFive
             }
             if (dt < 0f) dt = 0f;
             CueLine(AlbumTutorLine());
-            _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
+            _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
             float handS = DeviceFit.Ui();
             CoachGloveAt(aim, dt, handS, float.NaN, false, approach, tap);
             return true;
@@ -20636,15 +20624,16 @@ namespace FlockFive
             }
             if (dt < 0f) dt = 0f;
             CueLine(AlbumUpgradeLine);
-            _coachFade = Mathf.Min(1f, _coachFade + dt / 0.30f);
-            // From the left, so the palm stays off the word. The tip lands in the
-            // padding beside "Upgrade", and the shared arc loops in from off the button.
-            _gloveKeepOff = _tutorPlateOn && _tutorPlate.width > 2f ? _tutorPlate : default;
+            _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
+            // The pill sits above Upgrade. The hand perches below that button,
+            // so the fingertip meets it from outside the words.
             var aim = UpgradeGloveSettle(_upgradeBtnR);
+            _gloveKeepOff = _tutorPlateOn && _tutorPlate.width > 2f && _tutorPlate.Contains(aim)
+                ? _tutorPlate : default;
             _upgradeTutorAim = aim;
             _upgradeTutorAimOk = true;
             float handS = DeviceFit.Ui();
-            CoachGloveAt(aim, dt, handS, float.NaN, true, float.NaN, _upgradeBtnR);
+            CoachGloveAt(aim, dt, handS, -GloveDh(handS) * 0.85f, true, float.NaN, _upgradeBtnR);
             return true;
         }
 
@@ -20732,7 +20721,8 @@ namespace FlockFive
                 float limit = PhoneArea.H - Mathf.Max(34f, PhoneArea.Safe.yMin) - 8f;
                 seat.y = below + h <= limit ? below : Mathf.Max(8f, card.yMin - gap - h);
             }
-            CapSpot("album.coach"); PaintCoachCaption(line, seat, s, 12, Mathf.RoundToInt(28f * s), default, false, StandardCaptionSlack);
+            CapSpot("album.coach");
+            PaintCoachCaption(line, seat, s, 12, Mathf.RoundToInt(28f * s), default, false, StandardCaptionSlack);
         }
 
         void DrawHivePage()
@@ -20908,34 +20898,45 @@ namespace FlockFive
             tabLab.fontStyle = FontStyle.Bold;
             tabLab.alignment = TextAnchor.MiddleCenter;
             tabLab.wordWrap = false;
+            bool hidePager = _upgradeTutorOn;
             for (int n = 0; n < shown; n++)
             {
                 int p = first + n;
                 var tab = new Rect(tabX0 + n * (pagerHit + tabGap), tabY, pagerHit, pagerHit);
                 var box = new Rect(tab.center.x - vis * 0.5f, tab.center.y - vis * 0.5f, vis, vis);
                 bool on = p == _hivePage && !turning;
-                bool held;
-                bool hit = HitPad(tab, out held);
+                bool held = false;
+                bool hit = false;
+                if (hidePager)
+                {
+                    // Page numbers sit beside the Upgrade button. They stay hidden
+                    // while that coach is up.
+                }
+                else
+                    hit = HitPad(tab, out held);
                 if (turning || _hiveInspect >= 0 || PageSwipeAte)
                 {
                     hit = false;
                     held = false;
                 }
-                GUI.color = on
-                    ? new Color(0.95f, 0.74f, 0.22f, held ? 1f : 0.95f)
-                    : new Color(0.18f, 0.14f, 0.10f, held ? 0.92f : 0.72f);
-                GUI.DrawTexture(box, Texture2D.whiteTexture);
-                if (on)
+                if (!hidePager)
                 {
-                    GUI.color = new Color(1f, 0.94f, 0.62f, 0.9f);
-                    GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width - 4f, 3f), Texture2D.whiteTexture);
+                    GUI.color = on
+                        ? new Color(0.95f, 0.74f, 0.22f, held ? 1f : 0.95f)
+                        : new Color(0.18f, 0.14f, 0.10f, held ? 0.92f : 0.72f);
+                    GUI.DrawTexture(box, Texture2D.whiteTexture);
+                    if (on)
+                    {
+                        GUI.color = new Color(1f, 0.94f, 0.62f, 0.9f);
+                        GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width - 4f, 3f), Texture2D.whiteTexture);
+                    }
+                    GUI.color = Color.white;
+                    string num = (p + 1).ToString();
+                    int numHi = Mathf.Max(22, Mathf.RoundToInt(28f * s));
+                    tabLab.fontSize = FitFont(tabLab, num, box.width * 0.72f, box.height * 0.68f, 18, numHi);
+                    StampReadable(box, num, tabLab, AlbumInk);
                 }
-                GUI.color = Color.white;
-                string num = (p + 1).ToString();
-                int numHi = Mathf.Max(22, Mathf.RoundToInt(28f * s));
-                tabLab.fontSize = FitFont(tabLab, num, box.width * 0.72f, box.height * 0.68f, 18, numHi);
-                StampReadable(box, num, tabLab, AlbumInk);
-                if (HivePageHasFresh(p))
+                if (!hidePager && HivePageHasFresh(p))
                 {
                     float dot = Mathf.Max(7f, 6f * s);
                     GUI.color = new Color(0.93f, 0.22f, 0.16f, 0.95f);
@@ -20956,8 +20957,13 @@ namespace FlockFive
             var bookR = new Rect(bkL, grid.BookY, bkR - bkL, pagerLab);
             _albumBookR = new Rect(0f, bookR.y, PhoneArea.W, bookR.height);
             ofSt.fontSize = FitFont(ofSt, ofBook, bookR.width * 0.92f, bookR.height * 0.86f, typeFloor, bookHi);
-            DrawAlbumBanner(bookR, false);
-            StampReadable(bookR, ofBook, ofSt, AlbumInk);
+            // The Upgrade coach's button sits on this strip. Hide the "Page … found"
+            // banner while that glove is up so the ends don't peek out beside FREE.
+            if (!_upgradeTutorOn)
+            {
+                DrawAlbumBanner(bookR, false);
+                StampReadable(bookR, ofBook, ofSt, AlbumInk);
+            }
             _albumPagerR = new Rect(tabX0, tabY, tabsW, pagerHit);
             _albumPagerOk = shown > 0 && tabsW > 8f;
             if (_albumTutorOn && _albumTutorStep >= 3 && pages < 2)
@@ -21212,6 +21218,8 @@ namespace FlockFive
             DrawGloveAt(pivot, ang, GloveSize(s), fade, dip, mirror);
         }
 
+        // Open-card footer. A different box and a larger type than a coach tip,
+        // so it is not a TipPill. "Tap outside to put back" lives here.
         Rect FlipHintRect(float y, float s)
         {
             const string wider = "Tap outside to put back";
@@ -23337,6 +23345,10 @@ namespace FlockFive
                 QuietFrameFlowers(card);
             }
 
+            // The Watch-ad tip owns this band. Leave the sign's own sentence off
+            // so the pill is not painted over "Watch AD for an extra branch".
+            if (!(_adHand && !_freezeOffer))
+            {
             var plate = new Rect(
                 card.x + card.width * 0.13f,
                 card.y + card.height * 0.22f,
@@ -23406,6 +23418,7 @@ namespace FlockFive
                 DrawIceCrystals(card, s, frostA);
             else
                 DrawGiftMarquee(plate, s, t, 1f, -1f, 0f, 10, 0.048f, false, 0.16f, 0f, card);
+            }
 
             if (_freezeOffer)
             {
@@ -23483,9 +23496,16 @@ namespace FlockFive
             if (_adHand)
             {
                 // b111: the unlock banner must not stay up while the card says "Ad not ready".
+                // Same snapped TipPill as the garden tips. A leftover scale (pillar pivot,
+                // label rim) was baking a tighter corner on the 820 column.
                 if (!(AdRetry.Active && !AdRetry.Skipped))
                 {
-                    CapSpot("ad.hand"); DrawSplashIntroLine(AdHandLine, AdHandCaptionRect(s), s);
+                    if (GuiPaint())
+                        _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
+                    var tipM = GUI.matrix;
+                    GUI.matrix = PhoneArea.GuiBase;
+                    DrawTipFamily(AdHandLine, EaseOutCubic(_coachFade), "ad.hand");
+                    GUI.matrix = tipM;
                 }
                 DrawTutorOverlay(s);
             }
@@ -23753,39 +23773,73 @@ namespace FlockFive
             GUI.color = Color.white;
         }
 
+        // Card, Watch disc, and close X from the window alone. TipFrame("ad.hand")
+        // and the gift card paint both use this.
+        public static void GiftOfferBoxes(float w, float h, Rect safe, out Rect card, out Rect watch, out Rect closeX)
+        {
+            float s = DeviceFit.Ui(w, h);
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float insetL = Mathf.Max(12f * s, safe.xMin + 8f);
+            float insetR = Mathf.Max(12f * s, w - safe.xMax + 8f);
+            float span = w - insetL - insetR;
+            if (span < 8f) span = 8f;
+            float cardW = Mathf.Min(span, Mathf.Min(w * 0.88f, 600f * s));
+            if (cardW < 240f && 240f <= span) cardW = 240f;
+            if (cardW > span) cardW = span;
+            if (cardW < 8f) cardW = 8f;
+            float cardH = cardW * (501f / 780f);
+            float flowerSz = cardW * 0.62f;
+            float flowerCap = w * 0.58f;
+            if (flowerSz > flowerCap) flowerSz = flowerCap;
+            float flowerFloor = 120f * Mathf.Max(1f, s);
+            if (flowerSz < flowerFloor) flowerSz = flowerFloor;
+            float flowerSpan = w - 24f;
+            if (flowerSpan < 8f) flowerSpan = 8f;
+            if (flowerSz > flowerSpan) flowerSz = flowerSpan;
+            float overlap = flowerSz * 0.15f;
+            float stackH = cardH + flowerSz - overlap;
+            float hud = TopHudBox(h, safe, 0f) + 8f * s;
+            float bot = h - Mathf.Max(8f, safe.yMin + 6f);
+            float room = bot - hud - stackH;
+            float y = hud + (room > 0f ? room * 0.32f : 0f);
+            if (y + stackH > bot) y = bot - stackH;
+            if (y < hud) y = hud;
+            card = new Rect(insetL + (span - cardW) * 0.5f, y, cardW, cardH);
+            watch = new Rect((w - flowerSz) * 0.5f, card.yMax - overlap, flowerSz, flowerSz);
+            if (watch.yMax > bot)
+            {
+                float shift = watch.yMax - bot;
+                card.y -= shift;
+                watch.y -= shift;
+            }
+            if (card.y < hud)
+            {
+                float push = hud - card.y;
+                float room2 = bot - watch.yMax;
+                if (push > room2) push = room2 > 0f ? room2 : 0f;
+                card.y += push;
+                watch.y += push;
+            }
+            float xSz = Mathf.Max(48f * s, 44f);
+            closeX = new Rect(w - Mathf.Max(14f, w - safe.xMax + 8f) - xSz, TopHudBox(h, safe, 0f), xSz, xSz);
+            CornerAnchor.Garden(w, h, safe, out _, out _, out _, out var restart, out _);
+            if (restart.width > 2f && closeX.Overlaps(restart))
+            {
+                float sz = Mathf.Max(36f, closeX.width);
+                closeX = new Rect(Mathf.Max(0f, closeX.xMax - sz), restart.yMax + 4f, sz, sz);
+            }
+        }
+
         // Card plus the flower the Watch label sits on. Shared with the ad-hand aim
         // and the VIP offer.
         static void GiftCardLayout(float s, out Rect card, out Rect flower)
         {
-            float cardW = StandardPopupWidth(s);
-            float cardH = cardW * (501f / 780f);
-            float flowerSz = PopupButtonSize(s, cardW);
-            // Same overlap the daily claim uses. The disc still clears the plaque.
-            float overlap = PopupCtaOverlap(flowerSz, 0f);
-            float stackH = cardH + flowerSz - overlap;
-            var placed = PlacePopup(s, cardW, stackH, 0.32f);
-            card = new Rect(placed.x, placed.y, cardW, cardH);
-            flower = new Rect((PhoneArea.W - flowerSz) * 0.5f, card.yMax - overlap, flowerSz, flowerSz);
-            float bot = PhoneArea.H - Mathf.Max(8f, PhoneArea.Safe.yMin + 6f);
-            if (flower.yMax > bot)
-            {
-                float shift = flower.yMax - bot;
-                card.y -= shift;
-                flower.y -= shift;
-            }
-            float hud = TopHud() + 8f * s;
-            if (card.y < hud)
-            {
-                float push = hud - card.y;
-                float room = bot - flower.yMax;
-                if (push > room) push = room > 0f ? room : 0f;
-                card.y += push;
-                flower.y += push;
-            }
+            GiftOfferBoxes(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, out card, out flower, out _);
         }
 
         // Same stack as GiftCardLayout. The bonus sign stays at that higher
-        // seat; the coach line anchors above it and does not push the card down.
+        // seat; the coach line anchors under the Watch disc.
         void GiftCardPlaced(float s, out Rect card, out Rect flower)
         {
             GiftCardLayout(s, out card, out flower);
@@ -24100,29 +24154,10 @@ namespace FlockFive
 
             float pop = Mathf.Clamp01(u / 0.22f);
             pop = pop * pop * (3f - 2f * pop);
-            float punch = 1f + 0.16f * Mathf.Sin(Mathf.Clamp01(u / 0.32f) * Mathf.PI);
-            float scale = Mathf.Lerp(0.52f, 1f, pop) * punch;
-            float breathe = 0.5f + 0.5f * Mathf.Sin(u * 3.4f);
-
-            string lab = "It's yours.";
-            var st = GuiPool.Label(GuiSlot.GiftThanks);
-            st.fontStyle = FontStyle.Bold;
-            st.alignment = TextAnchor.MiddleCenter;
-            st.wordWrap = false;
-            float w = PhoneArea.W * 0.92f;
-            float h = 120f * s;
-            var r = new Rect((PhoneArea.W - w) * 0.5f, PhoneArea.H * 0.34f, w, h);
-            st.fontSize = FitFont(st, lab, r.width * 0.92f, r.height * 0.82f, 42, 92);
-            var glow = GlowTex();
-            GUI.color = new Color(1f, 0.78f, 0.22f, (0.32f + 0.22f * breathe) * pop);
-            float aura = 48f * s;
-            GUI.DrawTexture(new Rect(r.x - aura, r.y - aura * 0.4f, r.width + aura * 2f, r.height + aura * 0.8f), glow, ScaleMode.ScaleToFit, true);
-            GUI.color = Color.white;
-            var prev = GUI.matrix;
-            GUIUtility.ScaleAroundPivot(new Vector2(scale, scale), r.center);
-            int stroke = Mathf.Max(4, Mathf.RoundToInt(st.fontSize * 0.12f));
-            StampOutlined(r, lab, st, new Color(1f, 0.90f, 0.28f), 1, stroke);
-            GUI.matrix = prev;
+            // Same pill, type, and band as the coach. s is the caller scale; the
+            // class size comes from the field, not from this popup.
+            if (s < 0f) pop = 0f;
+            DrawTipFamily(CaptionLayout.YoursLine, pop, "gift.yours");
         }
 
         static void DrawGiftConfetti(float u, float s) =>

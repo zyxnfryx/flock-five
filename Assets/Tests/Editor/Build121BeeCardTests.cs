@@ -84,11 +84,14 @@ namespace FlockFive.Editor
             {
                 var screens = new[]
                 {
-                    new Vector2(820f, 1180f),
+                    new Vector2(360f, 780f),
                     new Vector2(402f, 874f),
-                    new Vector2(412f, 915f)
+                    new Vector2(412f, 915f),
+                    new Vector2(820f, 1180f),
+                    new Vector2(820f, 1180f)
                 };
-                string[] names = { "ipad", "402", "412" };
+                string[] names = { "360", "402", "412", "ipad", "ipad-safe" };
+                float[] safeBot = { 0f, 0f, 0f, 0f, 34f };
                 for (int i = 0; i < screens.Length; i++)
                 {
                     float w = screens[i].x, h = screens[i].y;
@@ -97,13 +100,22 @@ namespace FlockFive.Editor
                     float btnH = Mathf.Max(84f, 92f * Mathf.Min(s, 1.35f));
                     float wideW = Mathf.Min(w * 0.80f, 460f * s);
                     float btnW = wideW * 0.60f;
-                    float y = h - 36f * s - btnH;
+                    float y = h - 36f * s - safeBot[i] - btnH;
                     var btn = new Rect((w - btnW) * 0.5f, y, btnW, btnH);
-                    var aim = FlockFiveApp.UpgradeGloveSettle(btn);
+                    float safeTop = safeBot[i] > 0f ? 59f : 0f;
+                    var aim = FlockFiveApp.UpgradeGloveSettle(btn, s, w, h, safeTop, safeBot[i]);
+                    FlockFiveApp.UpgradeWordBoxes(btn, out var upWord, out var letters);
                     float dh = FlockFiveApp.GloveDh(s);
                     var safe = new Rect(0f, 0f, w, h);
-                    var near = aim + new Vector2(-12f, -6f);
-                    var start = FlockFiveApp.ClaimGloveStart(near, aim, dh, safe);
+                    // Same seat as the upgrade coach: the pill is above the button,
+                    // and the hand perches below the fingertip so it stays off the words.
+                    float clearTop = btn.y - TipPill.GloveClear(h);
+                    var pill = TipPill.Above(TipPill.Place(w, h, 0f, TipPill.Band.Floor), clearTop, h);
+                    int capPx = TipPill.Cap(h);
+                    float colW = TipPill.InnerWidth(pill, capPx);
+                    var words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                    var perch = aim + new Vector2(-dh * 0.85f, dh * 0.85f);
+                    var start = FlockFiveApp.ClaimGloveStart(perch, aim, dh, safe);
                     float arch = dh * 0.55f;
                     var p0 = FlockFiveApp.ClaimGloveArc(start, aim, 0f, arch);
                     var mid = FlockFiveApp.ClaimGloveArc(start, aim, 0.45f, arch);
@@ -111,24 +123,30 @@ namespace FlockFive.Editor
                     var chord = Vector2.Lerp(start, aim, 0.45f);
                     var again = FlockFiveApp.ClaimGloveArc(start, aim, 0f, arch);
                     float apart = (start - aim).magnitude;
-                    var body0 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 0f);
-                    var body1 = FlockFiveApp.GloveAuditBox(aim, 0f, dh, 1f);
-                    bool onButton = btn.Contains(aim) && body0.Overlaps(btn) && body1.Overlaps(btn);
-                    // Caption sits above the button. "is free!" is the first row,
-                    // "Tap Upgrade." the second. The hop stays under that plate.
-                    float capW = FlockFiveApp.LessonColumnWidth(w, h);
-                    float boxH = Mathf.Max(128f * s, 108f) * 0.72f;
-                    float capY = btn.y - boxH - 14f * s;
-                    var caption = new Rect((w - capW) * 0.5f, capY, capW, boxH);
-                    var freeLine = new Rect(caption.x, caption.y, caption.width, caption.height * 0.5f);
-                    var tapWords = new Rect(caption.x, caption.y + caption.height * 0.5f, caption.width, caption.height * 0.5f);
-                    bool offTap = !body0.Overlaps(tapWords) && !body1.Overlaps(tapWords)
-                        && !body0.Overlaps(freeLine) && !body1.Overlaps(freeLine);
-                    bool clear = !caption.Contains(start) && !freeLine.Contains(start);
+                    bool fromLeft = aim.x < btn.center.x;
+                    float ang = fromLeft ? 90f : -90f;
+                    var body0 = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 0f, fromLeft);
+                    var body1 = FlockFiveApp.GlovePaintedBox(aim, ang, dh, 1f, fromLeft);
+                    float belowGap = body0.yMin - btn.yMax;
+                    float rightGap = body0.xMin - btn.xMax;
+                    float leftGap = btn.xMin - body0.xMax;
+                    bool points = (belowGap >= -0.5f && belowGap <= 8f)
+                        || (rightGap >= -0.5f && rightGap <= 8f)
+                        || (leftGap >= -0.5f && leftGap <= 8f);
+                    bool inside = FlockFiveApp.GloveInside(body0, 0f, safeTop, w, h - safeBot[i])
+                        && FlockFiveApp.GloveInside(body1, 0f, safeTop, w, h - safeBot[i]);
+                    bool onButton = !btn.Contains(aim) && !body0.Overlaps(btn) && !body1.Overlaps(btn) && points && inside;
+                    bool offFree = !letters.Overlaps(body0) && !letters.Overlaps(body1) && !letters.Contains(aim)
+                        && !upWord.Overlaps(body0) && !upWord.Overlaps(body1);
+                    bool pillAbove = pill.yMax <= btn.y + 0.5f && pill.height > 8f;
+                    bool offTap = pillAbove
+                        && !body0.Overlaps(words) && !body1.Overlaps(words)
+                        && !words.Contains(aim);
+                    bool clear = !words.Contains(start) && start.y > aim.y;
                     for (int k = 0; k <= 8; k++)
                     {
                         var p = FlockFiveApp.ClaimGloveArc(start, aim, k / 8f, arch);
-                        if (caption.Contains(p) || freeLine.Contains(p)) clear = false;
+                        if (words.Contains(p)) clear = false;
                     }
                     // One short hop, about a hand-height, not a flight in from the caption.
                     bool shortHop = apart <= FlockFiveApp.ClaimGloveMinHands * dh + 1f && clear;
@@ -138,12 +156,15 @@ namespace FlockFive.Editor
                         && (mid - aim).magnitude > 24f
                         && mid.y < chord.y - 8f
                         && (again - start).magnitude < 0.5f;
+                    bool travel0 = !FlockFiveApp.ClaimGloveTravelDone(0f);
+                    bool travel82 = FlockFiveApp.ClaimGloveTravelDone(0.82f);
                     Check("upgrade-glove-" + names[i],
-                        onButton && offTap && shortHop && bow
-                        && !FlockFiveApp.ClaimGloveTravelDone(0f)
-                        && FlockFiveApp.ClaimGloveTravelDone(0.82f),
+                        onButton && offFree && offTap && shortHop && bow && travel0 && travel82,
                         "aim " + aim + " start " + start + " apart " + apart.ToString("0")
-                        + " on " + onButton + " offTap " + offTap + " short " + shortHop + " bow " + bow);
+                        + " on " + onButton + " offFree " + offFree + " offTap " + offTap
+                        + " short " + shortHop + " bow " + bow
+                        + " travel0 " + travel0 + " travel82 " + travel82
+                        + " free " + letters + " body0 " + body0 + " body1 " + body1);
                 }
             }
             finally
@@ -155,10 +176,15 @@ namespace FlockFive.Editor
             int tick = app.IndexOf("bool TickUpgradeTutor(");
             int tickEnd = tick >= 0 ? app.IndexOf("void DrawAlbumTutor(", tick) : -1;
             string tickBody = tick >= 0 && tickEnd > tick ? app.Substring(tick, tickEnd - tick) : "";
+            // Fingertip is UpgradeGloveSettle on the button. The perch is below
+            // that point, and a plate that does not contain the aim is not a keep-out,
+            // so the hand is not shoved onto the pill. ButtonLabelAim is the old seat.
             Check("upgrade-aim-sits-on-the-button",
-                tickBody.Contains("UpgradeGloveSettle(_upgradeBtnR)")
-                && tickBody.Contains("float.NaN, true, float.NaN, _upgradeBtnR")
-                && tickBody.IndexOf("ButtonLabelAim(_upgradeBtnR, _upgradeLabelR, true)") < 0, "");
+                tickBody.Contains("var aim = UpgradeGloveSettle(_upgradeBtnR);")
+                && tickBody.Contains("_upgradeTutorAim = aim;")
+                && tickBody.Contains("CoachGloveAt(aim, dt, handS, -GloveDh(handS) * 0.85f, true, float.NaN, _upgradeBtnR);")
+                && tickBody.Contains("_tutorPlate.Contains(aim)")
+                && tickBody.IndexOf("ButtonLabelAim") < 0, "");
             string coach = File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
             Check("upgrade-start-is-the-shared-far-perch",
                 coach.Contains("string.Equals(_cueLine, DailyClaimLine) || string.Equals(_cueLine, AlbumUpgradeLine)")

@@ -117,6 +117,10 @@ namespace FlockFive
             if (style != null && style.font != null)
                 style.font.RequestCharactersInTexture(line, size, style.fontStyle);
             Bind(style, line, size, false);
+            // The text box is already inset. CalcSize adds the style's own
+            // padding on top of that, so a line that fits the box reads as too wide
+            // and the authored break is thrown away.
+            _scratch.padding = new RectOffset(0, 0, 0, 0);
             // Bold dynamic fonts report a short width on the first CalcSize.
             float a = _scratch.CalcSize(_content).x;
             float b = _scratch.CalcSize(_content).x;
@@ -148,9 +152,9 @@ namespace FlockFive
         public const string HiveGardenEmojiLine =
             "You found a bee! \U0001F41D\nTap the hive.";
 
-        // Inspect back. The value sentence is exact. The two tap lines stay with it.
+        // Inspect coach. Two lines: rarity, then flip or put back.
         public const string AlbumHoneyBlock =
-            "Honeycombs show the card's rarity.\n\nTap to flip!\nTap outside to put back";
+            "Honeycombs show rarity.\nTap to flip! Put it back.";
 
         public const string LeafLine =
             "Leaves hide birds.\nCollect at a feeder.";
@@ -168,7 +172,7 @@ namespace FlockFive
         // b113 (Brandon): exact copy, no emoji (the game font does not draw one). The "!" ends the headline, so
         // HeadlineGap puts the shared visible gap between the two sentences at paint time. Two rows at most.
         public const string FireLine =
-            "Lightning burned the branch!\nWatch out for dangerous weather";
+            "Lightning burned it!\nWatch for bad weather.";
 
         // Side padding: the fire column is never wider than this share of the screen (8% each side), so the text
         // is not flush with the edges. A long row shrinks the font (down to 60%) or wraps, it never widens past this.
@@ -188,8 +192,11 @@ namespace FlockFive
             "Tap a matching or empty branch.";
 
         // First garden, the place step. Five birds make a flock. Four do not.
+        // Two lines. The old second row wrapped to a third and grew the bar.
         public const string FirstClearLine =
-            "Tap a matching branch.\nFive of one color clear.";
+            "Tap a matching branch.\nFive of one color clears!";
+
+        public const string YoursLine = "It's yours.";
 
         public const string CoachNowhereLine =
             "Nowhere to go yet.\nTry another branch.";
@@ -343,6 +350,8 @@ namespace FlockFive
             return dst;
         }
 
+        // Welcome-card body, not a coach tip. DrawWelcome stamps it inside the
+        // card (title, amount, this line, Thanks). It is not a TipPill.
         public const string VipPitchLine = "Tap VIP anytime to drop ads.";
 
         public const string AlbumUpgradeLine = "Your first upgrade is free!\nTap Upgrade.";
@@ -695,7 +704,12 @@ namespace FlockFive
         // uses (the old shrink loop's start). Banners do not auto-shrink. A long
         // line wraps into at most BannerMaxLines balanced rows and the plate grows.
         public const int BannerMaxLines = 2;
-        public static int BannerLineCap(float screenW) => screenW > 0f && screenW < 500f ? 3 : BannerMaxLines;
+        // Phones used to allow a third row, which grew the bar. Every tip is two lines.
+        public static int BannerLineCap(float screenW)
+        {
+            if (screenW < 0f) return BannerMaxLines;
+            return BannerMaxLines;
+        }
 
         // b89 (Brandon): caption text is a fixed share of the screen height. DeviceFit.Ui
         // eases the UI scale down on wide (tablet) screens, which shrank captions there.
@@ -957,14 +971,30 @@ namespace FlockFive
 
         static string[] _banWords = new string[48];
         static float[] _banWordW = new float[48];
-        static float[,] _banCost = new float[4, 49];
-        static int[,] _banPrev = new int[4, 49];
+        static float[,] _banCost = new float[8, 49];
+        static int[,] _banPrev = new int[8, 49];
         static float[,] _spanW = new float[48, 49];
+
+        // Exactly `lines` rows of the words, in order. The banner's own cap stays
+        // at two; a tip plate asks for more rows instead of a smaller face.
+        public static string ForceRows(GUIStyle style, string text, int font, int lines)
+        {
+            if (lines < 1) lines = 1;
+            if (lines > 7) lines = 7;
+            int n = TakeWords(text ?? "");
+            if (n <= 0) return text ?? "";
+            if (n == 1) return _banWords[0];
+            if (n > _banWordW.Length) return text ?? "";
+            if (lines > n) lines = n;
+            MeasureSpans(style, n, font);
+            PackLines(n, lines);
+            return JoinPacked(n, lines);
+        }
 
         static string BalancedBanner(GUIStyle style, string text, float maxW, int font, int maxLines)
         {
             if (maxLines < 1) maxLines = 1;
-            if (maxLines > 3) maxLines = 3;
+            if (maxLines > 7) maxLines = 7;
             int n = TakeWords(text);
             if (n <= 0) return text ?? "";
             if (n == 1) return _banWords[0];
