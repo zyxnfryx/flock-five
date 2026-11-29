@@ -154,9 +154,10 @@ namespace FlockFive.Editor
             if (fail > 0) throw new System.Exception("poker tip clear " + fail + " failed, " + pass + " passed");
         }
 
-        // Rested right rail. The pig slot is closed, so hive (when it is up) is the
-        // top icon and poker is the next one. `row` is that top icon: the glove path
-        // still stops at its bottom, which is where the pig used to sit.
+        // Rested right rail. The pig slot stays, and the coin row sits on it.
+        // `row` is that slot: the glove path stops at its bottom. Hive, when it
+        // is up, is the next icon. Poker is under the hive, or in the hive's
+        // slot when the hive is down.
         static void RestedRails(float w, float h, Rect safe, bool hive, out Rect row, out Rect poker)
         {
             float size = FlockFiveApp.SplashRailSize(w);
@@ -165,7 +166,8 @@ namespace FlockFive.Editor
             float x = Mathf.Min(w, safe.xMax) - 20f - size;
             float top = anchorY - size - railGap;
             row = new Rect(x, top, size, size);
-            float y = hive ? top + size + railGap : top;
+            float step = size + railGap;
+            float y = top + (hive ? 2f : 1f) * step;
             poker = new Rect(x, y, size, size);
         }
     }

@@ -15,6 +15,8 @@ namespace FlockFive
     public static class TipPill
     {
         public const int MaxLines = 2;
+        // A class-size face that does not fit two rows wraps further, up to this.
+        public const int LineCap = 6;
         public const float RefHeight = 114f;
         public const float RefRadius = 18f; // 402 x 874 class
         public const float RefGap = 50f;    // px above the bottom safe inset at that class
@@ -428,45 +430,108 @@ namespace FlockFive
             return text ?? "";
         }
 
-        // Font the plate actually draws. Shrinks until every wrapped line,
-        // plus its outline, sits inside contentW. Words stay whole.
+        // A one-word row under a longer sentence. The author wrote one word, or
+        // the word itself is wider than the plate: that is not an orphan.
+        public static bool OrphanLine(string shown)
+        {
+            if (CountLines(shown) < 2) return false;
+            int words = 0;
+            bool lone = false;
+            int i = 0;
+            while (i <= shown.Length)
+            {
+                int j = shown.IndexOf('\n', i);
+                if (j < 0) j = shown.Length;
+                int onLine = 0;
+                int k = i;
+                while (k < j)
+                {
+                    while (k < j && shown[k] == ' ') k++;
+                    if (k >= j) break;
+                    onLine++;
+                    while (k < j && shown[k] != ' ') k++;
+                }
+                words += onLine;
+                if (onLine == 1) lone = true;
+                if (j >= shown.Length) break;
+                i = j + 1;
+            }
+            return lone && words >= 3;
+        }
+
+        // Class size. More rows when two do not fit, on word boundaries, with no
+        // orphan word. The face does not step down.
+        public static string WrapClass(GUIStyle style, string text, float fitW, int cap)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string prefer = PreferBreak(text);
+            if (prefer != text && CaptionLayout.ShownFits(style, prefer, fitW, cap) && !OrphanLine(prefer))
+                return prefer;
+            if (CaptionLayout.ShownFits(style, text, fitW, cap) && !OrphanLine(text))
+                return text;
+            string fallback = text;
+            int capLines = LineCap;
+            for (int k = 1; k <= capLines; k++)
+            {
+                string rows = CaptionLayout.ForceRows(style, text, cap, k);
+                if (string.IsNullOrEmpty(rows)) continue;
+                fallback = rows;
+                if (CaptionLayout.ShownFits(style, rows, fitW, cap) && WholeWords(text, rows) && !OrphanLine(rows))
+                    return rows;
+            }
+            for (int k = 1; k <= capLines; k++)
+            {
+                string rows = CaptionLayout.ForceRows(style, text, cap, k);
+                if (CaptionLayout.ShownFits(style, rows, fitW, cap) && WholeWords(text, rows))
+                    return rows;
+            }
+            return fallback;
+        }
+
+        // Plate height for `lines` at the class face. Two lines keep the class
+        // plate. A third line adds one row, plus the chrome the class plate
+        // already keeps around two lines.
+        public static float LinesHeight(int cap, int lines, float classPlateH)
+        {
+            if (lines < 1) lines = 1;
+            if (lines <= 2) return classPlateH;
+            if (cap < 1) cap = 1;
+            float block = TextPad(cap) * 2f + cap * 1.25f * lines;
+            float chrome = classPlateH - TwoLineBlock(cap);
+            if (chrome < 0f) chrome = 0f;
+            float h = block + chrome;
+            if (h < classPlateH) h = classPlateH;
+            return h;
+        }
+
+        // Grow up into [top, bot]. The bottom stays when the band allows it.
+        // Never shorter than the plate that came in.
+        public static Rect GrowInto(Rect plate, float need, float top, float bot)
+        {
+            if (need <= plate.height + 0.5f) return plate;
+            if (bot < top + 8f) return plate;
+            float h = need;
+            float room = bot - top;
+            if (h > room) h = room;
+            if (h < plate.height) return plate;
+            float y = plate.yMax - h;
+            if (y < top) y = top;
+            if (y + h > bot)
+            {
+                h = bot - y;
+                if (h < plate.height) return plate;
+            }
+            return new Rect(plate.x, y, plate.width, h);
+        }
+
+        // Font the plate draws. Always the class cap. WrapClass adds rows.
         public static int PaintSize(GUIStyle style, string text, float contentW, int cap, out string shown)
         {
             int px = cap < 1 ? 1 : cap;
-            int floor = 12;
-            if (floor > px) floor = px;
-            shown = PreferBreak(text);
-            while (px >= floor)
-            {
-                int ring = Outline(px);
-                float fitW = contentW - ring * 2f;
-                if (fitW < 24f) fitW = contentW > 8f ? contentW : 8f;
-                string seed = PreferBreak(text);
-                if (seed == BranchPickupLines)
-                {
-                    if (CaptionLayout.ShownFits(style, seed, fitW, px))
-                    {
-                        shown = seed;
-                        return px;
-                    }
-                }
-                else
-                {
-                    var fit = CaptionLayout.FitBanner(style, seed, fitW, px, MaxLines);
-                    shown = string.IsNullOrEmpty(fit.Shown) ? seed : fit.Shown;
-                    int use = fit.Font > 0 && fit.Font < px ? fit.Font : px;
-                    if (use != px)
-                    {
-                        px = use;
-                        continue;
-                    }
-                    if (CaptionLayout.ShownFits(style, shown, fitW, px) && WholeWords(text, shown))
-                        return px;
-                }
-                if (px <= floor) break;
-                px--;
-            }
-            if (px < 1) px = 1;
+            int ring = Outline(px);
+            float fitW = contentW - ring * 2f;
+            if (fitW < 24f) fitW = contentW > 8f ? contentW : 8f;
+            shown = WrapClass(style, text, fitW, px);
             return px;
         }
 

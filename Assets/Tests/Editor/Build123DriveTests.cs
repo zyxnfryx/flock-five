@@ -287,9 +287,11 @@ namespace FlockFive.Editor
                         float safeTop = s == 0 ? 0f : 59f;
                         var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
                         var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
-                        var hive = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
+                        var pig = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 0);
+                        var hive = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 1);
                         var ink = FlockFiveApp.HomeCoinInk(fieldW, fieldH, safe);
                         var icon = FlockFiveApp.HomeCoinIconRect(fieldW, fieldH, safe);
+                        var homePlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "home.poker");
                         var logo = FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe);
                         var pose = FlockFiveApp.CoachTapSide(daily, logo, fieldW, fieldH, safe, default, default, default, ink);
                         float gdh = FlockFiveApp.GloveDh(DeviceFit.Ui(fieldW, fieldH));
@@ -297,9 +299,13 @@ namespace FlockFive.Editor
                         var press = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 1f, pose.Mirror);
                         float logoGap = FacingGap(ink, logo);
                         float hiveGap = FacingGap(ink, hive);
-                        bool clear = !rest.Overlaps(ink) && !press.Overlaps(ink)
+                        bool onPig = Mathf.Abs(ink.center.x - pig.center.x) <= 0.6f
+                            && Mathf.Abs(ink.center.y - pig.center.y) <= 0.6f;
+                        bool clear = onPig
+                            && !rest.Overlaps(ink) && !press.Overlaps(ink)
                             && !rest.Overlaps(icon) && !press.Overlaps(icon)
                             && !rest.Overlaps(logo) && !press.Overlaps(logo)
+                            && !homePlate.Overlaps(ink)
                             && rest.xMin + 0.5f >= daily.xMax - 0.6f
                             && logoGap >= 4f - 0.05f
                             && hiveGap >= 4f - 0.05f;

@@ -232,28 +232,67 @@ namespace FlockFive
                 pose.Glove = PokeBounds(pose.Rest, pose.End, false, ui);
                 return pose;
             }
-            if (fitPrefer) return DailySeat(prefer);
-            if (fitOther) return DailySeat(other);
-            // The shared pivot leaves the rest frame inside the icon, so a slide
-            // along that edge can never clear it. Seat Daily first, then slide.
-            if (keep.width > 2f)
+            CoachTapPose chosen;
+            if (fitPrefer) chosen = DailySeat(prefer);
+            else if (fitOther) chosen = DailySeat(other);
+            else
             {
-                prefer = DailySeat(prefer);
-                other = DailySeat(other);
+                // The shared pivot leaves the rest frame inside the icon, so a slide
+                // along that edge can never clear it. Seat Daily first, then slide.
+                if (keep.width > 2f)
+                {
+                    prefer = DailySeat(prefer);
+                    other = DailySeat(other);
+                }
+                if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                    chosen = prefer;
+                else if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
+                    chosen = other;
+                else if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
+                    chosen = down;
+                else
+                {
+                    chosen = preferBad <= otherBad ? prefer : other;
+                    Debug.Log("[coach-tap] neither side fits target " + target
+                        + " preferLeft " + preferLeft
+                        + " leftBad " + (preferLeft ? preferBad : otherBad).ToString("0.0")
+                        + " rightBad " + (preferLeft ? otherBad : preferBad).ToString("0.0")
+                        + " chose " + (chosen.FromLeft ? "left" : "right"));
+                }
             }
-            if (keep.width > 2f && TrySlideOffKeep(ref prefer, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
-                return prefer;
-            if (keep.width > 2f && TrySlideOffKeep(ref other, target, avoid, keep, home, restart, giftX, playW, playH, top, bot))
-                return other;
-            if (keep.width > 2f && TryCoachTapDown(target, playW, playH, top, bot, avoid, keep, home, restart, giftX, out var down))
-                return down;
-            var pick = preferBad <= otherBad ? prefer : other;
-            Debug.Log("[coach-tap] neither side fits target " + target
-                + " preferLeft " + preferLeft
-                + " leftBad " + (preferLeft ? preferBad : otherBad).ToString("0.0")
-                + " rightBad " + (preferLeft ? otherBad : preferBad).ToString("0.0")
-                + " chose " + (pick.FromLeft ? "left" : "right"));
-            return pick;
+            // Home poker. A side poke lands on the coins plate. Point up from
+            // under the icon, in the rail column, so the hand misses the words.
+            if (TryPokerBelow(ref chosen, target, playW, playH, top, bot, home, restart, giftX))
+                return chosen;
+            return chosen;
+        }
+
+        // Both dips drawn at the fingertip, the way the plate test measures them.
+        static bool PoseHitsPlate(CoachTapPose pose, Rect block, float s)
+        {
+            if (block.width < 2f || block.height < 2f) return false;
+            float dh = GloveDh(s);
+            var rest = GlovePaintedBox(pose.End, pose.Angle, dh, 0f, pose.Mirror);
+            var press = GlovePaintedBox(pose.End, pose.Angle, dh, 1f, pose.Mirror);
+            return rest.Overlaps(block) || press.Overlaps(block);
+        }
+
+        static bool TryPokerBelow(ref CoachTapPose pose, Rect target, float playW, float playH,
+            float top, float bot, Rect home, Rect restart, Rect giftX)
+        {
+            float yMin = playH - bot;
+            float yMax = playH - top;
+            var safe = new Rect(0f, yMin, playW, Mathf.Max(2f, yMax - yMin));
+            var poker = SettledRailIcon(playW, playH, safe, true, 2);
+            if (poker.width < 2f || !target.Overlaps(poker)) return false;
+            float s = DeviceFit.Ui(playW, playH);
+            var plate = TipPlate(playW, playH, safe, "home.poker", PokerIntroLine);
+            if (!PoseHitsPlate(pose, plate, s)) return false;
+            if (!TryCoachTapDown(target, playW, playH, top, bot, plate, default, home, restart, giftX, out var down))
+                return false;
+            if (PoseHitsPlate(down, plate, s) || PoseHitsPlate(down, poker, s)) return false;
+            pose = down;
+            return true;
         }
 
         // The sprite hangs past the fingertip, and the press widens it. Place the
@@ -5917,8 +5956,8 @@ namespace FlockFive
             return spot == "coach.line" || spot == "coach.rule" || spot == "gift.yours";
         }
 
-        // The point size DrawTipFamily starts from. A short plate on iPad home
-        // uses the home class. PaintSize may still step down so the line fits.
+        // The point size DrawTipFamily draws. A short plate on iPad home uses
+        // the home class. The face stays at this size; a long line adds rows.
         public static int TipCap(float fieldW, float fieldH, Rect safe, string spot)
         {
             var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
@@ -6001,44 +6040,6 @@ namespace FlockFive
 
         public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
 
-        // How far the $1,000 row moves right so the Daily glove misses it.
-        // 360 / 402 / 412, plus enough that the poke's rest pose (28 px back
-        // from the fingertip) also misses the ink. The iPad row already clears
-        // the hand.
-        public static float HomeCoinShift(float fieldW)
-        {
-            if (fieldW < 381f) return 92f;
-            if (fieldW < 408f) return 74f;
-            if (fieldW < 520f) return 77f;
-            return 0f;
-        }
-
-        // Phones shift the coin into the hive's column, then seat it between the
-        // logo and the hive. The right rail drops so that seat keeps 4 px of air
-        // under the painted wordmark and 4 px above the hive. The iPad row sits
-        // beside the hive, so its rail does not move.
-        public static float RightRailDrop(float w, float h, Rect safe)
-        {
-            float s = DeviceFit.Ui(w, h);
-            float size = SplashRailSize(w);
-            float railGap = Mathf.Max(24f, size * 0.30f);
-            float hiveTop = h * 0.335f - size - railGap;
-            float xMax = safe.width > 1f ? safe.xMax : w;
-            float hiveX = Mathf.Min(w, xMax) - 20f - size;
-            float icon = CoinBalanceIcon(w, s);
-            int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
-            float coinH = icon > px ? icon : px;
-            float textW = TipPill.TextWidth("$1,000", px);
-            float inkW = textW + 8f * s + icon;
-            float right = hiveX - 12f + HomeCoinShift(w);
-            float inkX = right - inkW;
-            bool intoHive = inkX < hiveX + size - 0.5f && right > hiveX + 0.5f;
-            if (!intoHive) return 0f;
-            float need = LogoBottom(h, safe, s) + 4f + coinH + 4f;
-            float drop = need - hiveTop;
-            return drop > 0f ? drop : 0f;
-        }
-
         // FLOCK FIVE lockup. The face plus the letter extrusion.
         public static Rect HomeLogoRect(float w, float h, Rect safe)
         {
@@ -6049,8 +6050,7 @@ namespace FlockFive
             return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
         }
 
-        // "$" plus the coin. Shifted right on phones so the Daily glove clears it,
-        // then lifted so 4 px of air stays under the logo and above the hive.
+        // "$" plus the coin, centered on the old pig slot. Hive and poker stay put.
         public static Rect HomeCoinRowRect(float w, float h, Rect safe)
         {
             PlaceHomeCoins(w, h, safe, out var row, out _);
@@ -6076,24 +6076,17 @@ namespace FlockFive
         static void PlaceHomeCoins(float w, float h, Rect safe, out Rect row, out Rect ink)
         {
             float s = DeviceFit.Ui(w, h);
-            var rail = SettledRailIcon(w, h, safe, true, 0);
+            var pig = SettledRailIcon(w, h, safe, true, 0);
             float icon = CoinBalanceIcon(w, s);
             float gap = 8f * s;
             int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
             float textW = TipPill.TextWidth("$1,000", px);
             float height = icon > px ? icon : px;
-            float right = rail.x - 12f + HomeCoinShift(w);
-            float cy = rail.center.y;
             float inkW = textW + gap + icon;
-            ink = new Rect(right - inkW, cy - height * 0.5f, inkW, height);
-            float rowText = 96f * s;
-            row = new Rect(right - icon - rowText, cy - icon * 0.5f, rowText + icon, icon);
-            if (ink.width > 2f && rail.width > 2f && ink.Overlaps(rail))
-            {
-                float dy = (rail.yMin - 4f - ink.height) - ink.y;
-                ink.y += dy;
-                row.y += dy;
-            }
+            float cx = pig.center.x;
+            float cy = pig.center.y;
+            ink = new Rect(cx - inkW * 0.5f, cy - height * 0.5f, inkW, height);
+            row = ink;
         }
 
         // Right-edge twig and the hummingbird that flies just above it.
@@ -6110,12 +6103,14 @@ namespace FlockFive
             return new Rect(x - fly, y - icon * 0.4f, twigW + fly, twigH + icon * 0.85f);
         }
 
-        // One side rail column: hive/poker on the right, daily/VIP on the left.
+        // One side rail column: hive/poker on the right (the coin sits in the
+        // old pig slot above them), daily/VIP on the left.
         public static Rect HomeRailColumn(float w, float h, Rect safe, bool right)
         {
-            int slots = 2;
-            var a = SettledRailIcon(w, h, safe, right, 0);
-            var b = SettledRailIcon(w, h, safe, right, slots - 1);
+            int first = right ? 1 : 0;
+            int last = right ? 2 : 1;
+            var a = SettledRailIcon(w, h, safe, right, first);
+            var b = SettledRailIcon(w, h, safe, right, last);
             float x0 = a.x < b.x ? a.x : b.x;
             float y0 = a.y < b.y ? a.y : b.y;
             float x1 = a.xMax > b.xMax ? a.xMax : b.xMax;
@@ -6236,7 +6231,7 @@ namespace FlockFive
             float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
             float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
             var safe = PhoneArea.Safe;
-            var pill = PaintTipRect(fieldW, fieldH, safe, spot);
+            var pill = TipPlate(fieldW, fieldH, safe, spot, text);
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
@@ -7081,6 +7076,81 @@ namespace FlockFive
             TipPainted = pill;
             TipPaintedSpot = spot ?? "";
             return pill;
+        }
+
+        // The plate DrawTipFamily paints. Class height when two rows fit. A longer
+        // wrap grows the plate inside the clear band. The face stays at TipCap.
+        public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
+        {
+            var plate = TipFrame(fieldW, fieldH, safe, spot);
+            if (string.IsNullOrEmpty(text)) return plate;
+            int cap = TipCap(fieldW, fieldH, safe, spot);
+            var style = CoachCaptionStyle();
+            float content = TipPill.InnerWidth(plate, cap);
+            TipPill.PaintSize(style, text, content, cap, out string shown);
+            int lines = TipPill.CountLines(shown);
+            float need = TipPill.LinesHeight(cap, lines, plate.height);
+            if (need > plate.height + 0.5f)
+            {
+                TipRoom(fieldW, fieldH, safe, spot, plate, out float top, out float bot);
+                plate = TipPill.GrowInto(plate, need, top, bot);
+            }
+            plate = TipPill.Snap(plate);
+            TipPainted = plate;
+            TipPaintedSpot = spot ?? "";
+            return plate;
+        }
+
+        // Vertical band a grown plate may fill. top/bot are GUI y, down.
+        static void TipRoom(float fieldW, float fieldH, Rect safe, string spot, Rect plate, out float top, out float bot)
+        {
+            top = plate.y;
+            bot = plate.yMax;
+            if (GardenTip(spot) || string.IsNullOrEmpty(spot))
+            {
+                CornerAnchor.GardenArtSpan(fieldW, fieldH, safe, out _, out float artBottom, out _);
+                float air = Mathf.Max(6f, TipPill.ClearGap(fieldH) * 0.35f);
+                float bandTop = artBottom + air;
+                if (bandTop < top) top = bandTop;
+                float safeFloor = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
+                if (safeFloor > bot) bot = safeFloor;
+                return;
+            }
+            if (HomePageTip(spot))
+            {
+                var logo = HomeLogoRect(fieldW, fieldH, safe);
+                var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+                var level = SplashPress.LevelRect(fieldW, fieldH, safe);
+                var perch = HomePerchRect(fieldW, fieldH, safe);
+                float hi = logo.yMax > coins.yMax ? logo.yMax : coins.yMax;
+                float bandTop = hi + 2f;
+                if (bandTop < top) top = bandTop;
+                float perchTop = perch.height > 2f ? perch.yMin : level.yMin;
+                float bandBot = perchTop - 4f;
+                float cake = level.yMin - 4f;
+                if (cake < bandBot) bandBot = cake;
+                if (bandBot > bot) bot = bandBot;
+                return;
+            }
+            if (spot == "ad.hand")
+            {
+                GiftOfferBoxes(fieldW, fieldH, safe, out var card, out var watch, out _);
+                float bandTop = card.y + 12f;
+                float bandBot = watch.yMin - 8f;
+                if (bandTop < top) top = bandTop;
+                if (bandBot > bot) bot = bandBot;
+                return;
+            }
+            if (spot == "album.coach")
+            {
+                float inset = Mathf.Max(34f, safe.yMin);
+                float s = DeviceFit.Ui(fieldW, fieldH);
+                var card = SeatedInspectCard(fieldW, fieldH, inset, s);
+                float bandTop = card.yMax + 8f;
+                if (bandTop < top) top = bandTop;
+                float bandBot = fieldH - Mathf.Max(8f, safe.yMin);
+                if (bandBot > bot) bot = bandBot;
+            }
         }
 
         public static float AdvanceRuleHold(float held, float unscaledDelta)

@@ -6,7 +6,8 @@ using UnityEngine;
 namespace FlockFive.Editor
 {
     // Every coach tip, on the four portrait classes, is one rounded pill:
-    // class height, radius, bottom band, and text cap. Copy stays within two lines.
+    // class height, radius, bottom band, and the class text size. A line that
+    // does not fit wraps onto more rows and the plate grows in its clear band.
     public static class TipPillTests
     {
         public static void Run()
@@ -166,7 +167,7 @@ namespace FlockFive.Editor
                         float wantBottom = fieldH - safeBot - gap;
                         bool band = Mathf.Abs(pill.yMax - wantBottom) < 1.5f;
                         bool cap = classCap == TipPill.Cap(fieldH);
-                        bool two = lines >= 1 && lines <= TipPill.MaxLines;
+                        bool two = lines >= 1 && lines <= TipPill.LineCap;
                         bool fits = CaptionLayout.ShownFits(style, shown, inner, classCap);
                         if (height && round && inset && band && cap && two && fits) continue;
                         bad.Append(winW).Append(s == 0 ? "" : "+safe").Append(" [")
@@ -202,18 +203,24 @@ namespace FlockFive.Editor
                         string text = tips[t];
                         string spot = TipTextSpot(text);
                         int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, spot);
-                        var pill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spot);
+                        var klass = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spot);
+                        var pill = FlockFiveApp.TipPlate(fieldW, fieldH, safe, spot, text);
                         float content = TipPill.InnerWidth(pill, cap);
                         int drawPx = TipPill.PaintSize(styleFit, text, content, cap, out string shown);
                         float wide = TipPill.WidestLine(styleFit, shown, drawPx);
                         bool wholeWords = TipPill.WholeWords(text, shown);
-                        bool pickup = text == TipPill.BranchPickup;
-                        bool even = !pickup || shown == TipPill.BranchPickupLines;
-                        if (wide <= content + 0.5f && wholeWords && even && drawPx >= 12) continue;
+                        int rows = TipPill.CountLines(shown);
+                        float need = TipPill.LinesHeight(cap, rows, klass.height);
+                        bool sized = drawPx == cap;
+                        bool tall = pill.height + 0.5f >= need;
+                        bool orphan = TipPill.OrphanLine(shown);
+                        if (wide <= content + 0.5f && wholeWords && sized && tall && !orphan) continue;
                         lineBad.Append(winW).Append(s == 0 ? " " : "+safe ")
                             .Append(wide.ToString("0")).Append("/").Append(content.ToString("0"))
-                            .Append(" px ").Append(drawPx).Append(" ")
-                            .Append(shown.Replace("\n", " / ")).Append("; ");
+                            .Append(" px ").Append(drawPx).Append("/").Append(cap)
+                            .Append(" h ").Append(pill.height.ToString("0")).Append("/").Append(need.ToString("0"))
+                            .Append(orphan ? " orphan" : "")
+                            .Append(" ").Append(shown.Replace("\n", " / ")).Append("; ");
                     }
                 }
             }
@@ -315,13 +322,22 @@ namespace FlockFive.Editor
                     float btnH = Mathf.Max(84f, 92f * Mathf.Min(ui, 1.35f));
                     var upgrade = new Rect((fieldW - fieldW * 0.46f) * 0.5f, fieldH - safe.yMin - 36f * ui - btnH, fieldW * 0.46f, btnH);
                     var dailyBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
-                    var pokerBtn = new Rect(fieldW * 0.62f, fieldH * 0.72f, 72f, 72f);
+                    var pokerBtn = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2);
                     var adoptBtn = new Rect(perch.x, perch.y, Mathf.Max(48f, perch.width * 0.35f), Mathf.Max(48f, perch.height * 0.45f));
                     FlockFiveApp.GiftOfferBoxes(fieldW, fieldH, safe, out _, out var watchRect, out _);
                     CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hive);
                     Rect[] targets = { upgrade, dailyBtn, pokerBtn, adoptBtn, watchRect, hive };
                     string[] who = { "upgrade", "daily", "poker", "adopt", "gift", "garden" };
-                    string[] plates = { "album.coach", "home.daily", "poker.table", "adopt.greet", "ad.hand", "coach.line" };
+                    string[] plates = { "album.coach", "home.daily", "home.poker", "adopt.greet", "ad.hand", "coach.line" };
+                    string[] plateText =
+                    {
+                        "Your first upgrade is free!\nTap Upgrade.",
+                        "Tap Daily\nfor a bonus!",
+                        "You earned coins!\nTap poker to bet them.",
+                        "Look, a bird followed you home!",
+                        "Tap to unlock your bonus!",
+                        TipPill.BranchPickup,
+                    };
                     bool[] rails = { false, true, false, false, false, false };
                     var rail0 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
                     var rail1 = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
@@ -384,7 +400,7 @@ namespace FlockFive.Editor
                     for (int c = 0; c < targets.Length; c++)
                     {
                         if (targets[c].width < 2f) continue;
-                        var plateBan = FlockFiveApp.TipFrame(fieldW, fieldH, safe, plates[c]);
+                        var plateBan = FlockFiveApp.TipPlate(fieldW, fieldH, safe, plates[c], plateText[c]);
                         var ban = new Rect[] { plateBan, logo, coins, rail0, rail1, rail2, rail3, rail4, home, restart };
                         Vector2 aim;
                         Rect rest;
@@ -403,6 +419,15 @@ namespace FlockFive.Editor
                         else if (who[c] == "daily")
                         {
                             var pose = FlockFiveApp.CoachTapSide(targets[c], logo, fieldW, fieldH, safe, default, home, restart, coinInk);
+                            aim = pose.End;
+                            float gdh = FlockFiveApp.GloveDh(ui);
+                            rest = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 0f, pose.Mirror);
+                            press = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 1f, pose.Mirror);
+                            restStored = true;
+                        }
+                        else if (who[c] == "poker")
+                        {
+                            var pose = FlockFiveApp.CoachTapSide(targets[c], plateBan, fieldW, fieldH, safe, default, home, restart);
                             aim = pose.End;
                             float gdh = FlockFiveApp.GloveDh(ui);
                             rest = FlockFiveApp.GlovePaintedBox(aim, pose.Angle, gdh, 0f, pose.Mirror);
@@ -442,7 +467,7 @@ namespace FlockFive.Editor
                             || (leftGap >= 0f && leftGap <= 4f);
                         bool belowIcon = rest.yMin + 0.5f >= targets[c].yMax - 0.6f;
                         bool railSide = !rails[c] || rest.xMin + 0.5f >= targets[c].xMax - 0.6f || belowIcon;
-                        bool gloveClear = restStored && (who[c] == "upgrade" || who[c] == "daily" || press == FlockFiveApp.GlovePainted)
+                        bool gloveClear = restStored && (who[c] == "upgrade" || who[c] == "daily" || who[c] == "poker" || press == FlockFiveApp.GlovePainted)
                             && !rest.Overlaps(targets[c]) && !press.Overlaps(targets[c])
                             && !targets[c].Contains(aim)
                             && inside && banClear && railSide && nearEdge;

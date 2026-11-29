@@ -6,8 +6,9 @@ using UnityEngine;
 
 namespace FlockFive.Editor
 {
-    // Shipping path. Hive sits at the top of the right rail (the piggy slot is
-    // closed). Poker is the icon under it, clear of the LEVEL square. Padding
+    // Shipping path. The pig is not drawn. Its slot stays, and the coin row
+    // sits on that center, so hive is the next icon and poker the one under
+    // it, the same seats as when the pig was present. Padding
     // past an icon still opens the rail, except the padding that sits on the
     // flower. An open spot on the flower still starts the level.
     public static class HomeRailPriorityTests
@@ -27,7 +28,7 @@ namespace FlockFive.Editor
                 Debug.Log("[home-rail] " + (ok ? "PASS " : "FAIL ") + name + " " + detail);
             }
 
-            CheckWindow("820", 820, 1180, expectPokerOverlap: false, Check);
+            CheckWindow("820", 820, 1180, expectPokerOverlap: true, Check);
             CheckWindow("402", 402, 874, expectPokerOverlap: false, Check);
             CheckWindow("412", 412, 915, expectPokerOverlap: false, Check);
             CheckFingerPastTheIcon("402", 402, 874, Check);
@@ -52,8 +53,8 @@ namespace FlockFive.Editor
             PhoneArea.PlayPixels(screenW, screenH, out int w, out int h);
             var safe = new Rect(0f, 0f, w, h);
             var level = SplashPress.LevelRect(w, h, safe);
-            var hive = FlockFiveApp.SettledRailIcon(w, h, safe, true, 0);
-            var poker = FlockFiveApp.SettledRailIcon(w, h, safe, true, 1);
+            var hive = FlockFiveApp.SettledRailIcon(w, h, safe, true, 1);
+            var poker = FlockFiveApp.SettledRailIcon(w, h, safe, true, 2);
             var daily = FlockFiveApp.SettledRailIcon(w, h, safe, false, 0);
             var vip = FlockFiveApp.SettledRailIcon(w, h, safe, false, 1);
             var gear = FlockFiveApp.SettingsGearDrawnRect(w, h, safe);

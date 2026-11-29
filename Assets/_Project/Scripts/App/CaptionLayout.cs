@@ -967,14 +967,30 @@ namespace FlockFive
 
         static string[] _banWords = new string[48];
         static float[] _banWordW = new float[48];
-        static float[,] _banCost = new float[4, 49];
-        static int[,] _banPrev = new int[4, 49];
+        static float[,] _banCost = new float[8, 49];
+        static int[,] _banPrev = new int[8, 49];
         static float[,] _spanW = new float[48, 49];
+
+        // Exactly `lines` rows of the words, in order. The banner's own cap stays
+        // at two; a tip plate asks for more rows instead of a smaller face.
+        public static string ForceRows(GUIStyle style, string text, int font, int lines)
+        {
+            if (lines < 1) lines = 1;
+            if (lines > 7) lines = 7;
+            int n = TakeWords(text ?? "");
+            if (n <= 0) return text ?? "";
+            if (n == 1) return _banWords[0];
+            if (n > _banWordW.Length) return text ?? "";
+            if (lines > n) lines = n;
+            MeasureSpans(style, n, font);
+            PackLines(n, lines);
+            return JoinPacked(n, lines);
+        }
 
         static string BalancedBanner(GUIStyle style, string text, float maxW, int font, int maxLines)
         {
             if (maxLines < 1) maxLines = 1;
-            if (maxLines > 3) maxLines = 3;
+            if (maxLines > 7) maxLines = 7;
             int n = TakeWords(text);
             if (n <= 0) return text ?? "";
             if (n == 1) return _banWords[0];

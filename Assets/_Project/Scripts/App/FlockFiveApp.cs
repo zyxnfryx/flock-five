@@ -9608,8 +9608,8 @@ namespace FlockFive
             if (id == RailVip) return vip;
             if (id == RailPoker) return poker;
             if (id == RailDaily) return daily;
-            // The piggy bank is off the home rail. Presence 0 takes no slot,
-            // so the packer slides hive and poker up into its place.
+            // The piggy is not drawn. PackRail still keeps its slot so hive and
+            // poker stay where they were, and the coin row takes that center.
             return 0f;
         }
 
@@ -9626,7 +9626,7 @@ namespace FlockFive
             var right = HomeRailRect(true, size);
             var left = HomeRailRect(false, size);
             float topL = left.y - size - gap;
-            float topR = right.y - size - gap + RightRailDrop(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+            float topR = right.y - size - gap;
             float rightCx = right.center.x;
             float leftCx = left.center.x;
             for (int pass = 0; pass < 2; pass++)
@@ -9646,6 +9646,16 @@ namespace FlockFive
         // and the new icon grows in the opening. At rest the gap is SplashRailGap.
         void PackRail(ref float y, float cx, float gap, int id, float size, bool visual)
         {
+            // The pig is gone. Its slot stays, full size, so the icons under it
+            // do not move. The coin row is centered on this rect.
+            if (id == RailPig)
+            {
+                var slot = new Rect(cx - size * 0.5f, y, size, size);
+                if (visual) _railRect[id] = slot;
+                else _railSeat[id] = slot;
+                y += size + gap;
+                return;
+            }
             float presence = visual ? _railK[id] : _railGoal[id];
             if (presence <= 0.001f)
             {
@@ -12804,14 +12814,14 @@ namespace FlockFive
         }
 
         // Settled rail icon, presence 1. slot 0 is the top of that column
-        // (right: hive, poker; left: daily, VIP). The pack starts one
-        // icon above HomeRailRect's anchor, matching ApplySplashRails.
+        // (right: the old pig seat, now the coin row, then hive, poker;
+        // left: daily, VIP). The pack starts one icon above HomeRailRect's
+        // anchor, matching ApplySplashRails. Same y as 3811684b.
         public static Rect SettledRailIcon(float w, float h, Rect safe, bool right, int slot)
         {
             float size = SplashRailSize(w);
             float gap = Mathf.Max(24f, size * 0.30f);
             float top = h * 0.335f - size - gap;
-            if (right) top += RightRailDrop(w, h, safe);
             float xMax = safe.width > 1f ? safe.xMax : w;
             float xMin = safe.width > 1f ? safe.xMin : 0f;
             float x = right ? Mathf.Min(w, xMax) - 20f - size : Mathf.Max(20f, xMin + 12f);
