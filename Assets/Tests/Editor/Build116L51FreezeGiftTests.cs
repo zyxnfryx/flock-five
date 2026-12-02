@@ -5,8 +5,8 @@ using UnityEngine;
 namespace FlockFive.Editor
 {
     // Build 116 TestFlight report, garden 51: "I push the button to watch the video a bunch of
-    // times and it still doesn't give me a branch." Garden 51 loads ladder entry 13 (nectar-pinch,
-    // 50 % 38 = 12). Once both bottom gifts are spent, the freeze card must not offer the
+    // times and it still doesn't give me a branch." Garden 51 then loaded ladder entry 13
+    // (nectar-pinch, 50 % 38 = 12); on the 50-garden ladder that layout replays at 63. Once both bottom gifts are spent, the freeze card must not offer the
     // "Watch Ad to Continue + Bonus Branch" bar, because the grant has nothing left to open.
     static class Build116L51FreezeGiftTests
     {
@@ -20,8 +20,11 @@ namespace FlockFive.Editor
                 Debug.Log("[b116-l51] " + (ok ? "PASS  " : "FAIL  ") + name + "  " + detail);
             }
 
-            var b = LevelData.Open(50);
-            Check("L51 loads nectar-pinch", LevelData.DisplayNumber == 51 && LevelData.Current.Id == "nectar-pinch",
+            // The 38-garden ladder of b116 put nectar-pinch at 51. On the shipped ladder the same
+            // layout replays at Count + 13 (63 at 50 gardens), so open that replay.
+            int replay = LevelData.Count + 12;
+            var b = LevelData.Open(replay);
+            Check("replay loads nectar-pinch", LevelData.DisplayNumber == replay + 1 && LevelData.Current.Id == "nectar-pinch",
                 LevelData.Current.Id + " disp " + LevelData.DisplayNumber);
             Check("L51 has two locked gifts", BonusBranches.CountOn(b) == 2, "gifts " + BonusBranches.CountOn(b));
             Check("L51 winnable with no gift", GardenSolve.Look(b.Clone(), 200000) == GardenSolve.Outlook.Winnable, "");
@@ -42,7 +45,7 @@ namespace FlockFive.Editor
             Check("both spent: continue not offered", !BonusBranches.ContinueOffered(b, claimed), "");
 
             // One claimed + one lightning-burned is the same dead end.
-            var b2 = LevelData.Open(50);
+            var b2 = LevelData.Open(replay);
             var c2 = new bool[2];
             RewardEffects.Branch(b2, c2, -1, out _);
             int burn = LightningStrike.Target(b2, c2, null);
@@ -50,7 +53,7 @@ namespace FlockFive.Editor
             Check("claimed + burned: continue not offered", burn >= 0 && !BonusBranches.ContinueOffered(b2, c2), "burn " + burn);
 
             // Retry keeps the earned gifts open (ApplyClaims), so a restart is a real way out.
-            var r = LevelData.Open(50);
+            var r = LevelData.Open(replay);
             BonusBranches.ApplyClaims(r, claimed);
             int open = 0;
             for (int i = 0; i < r.Branches.Count; i++)
