@@ -44,8 +44,8 @@ namespace FlockFive
         public static readonly string[] DontCareWords = { "Honey", "Badger", "Don't", "Care" };
         // Caption after the slam resolves. Short, mild, original.
         public const string DontCareWasted = "Don't care.\nYour power-up did nothing.";
-        // b119: a cancelled power-up that leaves the two tiles level says so plainly.
-        public static string CancelTieLine(int player, int boss) => player + " vs " + boss + " \u2014 tie.\nYour power-up was cancelled.";
+        // b119: a canceled power-up that leaves the two tiles level says so plainly.
+        public static string CancelTieLine(int player, int boss) => player + " vs " + boss + " \u2014 tie.\nYour power-up was canceled.";
         public const string DontCareHalved = "Don't care.\nHalf your honey this round.";
 
         public static int DontCareWordCount => DontCareWords.Length;
