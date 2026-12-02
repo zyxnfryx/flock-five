@@ -254,6 +254,9 @@ namespace FlockFive
 
         public static Board Slice() => Open(0);
 
+        // Ladder index of garden 16's layout (the one that needs the extra empty limb).
+        const int Garden16Layout = 15;
+
         public static Board Open(int index)
         {
             if (All.Length == 0) return new Board();
@@ -261,7 +264,8 @@ namespace FlockFive
             Current = All[Index % All.Length];
             var b = Pack(Current.Make(), Current);
             // Garden 16 is one empty limb short once three sparrow snaps are in play.
-            if (DisplayNumber == 16)
+            // Keyed to the layout, so its replays past the ladder (66, 116, ...) keep the limb.
+            if (Index % All.Length == Garden16Layout)
                 InsertEmptyLimb(b);
             ApplyAuthored(b, Current);
             return b;
