@@ -8,7 +8,15 @@ namespace FlockFive.Editor
     // The home pill must never sit on Goldie's nameplate. Four poses (hover, glide,
     // landing, hop/perched) at the real play widths: 664 is the iPad 820x1180 window
     // after PhoneArea pillars it to 9:16, then 402, 412 and 360. Every home tip
-    // spot, the painted plate (TipPlate), zero overlap.
+    // spot, the painted plate (TipPlate).
+    //
+    // No static pill seat clears every pose at once (hover, glide and landing cover
+    // the whole open gap on 664, and the phone band has 104 px for a 146 px pill
+    // between the perched sign and DEAL). So the rule is the avatar's: a lesson tip
+    // makes the bird yield, and it only takes a seat or a circle whose body, nameplate
+    // included, misses FlockFiveApp.HomePillKeepOut(painted pill). The sweep asserts
+    // that every sample the rule accepts shows the real "Goldie" sign (HomeGoldiePlate)
+    // with zero overlap, that hover always has clear air, and prints the table.
     public static class GoldiePillTests
     {
         static readonly Vector2Int[] Windows =

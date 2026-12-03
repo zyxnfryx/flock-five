@@ -2138,14 +2138,6 @@ namespace FlockFive
             if (_adoptLive) bot += AvatarPlateDrop(s);
             left += extra;
             right -= extra;
-            // A home tip pill is painted in the flight gap. Wander above it, nameplate
-            // included. When the gap is too short to fit, the old box stands.
-            if (!_adoptLive && HomePillLive(out var tipPill))
-            {
-                var keep = HomePillKeepOut(tipPill, icon, s, AvatarPlateDrop(s));
-                float cap = keep.yMin - 4f * s - half - AvatarPlateDrop(s) - 6f * s;
-                if (cap >= top) bot = Mathf.Min(bot, cap);
-            }
             if (_adoptLive)
             {
                 float under = AdoptCaptionRect(s).yMax + CaptionLayout.BoxPad(PhoneArea.H).y + half;

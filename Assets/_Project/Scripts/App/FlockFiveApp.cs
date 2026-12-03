@@ -14987,10 +14987,10 @@ namespace FlockFive
         // never move the twig to follow the bird.
         void TickAvatarYield(float s, float icon, float dt)
         {
-            int blocks = FillAvatarBlocks(s);
+            int blocks = FillAvatarBlocks(s, out int seatBlocks);
             var look = AvatarTutorLook(s);
             float pad = 6f * s;
-            int seat = BestClearSeat(s, icon, blocks, look);
+            int seat = BestClearSeat(s, icon, seatBlocks, look);
             bool open = seat >= 0;
             if (open)
             {
@@ -15054,6 +15054,19 @@ namespace FlockFive
             }
             if (lap.y < minY) lap.y = minY;
             if (lap.y > maxY) lap.y = maxY;
+            if (seatBlocks > blocks)
+            {
+                // Nameplate included. Step out of the painted pill the short way.
+                var keep = _avatarBlock[blocks];
+                var body = AvatarBody(lap, icon, pad);
+                if (body.Overlaps(keep))
+                {
+                    float up = body.yMax - keep.yMin + 1f;
+                    float down = keep.yMax - body.yMin + 1f;
+                    lap.y += up <= down && lap.y - up >= minY ? -up : down;
+                    if (lap.y > maxY) lap.y = maxY;
+                }
+            }
             _avatarPos = lap;
             _avatarFaceLeft = face;
         }
@@ -15349,13 +15362,7 @@ namespace FlockFive
             if (_avatarRename && _avatarRenameR.width > 2f)
                 _avatarBlock[n++] = _avatarRenameR;
             bool line = _hiveIntroLive || _pokerIntroLive || (_dailyIntroLive && !_dailyOpen && !_dailyAskOpen);
-            // The pill the tip really paints, grown to cover the measured nameplate (AvatarBody
-            // carries a plain tail). SplashIntroBand is a different rect, so the bird used to
-            // yield to the wrong place. It stays as the fallback when no pill was painted.
-            bool painted = HomePillLive(out var tipPill);
-            if (painted && n < _avatarBlock.Length)
-                _avatarBlock[n++] = HomePillKeepOut(tipPill, HomeBirdIcon(s), s, AvatarPlateDrop(s));
-            else if (line)
+            if (line)
                 _avatarBlock[n++] = CoachPanelRect(SplashIntroBand(s));
             if (_welcomeOpen && n < _avatarBlock.Length)
             {
@@ -15374,6 +15381,22 @@ namespace FlockFive
             }
             if (n < _avatarBlock.Length && HomeGloveBox(s, out var glove))
                 _avatarBlock[n++] = glove;
+            return n;
+        }
+
+        // The blocks above, then the pill the tip really paints, grown to cover the measured
+        // nameplate. SplashIntroBand is another rect, so a seat it calls open can still put
+        // the nameplate on the painted pill. Only the seat check and the circle guard read
+        // the extra block, so the clear-air pick for the circle is unchanged.
+        int FillAvatarBlocks(float s, out int withPill)
+        {
+            int n = FillAvatarBlocks(s);
+            withPill = n;
+            if (n < _avatarBlock.Length && HomePillLive(out var tipPill))
+            {
+                _avatarBlock[n] = HomePillKeepOut(tipPill, HomeBirdIcon(s), s, AvatarPlateDrop(s));
+                withPill = n + 1;
+            }
             return n;
         }
 
