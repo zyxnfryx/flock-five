@@ -226,6 +226,7 @@ namespace FlockFive.Editor
             Suite("tip-pill", TipPillTests.Run);
             Suite("coin-bank", CoinBankTests.Run);
             Suite("native-tips", NativeTipTests.Run);
+            Suite("poker-deal-glove", PokerDealGloveTests.Run);
             Suite("restart-hive-inset", RestartHiveInsetTests.Run);
             Suite("usa-plane-day", UsaPlaneDayTests.Run);
             Suite("build119-fives", Build119FivesBoardTests.Run);

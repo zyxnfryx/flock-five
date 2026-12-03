@@ -16171,7 +16171,7 @@ namespace FlockFive
             var deal = PokerDealButtonRect();
             var plus = _pokerPlusR;
             var aim = PokerBetGloveAim(plus, deal);
-            var tap = plus.width >= 8f ? plus : deal;
+            var tap = PokerBetGloveTap(plus, deal);
             _pokerTutorAim = aim;
             _pokerTutorTap = tap;
             _pokerTutorAimOk = true;
@@ -16437,7 +16437,7 @@ namespace FlockFive
             var dealNow = PokerDealButtonRect();
             var plusNow = _pokerPlusR;
             var aimNow = PokerBetGloveAim(plusNow, dealNow);
-            var tapNow = plusNow.width >= 8f ? plusNow : dealNow;
+            var tapNow = PokerBetGloveTap(plusNow, dealNow);
             _pokerDealAim = aimNow;
             _pokerDealTap = tapNow;
             CoachGloveBelow(aimNow, dt, handS, tapNow);
