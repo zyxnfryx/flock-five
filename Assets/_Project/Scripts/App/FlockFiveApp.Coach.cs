@@ -6432,6 +6432,78 @@ namespace FlockFive
             return new Rect(cx - spanX * 0.5f, cy - spanY * 0.5f, spanX, spanY);
         }
 
+        public const int PoseHover = 0;
+        public const int PoseGlide = 1;
+        public const int PoseLanding = 2;
+        public const int PoseHop = 3;
+        public static readonly string[] PoseNames = { "hover", "glide", "landing", "hop" };
+
+        // Every nameplate the home bird can show in one pose: hover (wander and the
+        // two lesson circles), glide (hover edge to the perch, first 60%), landing
+        // (the last 40% plus the rise), hop (perched, lifted and settled). Same
+        // sample points the animated union walks. Nothing is left out for height.
+        public static void HomeGoldiePosePlates(float w, float h, Rect safe, int pose, List<Rect> into)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float icon = HomeAvatarBirdPx(h);
+            var perch = HomePerchCenter(w, h, safe, icon, s);
+            var hover = HomeHoverBox(w, h, safe, icon, s);
+            const int steps = 12;
+            void Take(Vector2 c)
+            {
+                var plate = HomeGoldiePlate(c, icon, s);
+                if (plate.width >= 2f) into.Add(plate);
+            }
+            if (pose == PoseHover)
+            {
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    float clock = t * (Mathf.PI * 2f / 0.29f);
+                    Take(HomeWanderPoint(hover, clock, out _));
+                    float ang = t * Mathf.PI * 2f;
+                    var around = new Vector2(hover.center.x, (hover.yMin + hover.yMax) * 0.5f);
+                    Take(AvatarCircle(around, icon, ang, out _));
+                    Take(AvatarCircle(new Vector2(hover.xMax, around.y), icon, ang, out _));
+                }
+                return;
+            }
+            if (pose == PoseHop)
+            {
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    float lift = Mathf.Sin(t * Mathf.PI) * icon * 0.16f;
+                    Take(new Vector2(perch.x, perch.y + icon * 0.02f - lift));
+                    Take(new Vector2(perch.x, perch.y - Mathf.Sin(t * Mathf.PI) * 10f * s));
+                }
+                return;
+            }
+            var from = new Vector2(hover.xMax, hover.center.y);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                bool late = t >= 0.6f;
+                if (late != (pose == PoseLanding)) continue;
+                float e = t * t * (3f - 2f * t);
+                var p = Vector2.Lerp(from, perch, e);
+                p.y -= Mathf.Sin(t * Mathf.PI) * 22f * s;
+                Take(p);
+                p = Vector2.Lerp(new Vector2(hover.xMin, hover.center.y), perch, e);
+                p.y -= Mathf.Sin(t * Mathf.PI) * 28f * s;
+                Take(p);
+            }
+            if (pose == PoseGlide)
+            {
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    Take(new Vector2(from.x, from.y - Mathf.Sin(t * Mathf.PI) * 22f * s));
+                    Take(new Vector2(from.x, from.y - Mathf.Sin(t * Mathf.PI) * 10f * s));
+                }
+            }
+        }
+
         // Nameplate swept through the hop, the glide arc, the landing rise, and
         // the hover circle, then padded 4 px. Samples whose wood hangs too low
         // for a 2-row pill to sit under them and still clear the cake are left
