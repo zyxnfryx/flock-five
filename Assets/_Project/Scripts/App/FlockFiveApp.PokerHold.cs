@@ -100,9 +100,37 @@ namespace FlockFive
             float top = PokerHoldTop(w, h, safe);
             if (bottom - top >= plate.height)
                 return new Rect(plate.x, top + (bottom - top - plate.height) * 0.5f, plate.width, plate.height);
-            var side = PokerHoldSide(w, h, safe);
-            float ph = Mathf.Min(plate.height, side.height);
-            return new Rect(side.x, side.y + (side.height - ph) * 0.5f, side.width, ph);
+            var side = Fit(PokerHoldSide(w, h, safe), plate);
+            if (PokerHoldCapFor(w, h, safe, side) >= PokerHoldReadableCap * TipPill.PointScale(w, h))
+                return side;
+            // A short phone (375x667): the space under the logo holds the line only under the
+            // readable size. Then the plate sits under the fan, left of DRAW, if the line is
+            // larger there.
+            var low = Fit(PokerHoldLow(w, h, safe), plate);
+            return PokerHoldCapFor(w, h, safe, low) > PokerHoldCapFor(w, h, safe, side) ? low : side;
+        }
+
+        // A space, cut to the band's left edge and at most the band's height, centered in it.
+        static Rect Fit(Rect space, Rect plate)
+        {
+            float left = Mathf.Max(space.x, plate.x);
+            float ph = Mathf.Min(plate.height, space.height);
+            return new Rect(left, space.y + (space.height - ph) * 0.5f, Mathf.Max(8f, space.xMax - left), ph);
+        }
+
+        // Under the painted fan, left of DRAW, above the bottom safe inset.
+        public static Rect PokerHoldLow(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            float gap = PokerHoldGap * s;
+            var paint = PokerHoldPaint(w, h, safe);
+            var draw = PokerDealRect(w, h, safe);
+            float top = paint.yMax + gap;
+            float bottom = h - TipPill.SafeBottom(h, safe) - gap;
+            float right = (draw.width > 2f ? draw.xMin : w) - gap;
+            return new Rect(0f, top, Mathf.Max(8f, right), Mathf.Max(1f, bottom - top));
         }
 
         // True when a plate of this height fits under the whole PAY TABLE / trophy cluster.
@@ -117,7 +145,7 @@ namespace FlockFive
         }
 
         // Under the logo halo (and Back / coins), left of PAY TABLE and the trophy, above the
-        // painted fan and held row. Left edge: the band's own side inset.
+        // painted fan and held row. Seat trims it to the band's left edge.
         public static Rect PokerHoldSide(float w, float h, Rect safe)
         {
             if (safe.width < 2f || safe.height < 2f)
@@ -132,18 +160,17 @@ namespace FlockFive
             var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
             if (trophy.width > 2f && trophy.xMin < right) right = trophy.xMin;
             right -= gap;
-            int k = TipPill.PointScale(w, h);
-            float left = TipPill.PhoneSideInset * k;
-            if (left > safe.xMin + 0.5f * w) left = safe.xMin;
-            return new Rect(left, top, Mathf.Max(8f, right - left), Mathf.Max(1f, bottom - top));
+            return new Rect(0f, top, Mathf.Max(8f, right), Mathf.Max(1f, bottom - top));
         }
 
         // Text size for the hold line: the class cap, walked down until the line (wrapped at
         // the plate's text width) fits the plate. Field pixels.
         public static int PokerHoldCap(float w, float h, Rect safe)
+            => PokerHoldCapFor(w, h, safe, TipPill.Snap(TipFrame(w, h, safe, "poker.hold")));
+
+        public static int PokerHoldCapFor(float w, float h, Rect safe, Rect plate)
         {
             int k = TipPill.PointScale(w, h);
-            var plate = TipPill.Snap(TipFrame(w, h, safe, "poker.hold"));
             float ptH = h / k;
             int cap = TipPill.Cap(ptH);
             float pad = TipTextPad(w, h, safe, "poker.hold") / k;
