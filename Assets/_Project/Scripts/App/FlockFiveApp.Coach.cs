@@ -146,6 +146,10 @@ namespace FlockFive
         // a still hand. The clamp shortens this only when the screen edge is close.
         public const float CoachTapPressPx = 28f;
 
+        // CoachTapPressPx is in points. A native-pixel phone (1206x2622) pokes 3x as far,
+        // the same distance on the glass as the 402 class it was tuned on.
+        public static float CoachTapPress(float playW, float playH) => CoachTapPressPx * TipPill.PointScale(playW, playH);
+
         // A label sitting in the middle of a control. The fingertip stays outside it.
         public static Rect CoachTapLabel(Rect control)
         {
@@ -322,7 +326,7 @@ namespace FlockFive
             }
             // Phones: the hand stays on the icon's side. Dropping it under the
             // full-width band walks the fingertip onto the LEVEL plate.
-            if (TipPill.PhoneField(playW))
+            if (TipPill.PhoneField(playW, playH))
             {
                 pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
                 return pose;
@@ -371,7 +375,7 @@ namespace FlockFive
             float need = Mathf.Max(0f, pastRest - pastPress);
             bool pokeFits = outward + 0.01f >= need;
             float press = pokeFits
-                ? Mathf.Clamp(CoachTapPressPx, need, Mathf.Max(need, outward))
+                ? Mathf.Clamp(CoachTapPress(playW, playH), need, Mathf.Max(need, outward))
                 : Mathf.Max(0f, outward);
             var rest = end + new Vector2((fromLeft ? -1f : 1f) * press, 0f);
             var glove = PokeBounds(rest, end, fromLeft, s);
@@ -493,7 +497,7 @@ namespace FlockFive
                     FromLeft = false,
                     Mirror = false,
                     Angle = 0f,
-                    Rest = aim + new Vector2(0f, Mathf.Min(CoachTapPressPx, Mathf.Max(0f, bot - (y + below)))),
+                    Rest = aim + new Vector2(0f, Mathf.Min(CoachTapPress(playW, playH), Mathf.Max(0f, bot - (y + below)))),
                     End = aim,
                     Glove = glove
                 };
@@ -2254,7 +2258,8 @@ namespace FlockFive
         // 820 takes the iPad drop.
         public static float GardenGloveDrop(float playW, float playH)
         {
-            return GardenPhoneBoard(playW, playH) ? PhoneGloveDropPx : IpadGloveDropPx;
+            // Points; a native-pixel board drops by the same distance on the glass.
+            return (GardenPhoneBoard(playW, playH) ? PhoneGloveDropPx : IpadGloveDropPx) * TipPill.PointScale(playW, playH);
         }
 
         // Play-canvas pixels per world unit at the resting camera. Grows with the board.
@@ -2342,8 +2347,11 @@ namespace FlockFive
             MeasureTap(true, s, 1f, out float pastLeft, out _, out float aboveLeft, out _);
             bool phone = GardenPhoneBoard(playW, playH);
             float tuck = Mathf.Max(pastRight, pastLeft) + 1f + ChestOverlap * PlayPixelsPerWorld(playW, playH);
-            if (phone) tuck += PhoneChestPx;
-            else tuck += IpadChestPx;
+            // The chest tuck was tuned in points (402 / 820). Native-pixel boards
+            // (live iPhone 1206x2622) tuck by the same distance on the glass.
+            int ptK = TipPill.PointScale(playW, playH);
+            if (phone) tuck += PhoneChestPx * ptK;
+            else tuck += IpadChestPx * ptK;
             float maxTuck = (birds.width - 8f) * 0.5f;
             if (maxTuck < 1f) return birds;
             if (tuck > maxTuck) tuck = maxTuck;
@@ -6042,6 +6050,14 @@ namespace FlockFive
         // the home class. The face stays at this size; a long line adds rows.
         public static int TipCap(float fieldW, float fieldH, Rect safe, string spot)
         {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try { return TipCap(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot) * k; }
+                finally { TipPill.Evaluating = was; }
+            }
             var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
             int cap = TipPill.Cap(fieldH);
             // Brandon: iPad garden, coach, rule, and gift stay at cap 30.
@@ -6057,6 +6073,16 @@ namespace FlockFive
         // The plate a tip paints. Screen size and safe area are the only inputs.
         public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
         {
+            // Native-pixel screens (live iPhone 1206x2622, iPad 2360 tall) lay the tip
+            // out in points and scale it back up. See TipPill.PointScale.
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try { return TipPill.FromPoints(TipFrame(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot), k); }
+                finally { TipPill.Evaluating = was; }
+            }
             if (TipPill.PhoneField(fieldW))
                 return PhoneTipBand(fieldW, fieldH, safe, spot);
             float bot = TipPill.SafeBottom(fieldH, safe);
@@ -6222,6 +6248,12 @@ namespace FlockFive
         // and keeps the standard class.
         public static bool IpadHomeField(float fieldW, float fieldH)
         {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                fieldW /= k;
+                fieldH /= k;
+            }
             return fieldH >= 1100f && fieldH <= 1400f && fieldW > 0f && fieldW <= 720f;
         }
 
@@ -6229,6 +6261,14 @@ namespace FlockFive
         // Level cake, at the full height of this class. 820 is 108, 820+safe is 76.
         public static int HomeTipHeight(float fieldW, float fieldH, Rect safe)
         {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try { return HomeTipHeight(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)) * k; }
+                finally { TipPill.Evaluating = was; }
+            }
             int klass = TipPill.Height(fieldH);
             if (!IpadHomeField(fieldW, fieldH)) return klass;
             var logo = HomeLogoRect(fieldW, fieldH, safe);
@@ -6253,6 +6293,8 @@ namespace FlockFive
         // the 4 px gap in front of the right rail.
         public static float TipTextPad(float fieldW, float fieldH, Rect safe, string spot)
         {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1) return TipTextPad(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot) * k;
             if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot) && fieldH - safe.yMax <= 1f)
                 return TipPill.HomeFlushTextPad;
             return TipPill.PhoneTextPad;
@@ -6643,7 +6685,10 @@ namespace FlockFive
                 _tipOut = 0f;
             }
             int cap = TipCap(fieldW, fieldH, safe, spot);
-            float rad = TipPill.PhoneField(fieldW) ? TipPill.PhoneRadius(fieldH) : TipPill.Radius(fieldH);
+            // Radius from the point class, in field pixels (PointScale k).
+            int ptK = TipPill.PointScale(fieldW, fieldH);
+            float ptH = fieldH / ptK;
+            float rad = (TipPill.PhoneField(fieldW, fieldH) ? TipPill.PhoneRadius(ptH) : TipPill.Radius(ptH)) * ptK;
             float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
             if (rad > limit) rad = Mathf.Max(2f, limit);
             NoteTutorPlate(pill);
@@ -6659,7 +6704,7 @@ namespace FlockFive
             var keepStyle = st.fontStyle;
             // Kept so the snug measure stays on this paint path for the fit tests.
             var snug = CaptionLayout.MeasureSnug(st, text, cap, TipPill.TextPad(cap), TipPill.TextPad(cap));
-            if (snug.Font < 0) cap = TipPill.Cap(fieldH);
+            if (snug.Font < 0) cap = TipPill.Cap(ptH) * ptK;
             try
             {
                 float colW = TipPill.InnerWidth(pill, TipTextPad(fieldW, fieldH, safe, spot));
@@ -6675,7 +6720,7 @@ namespace FlockFive
                 DrawTapWaitGlove(shown, words, pill, fade);
                 var prevC = GUI.color;
                 GUI.color = Color.white;
-                StampBannerText(words, shown, st, fade, true, ring);
+                StampBannerText(words, shown, st, fade, true, ring, true);
                 GUI.color = prevC;
                 KeepCaptionOnTop(1, pill, words, shown, drawPx, fade, ring);
             }
@@ -7490,6 +7535,20 @@ namespace FlockFive
         public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
         {
             if (string.IsNullOrEmpty(text)) return plate;
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try
+                {
+                    var grown = TipPill.FromPoints(GrowTipPlate(TipPill.ToPoints(plate, k), fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot, text), k);
+                    TipPainted = grown;
+                    TipPaintedSpot = spot ?? "";
+                    return grown;
+                }
+                finally { TipPill.Evaluating = was; }
+            }
             // The phone band is one height for every tip. It does not grow.
             if (TipPill.PhoneField(fieldW)
                 || (IpadHomeField(fieldW, fieldH) && GardenTip(spot)))
