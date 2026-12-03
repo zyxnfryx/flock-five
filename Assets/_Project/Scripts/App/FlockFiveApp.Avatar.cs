@@ -376,7 +376,7 @@ namespace FlockFive
         static float AvatarPlateW(float icon, float s) =>
             Mathf.Max(54f * s * AvatarPlateMul, icon * 0.92f * AvatarPlateMul);
 
-        static float AvatarPlateDrop(float s) => AvatarPlateH(s) + 1f * s;
+        public static float AvatarPlateDrop(float s) => AvatarPlateH(s) + 1f * s;
 
         void AvatarChannel(float s, out float left, out float right)
         {
@@ -2138,6 +2138,13 @@ namespace FlockFive
             if (_adoptLive) bot += AvatarPlateDrop(s);
             left += extra;
             right -= extra;
+            // A home tip pill is painted in the flight gap. Wander above it, nameplate
+            // included. When the gap is too short to fit, the old box stands.
+            if (!_adoptLive && HomePillLive(out var tipPill))
+            {
+                float cap = tipPill.yMin - 4f * s - half - AvatarPlateDrop(s);
+                if (cap >= top) bot = Mathf.Min(bot, cap);
+            }
             if (_adoptLive)
             {
                 float under = AdoptCaptionRect(s).yMax + CaptionLayout.BoxPad(PhoneArea.H).y + half;

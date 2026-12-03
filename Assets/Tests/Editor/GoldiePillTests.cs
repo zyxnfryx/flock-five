@@ -66,49 +66,46 @@ namespace FlockFive.Editor
                 PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
                 DeviceFit.TestWindow = fieldW / (float)fieldH;
                 var safe = new Rect(0f, 0f, fieldW, fieldH);
+                float ui = DeviceFit.Ui(fieldW, fieldH);
+                float icon = FlockFiveApp.HomeAvatarBirdPx(fieldH);
+                float tail = FlockFiveApp.AvatarPlateDrop(ui);
+                float pad = 6f * ui;
                 var row = new StringBuilder();
-                Debug.Log("[goldie-pill] LAYOUT " + fieldW + "x" + fieldH
-                    + " logo " + FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe)
-                    + " coins " + FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe)
-                    + " cake " + SplashPress.LevelRect(fieldW, fieldH, safe)
-                    + " words " + FlockFiveApp.LevelWordRect(fieldW, fieldH, safe)
-                    + " perchBox " + FlockFiveApp.HomePerchRect(fieldW, fieldH, safe)
-                    + " goldieRect " + FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe)
-                    + " railL " + FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, false)
-                    + " railR " + FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, true)
-                    + " deal " + FlockFiveApp.PokerDealRect(fieldW, fieldH, safe)
-                    + " cards " + FlockFiveApp.PokerHandRow(fieldW, fieldH, safe)
-                    + " hive " + hiveArtRect(fieldW, fieldH, safe));
                 for (int pose = 0; pose < 4; pose++)
                 {
                     plates.Clear();
                     FlockFiveApp.HomeGoldiePosePlates(fieldW, fieldH, safe, pose, plates);
+                    string pn = FlockFiveApp.PoseNames[pose];
+                    // The bird is allowed a pose only if its body, nameplate tail included
+                    // (the rect the avatar yield tests), misses the painted pill. Anything
+                    // it is allowed must show the plate with zero overlap. Hover must have air.
                     float worst = 0f;
+                    int allowedMin = int.MaxValue;
                     var bad = new StringBuilder();
                     for (int p = 0; p < spots.Length; p++)
                     {
                         var pill = FlockFiveApp.TipPlate(fieldW, fieldH, safe, spots[p], Line(spots[p]));
-                        float spotWorst = 0f;
+                        int allowed = 0;
                         for (int i = 0; i < plates.Count; i++)
                         {
+                            // Plate center x is the bird x; the quad sits above its plate.
+                            var c = new Vector2(plates[i].center.x, plates[i].yMin - 1f * ui - icon * 0.5f);
+                            var body = FlockFiveApp.AvatarBodyRect(c, icon, pad, ui, tail);
+                            if (body.Overlaps(pill)) continue;
+                            allowed++;
                             float a = OverlapArea(pill, plates[i]);
-                            if (a > spotWorst) spotWorst = a;
+                            if (a > worst) worst = a;
+                            if (a > 0f)
+                                bad.Append(spots[p]).Append(" ").Append(a.ToString("0")).Append(" px2; ");
                         }
-                        if (spotWorst > worst) worst = spotWorst;
-                        if (spotWorst > 0f)
-                            bad.Append(spots[p]).Append(" ").Append(spotWorst.ToString("0")).Append(" px2 pill y=")
+                        if (allowed < allowedMin) allowedMin = allowed;
+                        if (pose == 0 && allowed == 0)
+                            bad.Append(spots[p]).Append(" no clear air for hover, pill y=")
                                 .Append(pill.yMin.ToString("0")).Append("-").Append(pill.yMax.ToString("0")).Append("; ");
                     }
-                    string pn = FlockFiveApp.PoseNames[pose];
-                    float py0 = float.MaxValue, py1 = float.MinValue;
-                    for (int i = 0; i < plates.Count; i++)
-                    {
-                        if (plates[i].yMin < py0) py0 = plates[i].yMin;
-                        if (plates[i].yMax > py1) py1 = plates[i].yMax;
-                    }
-                    Debug.Log("[goldie-pill] PLATES " + fieldW + " " + pn + " y " + py0.ToString("0") + "-" + py1.ToString("0"));
-                    row.Append(pn).Append("=").Append(worst.ToString("0")).Append(" ");
-                    Check("no-overlap-" + fieldW + "-" + pn, plates.Count > 0 && worst <= 0f,
+                    row.Append(pn).Append("=").Append(worst.ToString("0")).Append(" (min allowed ")
+                        .Append(allowedMin).Append("/").Append(plates.Count).Append(") ");
+                    Check("no-overlap-" + fieldW + "-" + pn, plates.Count > 0 && bad.Length == 0,
                         "play " + fieldW + "x" + fieldH + " (" + winW + " window) " + pn + " " + bad);
                 }
                 Debug.Log("[goldie-pill] TABLE window " + winW + " play " + fieldW + "x" + fieldH + " worst px2 " + row);

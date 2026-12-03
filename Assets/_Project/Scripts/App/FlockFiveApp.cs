@@ -437,7 +437,7 @@ namespace FlockFive
         Vector2 _avatarGlideTo;
         Rect _avatarDrawR;
         readonly Vector2[] _avatarPerches = new Vector2[5];
-        readonly Rect[] _avatarBlock = new Rect[4];
+        readonly Rect[] _avatarBlock = new Rect[6];
         Vector2 _limbCenter;
         float _limbW;
         float _limbH;
@@ -15366,6 +15366,11 @@ namespace FlockFive
                 DailyLayout(s, out var card, out var flower, out _, out _);
                 _avatarBlock[n++] = PadRect(UnionRect(card, flower), pad);
             }
+            // The pill the tip really paints. SplashIntroBand is a different rect, so the
+            // bird and its nameplate used to yield to the wrong place. AvatarBody carries
+            // the nameplate tail, so a seat or a circle that clears this block clears it too.
+            if (n < _avatarBlock.Length && HomePillLive(out var tipPill))
+                _avatarBlock[n++] = tipPill;
             if (n < _avatarBlock.Length && HomeGloveBox(s, out var glove))
                 _avatarBlock[n++] = glove;
             return n;
@@ -15652,13 +15657,23 @@ namespace FlockFive
         static bool RailHits(Rect body, Rect rail) =>
             rail.width > 2f && rail.height > 2f && body.Overlaps(rail);
 
-        Rect AvatarBody(Vector2 c, float icon, float pad)
+        Rect AvatarBody(Vector2 c, float icon, float pad) => AvatarBodyRect(c, icon, pad, DeviceFit.Ui(), _avatarTail);
+
+        // Bird, flap reach, and the nameplate tail. The tests use the same rect.
+        public static Rect AvatarBodyRect(Vector2 c, float icon, float pad, float ui, float tail)
         {
-            float ui = DeviceFit.Ui();
             float plateW = AvatarPlateW(icon, ui);
             float w = Mathf.Max(icon, plateW) + pad * 2f;
-            float h = icon + pad * 2f + _avatarTail;
+            float h = icon + pad * 2f + tail;
             return new Rect(c.x - w * 0.5f, c.y - icon * 0.5f - pad, w, h);
+        }
+
+        // The home tip pill painted in the last two frames, if any.
+        bool HomePillLive(out Rect pill)
+        {
+            pill = _bannerLast;
+            return _splash && _home == HomeFace.Splash && _bannerLastFrame >= Time.frameCount - 2
+                && pill.width > 2f && HomePageTip(TipPaintedSpot);
         }
 
         static Rect PadRect(Rect r, float p) =>
