@@ -15078,8 +15078,41 @@ namespace FlockFive
             }
             if (lap.y < minY) lap.y = minY;
             if (lap.y > maxY) lap.y = maxY;
+            lap = AvatarUnderCoins(lap, reach, s, maxY);
             _avatarPos = lap;
             _avatarFaceLeft = face;
+        }
+
+        // b125 (Brandon, build 124 live iPhone, home poker lesson): every twig seat is under the
+        // home.poker plate, so Goldie circles; her lap rose into the coin row and her wings sat
+        // on "$3,800". The flap quad stays under the balance (glyphs and coin) wherever it
+        // shares the balance's columns.
+        public static Rect AvatarCoinKeepOut(float w, float h, Rect safe, float s)
+        {
+            var ink = HomeCoinInk(w, h, safe);
+            var coin = HomeCoinIconRect(w, h, safe);
+            Rect r = ink.width > 2f ? (coin.width > 2f ? UnionRect(ink, coin) : ink) : coin;
+            return r.width > 2f ? PadRect(r, 8f * s) : default;
+        }
+
+        static Vector2 AvatarUnderCoinsAt(Vector2 lap, float reach, Rect keep, float maxY)
+        {
+            if (keep.width < 2f) return lap;
+            if (lap.x + reach <= keep.xMin || lap.x - reach >= keep.xMax) return lap;
+            if (lap.y - reach >= keep.yMax) return lap;
+            float y = keep.yMax + reach;
+            return new Vector2(lap.x, y > maxY ? Mathf.Max(lap.y, maxY) : y);
+        }
+
+        Vector2 AvatarUnderCoins(Vector2 lap, float reach, float s, float maxY) =>
+            AvatarUnderCoinsAt(lap, reach, AvatarCoinKeepOut(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s), maxY);
+
+        public static bool AvatarFlapClearsCoins(Vector2 lap, float reach, float w, float h, Rect safe, float s, float maxY)
+        {
+            var keep = AvatarCoinKeepOut(w, h, safe, s);
+            var p = AvatarUnderCoinsAt(lap, reach, keep, maxY);
+            var quad = new Rect(p.x - reach, p.y - reach, reach * 2f, reach * 2f);
+            return keep.width < 2f || !quad.Overlaps(keep);
         }
 
         // Keep an in-flight glide when the pad is still the target. Otherwise start one.

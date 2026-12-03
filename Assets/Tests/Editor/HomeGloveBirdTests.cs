@@ -108,6 +108,35 @@ namespace FlockFive.Editor
             }
             finally { DeviceFit.TestWindow = keep2; }
             Check("home-lesson-plates-leave-the-twig", perchBad.Length == 0, perchBad.ToString());
+            // b125: during the poker home lesson Goldie circles; her wings stay off the balance.
+            var coinBad = new System.Text.StringBuilder();
+            float? keep3 = DeviceFit.TestWindow;
+            try
+            {
+                var phones = new[] { new Vector4(402, 874, 62, 34), new Vector4(360, 780, 40, 24), new Vector4(412, 915, 40, 24),
+                    new Vector4(1206, 2622, 186, 102), new Vector4(1179, 2556, 177, 102), new Vector4(1080, 2400, 120, 72),
+                    new Vector4(1206, 2622, 0, 0) };
+                foreach (var f in phones)
+                {
+                    DeviceFit.TestWindow = f.x / f.y;
+                    var safe = new Rect(0f, f.w, f.x, f.y - f.z - f.w);
+                    float s = DeviceFit.Ui(f.x, f.y);
+                    var keepOut = FlockFiveApp.AvatarCoinKeepOut(f.x, f.y, safe, s);
+                    float reach = f.x * 0.14f;
+                    // Lap centers across the balance row and just under it.
+                    for (int i = 0; i <= 8; i++)
+                    for (int j = 0; j <= 4; j++)
+                    {
+                        var lap = new Vector2(keepOut.xMin - reach + (keepOut.width + reach * 2f) * i / 8f, keepOut.center.y + reach * j / 4f);
+                        if (!FlockFiveApp.AvatarFlapClearsCoins(lap, reach, f.x, f.y, safe, s, f.y))
+                            coinBad.Append((int)f.x).Append(" lap ").Append(lap).Append("; ");
+                    }
+                    if (keepOut.width < 2f) coinBad.Append((int)f.x).Append(" no balance rect; ");
+                }
+            }
+            finally { DeviceFit.TestWindow = keep3; }
+            Check("circling-goldie-stays-off-the-balance", coinBad.Length == 0
+                && app.Contains("lap = AvatarUnderCoins(lap, reach, s, maxY);"), coinBad.ToString());
             if (fail > 0) throw new System.Exception("home-glove-bird " + fail);
         }
     }
