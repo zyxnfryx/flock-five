@@ -142,7 +142,7 @@ namespace FlockFive.Editor
             int payAt = app.IndexOf("DrawPokerPayTable(below, s);", System.StringComparison.Ordinal);
             Check("hold-tip-paints-in-front-of-the-achievements-chip",
                 chipAt > 0 && tipAt > chipAt && payAt > tipAt
-                && app.IndexOf("DrawPokerFivesChip(", chipAt + 10, System.StringComparison.Ordinal) < 0, "");
+                && app.IndexOf("DrawPokerFivesChip(", System.StringComparison.Ordinal) == app.LastIndexOf("DrawPokerFivesChip(", System.StringComparison.Ordinal), "");
             if (fail > 0) throw new System.Exception("poker-hold-tip " + fail);
         }
     }
