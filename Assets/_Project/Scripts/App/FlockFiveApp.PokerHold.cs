@@ -81,17 +81,37 @@ namespace FlockFive
             return top + PokerCapClearGap * s;
         }
 
-        // The hold plate: full class height, under the logo, PAY TABLE and trophy, and above
-        // every card the dealt hand paints. Centered in that gap. PROVISIONAL (diagnostic run).
+        // The hold plate. Measured at 402x874 (and 3x at 1206x2622): the held row starts under the
+        // trophy and the fan ends 27 pt above DRAW, so no full-class plate fits between the cards
+        // and the pay table, or between the cards and DRAW. The plate keeps its full class
+        // height and seats in the gap between the Back medal / coin row and the painted cards:
+        // it covers the FLOCK FIVE POKER logo, PAY TABLE and the trophy for this one step
+        // (Back and the pay table are held while a dealt hand is unresolved). Centered in that gap.
         public static Rect PokerHoldSeat(float w, float h, Rect safe, Rect plate)
         {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
             float s = DeviceFit.Ui(w, h);
-            float top = PokerHoldTop(w, h, safe);
+            float top = PokerHoldCeil(w, h, safe);
             var paint = PokerHoldPaint(w, h, safe);
             float bottom = paint.height > 2f ? paint.yMin - PokerHoldGap * s : plate.yMax;
             float room = bottom - top;
-            float y = room >= plate.height ? top + (room - plate.height) * 0.5f : top;
+            float y = room >= plate.height ? top + (room - plate.height) * 0.5f : bottom - plate.height;
+            if (y < 4f) y = 4f;
             return new Rect(plate.x, y, plate.width, plate.height);
+        }
+
+        // Under the Back medal and the coin row (glow included).
+        public static float PokerHoldCeil(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            float glow = BackMedalGlowPad(chrome.Back.height);
+            float top = chrome.Back.yMax + glow;
+            if (chrome.Coins.yMax > top) top = chrome.Coins.yMax;
+            return top + PokerHoldGap * s;
         }
 
         public const float PokerHoldGap = 4f;

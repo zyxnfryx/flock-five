@@ -53,15 +53,19 @@ namespace FlockFive.Editor
                     var paint = FlockFiveApp.PokerHoldPaint(f.W, f.H, safe);
                     var draw = FlockFiveApp.PokerDealRect(f.W, f.H, safe);
                     var row = FlockFiveApp.PokerTableRow(f.W, f.H, safe);
-                    float top = FlockFiveApp.PokerHoldTop(f.W, f.H, safe);
+                    float top = FlockFiveApp.PokerHoldCeil(f.W, f.H, safe);
+                    var chrome = FlockFiveApp.LayoutPokerChrome(f.W, f.H, safe, DeviceFit.Ui(f.W, f.H));
                     var table = FlockFiveApp.TipFrame(f.W, f.H, safe, "poker.table");
                     info.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
                         .Append(" row ").Append(row).Append(" top ").Append(top.ToString("0.0"))
                         .Append(" draw ").Append(draw).Append(" table ").Append(table).Append("; ");
                     // The old bet-step seat covers the painted fan; the hold step must not.
                     if (table.Overlaps(paint)) model.Append(f.Tag).Append(" ");
+                    // Off the cards, DRAW, the Back medal and the coin balance. Full class height.
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
-                        && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H;
+                        && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
+                        && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
+                        && Mathf.Abs(hold.height - table.height) < 0.5f && Mathf.Abs(hold.width - table.width) < 0.5f;
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
                             .Append(" draw ").Append(draw).Append(" top ").Append(top.ToString("0.0")).Append("; ");
