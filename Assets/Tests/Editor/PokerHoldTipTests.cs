@@ -73,25 +73,35 @@ namespace FlockFive.Editor
                     var trophy = FlockFiveApp.PokerFivesIconBox(chrome.PayTab, s, f.W);
                     float logoTop = FlockFiveApp.PokerHoldTop(f.W, f.H, safe);
                     float room = paint.yMin - FlockFiveApp.PokerHoldGap * s - logoTop;
-                    float small = FlockFiveApp.PokerHoldSmallHeight(f.W, f.H);
-                    // Full class height when the gap holds it; otherwise the two-row class plate.
-                    bool full = Mathf.Abs(hold.height - table.height) < 0.5f;
-                    bool sized = room >= table.height - 0.5f ? full : Mathf.Abs(hold.height - small) < 1.5f;
-                    if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.height.ToString("0")).Append(" of ").Append(table.height.ToString("0")).Append(" ");
+                    int k = TipPill.PointScale(f.W, f.H);
+                    int cap = FlockFiveApp.TipCap(f.W, f.H, safe, "poker.hold") / k;
+                    float pad = FlockFiveApp.TipTextPad(f.W, f.H, safe, "poker.hold") / k;
+                    float inner = hold.width / k - pad * 2f;
+                    float textH = FlockFiveApp.PokerHoldTextH(inner, cap);
+                    int rows = FlockFiveApp.PokerHoldRows(inner, cap);
+                    // Full band when it fits under the whole cluster; otherwise the side space,
+                    // with the line at a readable size (the lesson floor, 18) that fits the plate.
+                    bool full = Mathf.Abs(hold.height - table.height) < 0.5f && Mathf.Abs(hold.width - table.width) < 0.5f;
+                    bool fullFits = room >= table.height - 0.5f;
+                    bool sized = fullFits ? full
+                        : hold.height <= table.height + 0.5f && cap >= FlockFiveApp.PokerHoldReadableCap && textH <= hold.height / k - 6f + 0.5f;
+                    if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.width.ToString("0")).Append("x").Append(hold.height.ToString("0"))
+                        .Append(" of ").Append(table.width.ToString("0")).Append("x").Append(table.height.ToString("0"))
+                        .Append(" cap ").Append(cap).Append("pt rows ").Append(rows).Append("; ");
+                    info.Append(" logoTop ").Append(logoTop.ToString("0.0")).Append(" room ").Append(room.ToString("0.0"))
+                        .Append(" cap ").Append(cap).Append(" rows ").Append(rows).Append(" textH ").Append(textH.ToString("0.0"))
+                        .Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
                         && !hold.Overlaps(chrome.PayTab) && !hold.Overlaps(trophy)
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
-                        && sized && Mathf.Abs(hold.width - table.width) < 0.5f;
-                    info.Append(" logoTop ").Append(logoTop.ToString("0.0")).Append(" room ").Append(room.ToString("0.0"))
-                        .Append(" small ").Append(small.ToString("0.0")).Append(" pay ").Append(chrome.PayTab)
-                        .Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
+                        && sized;
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
                             .Append(" draw ").Append(draw).Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy)
                             .Append(" halo ").Append(chrome.Halo).Append(" title ").Append(chrome.Title)
-                            .Append(" top ").Append(top.ToString("0.0")).Append(" sized ").Append(sized).Append("; ");
+                            .Append(" top ").Append(top.ToString("0.0")).Append(" sized ").Append(sized).Append(" cap ").Append(cap).Append(" textH ").Append(textH.ToString("0.0")).Append("; ");
                 }
             }
             finally

@@ -481,6 +481,10 @@ namespace FlockFive.Editor
                                     ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
                                     : TipPill.Height(fieldH);
                         var tall = FlockFiveApp.PaintTipRect(fieldW, fieldH, safe, id);
+                        // b125 (changed): the hold plate takes the space left of PAY TABLE when the
+                        // band does not fit under the PAY TABLE / trophy cluster. poker-hold-tip owns
+                        // its size there (readable cap, the line fits the plate).
+                        if (id == "poker.hold" && !FlockFiveApp.PokerHoldBandFits(fieldW, fieldH, safe, need)) continue;
                         if (tall.height + 0.5f >= need) continue;
                         same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                             .Append(" short ").Append(tall.height.ToString("0"))

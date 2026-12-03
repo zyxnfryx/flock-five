@@ -6050,6 +6050,8 @@ namespace FlockFive
         // the home class. The face stays at this size; a long line adds rows.
         public static int TipCap(float fieldW, float fieldH, Rect safe, string spot)
         {
+            // b125: the hold plate can be narrower and shorter than the band (PokerHoldSeat).
+            if (spot == "poker.hold") return PokerHoldCap(fieldW, fieldH, safe);
             int k = TipPill.PointScale(fieldW, fieldH);
             if (k > 1)
             {

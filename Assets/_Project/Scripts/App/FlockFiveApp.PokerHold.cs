@@ -83,38 +83,98 @@ namespace FlockFive
 
         // The hold plate. Brandon, 2026-11-29: the phone band may not cover the logo, the cards,
         // BET/DEAL/DRAW, the rail icons or the coins. Round 2 seated it under Back and the coins,
-        // over the FLOCK FIVE POKER logo and PAY TABLE; it now seats in the open space between the
-        // logo / PAY TABLE / trophy cluster (PokerHoldTop) and the painted fan (PokerHoldPaint),
-        // centered there. If the full 3-row band does not fit that gap, the plate drops to the
-        // two-row class plate (the line wraps to two rows at full width, same text cap), and only
-        // if even that does not fit does it shrink to the gap.
+        // over the FLOCK FIVE POKER logo and PAY TABLE. Measured (PokerHoldTipTests): on every
+        // phone the held-card row starts at or just under the trophy, so no full-width plate fits
+        // between the PAY TABLE / trophy cluster and the cards. The open space is under the logo
+        // halo, left of PAY TABLE and the trophy, above the held row and the fan. When the full
+        // band does not fit under the whole cluster, the plate takes that space: band height at
+        // most, narrower, and PokerHoldCap walks the text down until the line fits it.
         public static Rect PokerHoldSeat(float w, float h, Rect safe, Rect plate)
         {
             if (safe.width < 2f || safe.height < 2f)
                 safe = new Rect(0f, 0f, w, h);
             float s = DeviceFit.Ui(w, h);
-            float top = PokerHoldTop(w, h, safe);
+            float gap = PokerHoldGap * s;
             var paint = PokerHoldPaint(w, h, safe);
-            float bottom = paint.height > 2f ? paint.yMin - PokerHoldGap * s : plate.yMax;
-            float room = bottom - top;
-            float ph = plate.height;
-            if (room < ph)
-            {
-                float small = PokerHoldSmallHeight(w, h);
-                ph = room >= small ? small : Mathf.Max(room, 1f);
-            }
-            float y = top + Mathf.Max(0f, room - ph) * 0.5f;
-            return new Rect(plate.x, y, plate.width, ph);
+            float bottom = paint.height > 2f ? paint.yMin - gap : plate.yMax;
+            float top = PokerHoldTop(w, h, safe);
+            if (bottom - top >= plate.height)
+                return new Rect(plate.x, top + (bottom - top - plate.height) * 0.5f, plate.width, plate.height);
+            var side = PokerHoldSide(w, h, safe);
+            float ph = Mathf.Min(plate.height, side.height);
+            return new Rect(side.x, side.y + (side.height - ph) * 0.5f, side.width, ph);
         }
 
-        // The two-row class plate at this field, in the field's own pixels.
-        public static float PokerHoldSmallHeight(float w, float h)
+        // True when a plate of this height fits under the whole PAY TABLE / trophy cluster.
+        public static bool PokerHoldBandFits(float w, float h, Rect safe, float plateH)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var paint = PokerHoldPaint(w, h, safe);
+            if (paint.height <= 2f) return true;
+            return paint.yMin - PokerHoldGap * s - PokerHoldTop(w, h, safe) >= plateH;
+        }
+
+        // Under the logo halo (and Back / coins), left of PAY TABLE and the trophy, above the
+        // painted fan and held row. Left edge: the band's own side inset.
+        public static Rect PokerHoldSide(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            float gap = PokerHoldGap * s;
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            var paint = PokerHoldPaint(w, h, safe);
+            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(chrome.Halo.yMax, chrome.Title.yMax) + gap);
+            float bottom = paint.height > 2f ? paint.yMin - gap : top;
+            float right = chrome.PayTab.width > 2f ? chrome.PayTab.xMin : w;
+            var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
+            if (trophy.width > 2f && trophy.xMin < right) right = trophy.xMin;
+            right -= gap;
+            int k = TipPill.PointScale(w, h);
+            float left = TipPill.PhoneSideInset * k;
+            if (left > safe.xMin + 0.5f * w) left = safe.xMin;
+            return new Rect(left, top, Mathf.Max(8f, right - left), Mathf.Max(1f, bottom - top));
+        }
+
+        // Text size for the hold line: the class cap, walked down until the line (wrapped at
+        // the plate's text width) fits the plate. Field pixels.
+        public static int PokerHoldCap(float w, float h, Rect safe)
         {
             int k = TipPill.PointScale(w, h);
+            var plate = TipPill.Snap(TipFrame(w, h, safe, "poker.hold"));
             float ptH = h / k;
-            float rows = Mathf.Max(TipPill.Height(ptH), TipPill.TwoLineBlock(TipPill.Cap(ptH)) + 8f);
-            return rows * k;
+            int cap = TipPill.Cap(ptH);
+            float pad = TipTextPad(w, h, safe, "poker.hold") / k;
+            float inner = TipPill.InnerWidth(new Rect(0f, 0f, plate.width / k, 8f), pad);
+            float hp = plate.height / k;
+            while (cap > 12 && PokerHoldTextH(inner, cap) > hp - 6f)
+                cap--;
+            return cap * k;
         }
+
+        // Rows (greedy by words, TipPill glyph widths, which run wider than the drawn face)
+        // times the row pitch, plus the text pad. Points.
+        public static float PokerHoldTextH(float inner, int cap)
+            => TipPill.TextPad(cap) * 2f + cap * 1.25f * PokerHoldRows(inner, cap);
+
+        public static int PokerHoldRows(float inner, int cap)
+        {
+            var words = PokerHoldLine.Split(' ');
+            int rows = 1;
+            float cur = 0f, space = TipPill.GlyphEm(' ') * cap;
+            foreach (var wd in words)
+            {
+                float ww = TipPill.TextWidth(wd, cap);
+                float add = cur <= 0f ? ww : cur + space + ww;
+                if (add > inner && cur > 0f) { rows++; cur = ww; }
+                else cur = add;
+            }
+            return rows;
+        }
+
+        public const int PokerHoldReadableCap = 18; // StandardCaptionBox's lesson floor (lo)
 
         // Under the Back medal and the coin row (glow included).
         public static float PokerHoldCeil(float w, float h, Rect safe)
