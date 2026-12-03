@@ -6735,7 +6735,10 @@ namespace FlockFive
             if (snug.Font < 0) cap = TipPill.Cap(ptH) * ptK;
             try
             {
-                float colW = TipPill.InnerWidth(pill, TipTextPad(fieldW, fieldH, safe, spot));
+                float pad = TipTextPad(fieldW, fieldH, safe, spot);
+                float colW = spot == "poker.hold"
+                    ? PokerHoldInner(fieldW, fieldH, safe, pill)
+                    : TipPill.InnerWidth(pill, pad);
                 int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
                 st.fontSize = drawPx;
                 // Shown already broke on spaces. Leaving wrap on lets the
@@ -6744,7 +6747,11 @@ namespace FlockFive
                 st.alignment = TextAnchor.MiddleCenter;
                 st.fontStyle = FontStyle.Bold;
                 int ring = TipPill.Outline(drawPx);
-                var words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                // Hold text is left-padded and, when the plate overlaps the trophy, clipped
+                // on the right so the words stay off the icon. Other tips stay centered.
+                var words = spot == "poker.hold"
+                    ? new Rect(pill.x + pad, pill.y, colW, pill.height)
+                    : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
                 DrawTapWaitGlove(shown, words, pill, fade);
                 var prevC = GUI.color;
                 GUI.color = Color.white;

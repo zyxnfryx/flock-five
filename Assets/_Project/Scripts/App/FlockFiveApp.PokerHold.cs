@@ -203,13 +203,34 @@ namespace FlockFive
         public static int PokerHoldCap(float w, float h, Rect safe)
             => PokerHoldCapFor(w, h, safe, TipPill.Snap(TipFrame(w, h, safe, "poker.hold")));
 
+        // Text box inside the hold plate, in field pixels. When the plate overlaps the
+        // trophy the words stop short of it (the plate may still cover the icon).
+        public static float PokerHoldInner(float w, float h, Rect safe, Rect plate)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float pad = TipTextPad(w, h, safe, "poker.hold");
+            float left = plate.x + pad;
+            float right = plate.xMax - pad;
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
+            if (trophy.width > 2f && plate.Overlaps(trophy))
+            {
+                float clip = trophy.xMin - PokerHoldGap * s;
+                if (clip < right) right = clip;
+            }
+            float inner = right - left;
+            if (inner < 48f) inner = 48f;
+            return inner;
+        }
+
         public static int PokerHoldCapFor(float w, float h, Rect safe, Rect plate)
         {
             int k = TipPill.PointScale(w, h);
             float ptH = h / k;
             int cap = TipPill.Cap(ptH);
-            float pad = TipTextPad(w, h, safe, "poker.hold") / k;
-            float inner = TipPill.InnerWidth(new Rect(0f, 0f, plate.width / k, 8f), pad);
+            float inner = PokerHoldInner(w, h, safe, plate) / k;
             float hp = plate.height / k;
             while (cap > 12 && PokerHoldTextH(inner, cap) > hp - 6f)
                 cap--;

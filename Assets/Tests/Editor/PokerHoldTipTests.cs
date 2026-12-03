@@ -77,8 +77,7 @@ namespace FlockFive.Editor
                     float room = paint.yMin - FlockFiveApp.PokerHoldGap * s - logoTop;
                     int k = TipPill.PointScale(f.W, f.H);
                     int cap = FlockFiveApp.TipCap(f.W, f.H, safe, "poker.hold") / k;
-                    float pad = FlockFiveApp.TipTextPad(f.W, f.H, safe, "poker.hold") / k;
-                    float inner = hold.width / k - pad * 2f;
+                    float inner = FlockFiveApp.PokerHoldInner(f.W, f.H, safe, hold) / k;
                     float textH = FlockFiveApp.PokerHoldTextH(inner, cap);
                     int rows = FlockFiveApp.PokerHoldRows(inner, cap);
                     // Full band when it fits under PAY TABLE (trophy may be overlapped); otherwise
@@ -100,10 +99,13 @@ namespace FlockFive.Editor
                     info.Append(" logoTop ").Append(logoTop.ToString("0.0")).Append(" room ").Append(room.ToString("0.0"))
                         .Append(" cap ").Append(cap).Append(" rows ").Append(rows).Append(" textH ").Append(textH.ToString("0.0"))
                         .Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
+                    float padPx = FlockFiveApp.TipTextPad(f.W, f.H, safe, "poker.hold");
+                    var words = new Rect(hold.x + padPx, hold.y, FlockFiveApp.PokerHoldInner(f.W, f.H, safe, hold), hold.height);
+                    bool textOffTrophy = trophy.width < 2f || !hold.Overlaps(trophy) || words.xMax <= trophy.xMin - FlockFiveApp.PokerHoldGap * s + 0.5f;
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
-                        && !hold.Overlaps(chrome.PayTab)
+                        && !hold.Overlaps(chrome.PayTab) && textOffTrophy
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
                         && sized;
                     // Preferred wrap: "Tap a card to hold it, / then tap Draw." when the first
