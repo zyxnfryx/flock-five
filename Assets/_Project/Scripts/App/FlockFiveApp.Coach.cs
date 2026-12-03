@@ -6034,7 +6034,7 @@ namespace FlockFive
         public static readonly string[] TipSpots =
         {
             "coach.line", "coach.rule", "gift.yours", "ad.hand",
-            "poker.table", "poker.back", "album.coach",
+            "poker.table", "poker.hold", "poker.back", "album.coach",
             "home.intro", "home.daily", "home.poker", "home.anchored",
             "daily.claim", "adopt.greet", "bee.garden",
             "badger.caption", "badger.lesson", "badger.pick",
@@ -6089,6 +6089,8 @@ namespace FlockFive
             if (TipPill.BandFor(spot) == TipPill.Band.Raised)
                 return TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Raised);
             var floor = TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Floor);
+            if (spot == "poker.hold")
+                return PokerHoldSeat(fieldW, fieldH, safe, floor);
             if (spot == "poker.table" || spot == "poker.back")
                 return TipPill.Above(floor, PokerCoachClear(fieldW, fieldH, safe), fieldH);
             if (spot == "ad.hand")
@@ -6133,6 +6135,8 @@ namespace FlockFive
             var band = TipPill.PhoneBand(fieldW, fieldH, bot);
             float floor = fieldH - bot - 4f;
             float y = floor - band.height;
+            if (spot == "poker.hold")
+                return TipPill.Snap(PokerHoldSeat(fieldW, fieldH, safe, band));
             if (spot == "poker.table" || spot == "poker.back")
                 y = PhonePokerBandY(fieldW, fieldH, safe, band.height, floor);
             else if (spot == "album.coach")

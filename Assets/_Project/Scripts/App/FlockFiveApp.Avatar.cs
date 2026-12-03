@@ -805,7 +805,10 @@ namespace FlockFive
             DrawAdoptBirds(s, greetIcon);
             if (_avatarRename) return;
             DrawAdoptBubble(AdoptCaptionLine(), s);
-            if (_avatarPose == AvatarPose.GlovePointing)
+            // b125 round 2 (Brandon, build 124 live iPhone): the greet glove was posed on the bird
+            // (AdoptPlaceGlove, since a63ce456) but only GlovePointing painted it, so the greet
+            // showed no hand. Paint it on the greet too.
+            if (_avatarPose == AvatarPose.GlovePointing || AdoptGreetUp())
                 DrawTutorOverlay(s);
         }
 
@@ -1829,7 +1832,10 @@ namespace FlockFive
         // glove's reach past the fingertip plus the clear margin of the bird art away from
         // the body. Same fix as the first garden (GardenPokeTarget): tuck the target in by
         // that reach plus a chest overlap, so the fingertip lands on the bird.
-        public const float HomeBirdChestFrac = 0.20f;
+        // Round 2 (after-stills at 1206x2622): a 20% chest tuck still stopped the fingertip on the
+        // beak. Goldie faces left and her head and chest sit at the middle of the square, so the
+        // glove now meets the 8 px center band (the tuck is always capped there).
+        public const float HomeBirdChestFrac = 0.50f;
 
         // How far the pressed glove sprite reaches past its fingertip, either side.
         public static float CoachTapReach(float playW, float playH)

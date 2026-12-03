@@ -16009,11 +16009,49 @@ namespace FlockFive
             GUI.color = Color.white;
         }
 
-        // Card row centers on the screen. Safe-area insets apply only when left and right match.
-        static void PokerRowSpan(out float x, out float width)
+        // The card row DrawPokerPage seats (held cards slide here). Static so the
+        // hold tip can be measured against the cards the page paints.
+        public static float PokerTableRowY(float w, float h, Rect safe, float s, float below, Rect payTab, float cardH)
         {
-            float sw = Mathf.Max(1f, PhoneArea.W);
-            var safe = PhoneArea.Safe;
+            float bandTop = below;
+            float bandBot = PokerButtonTop(w, h, safe);
+            float rowY = bandTop + Mathf.Max(0f, bandBot - bandTop - cardH) * 0.5f - h * PokerRowLiftFrac;
+            float clearTab = PokerFivesIconBox(payTab, s, w).yMax + 8f * s;
+            if (rowY < clearTab && clearTab + cardH <= bandBot - 8f * s)
+                rowY = clearTab;
+            float maxY = bandBot - cardH - 8f * s;
+            if (rowY > maxY && maxY >= bandTop)
+                rowY = maxY;
+            if (rowY < bandTop) rowY = bandTop;
+            return rowY;
+        }
+
+        // DrawPokerPage's row box for any field.
+        public static Rect PokerTableRow(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            float gap = 2f * s;
+            PokerRowSpanFor(w, safe, out float spanX, out float spanW);
+            float side = 12f * s;
+            float maxRow = Mathf.Max(8f, spanW - side * 2f);
+            float cardW = Mathf.Min(w * 0.205f, 138f * s);
+            cardW = Mathf.Min(cardW, (maxRow - (BirdPoker.HandSize - 1) * gap) / BirdPoker.HandSize);
+            float cardH = cardW * 1.42f;
+            float rowW = BirdPoker.HandSize * cardW + (BirdPoker.HandSize - 1) * gap;
+            float rowX = spanX + (spanW - rowW) * 0.5f;
+            float rowY = PokerTableRowY(w, h, safe, s, chrome.Below, chrome.PayTab, cardH);
+            return new Rect(rowX, rowY, rowW, cardH);
+        }
+
+        // Card row centers on the screen. Safe-area insets apply only when left and right match.
+        static void PokerRowSpan(out float x, out float width) => PokerRowSpanFor(PhoneArea.W, PhoneArea.Safe, out x, out width);
+
+        public static void PokerRowSpanFor(float w, Rect safe, out float x, out float width)
+        {
+            float sw = Mathf.Max(1f, w);
             float left = 0f, right = 0f;
             if (safe.width > 8f && safe.height > 8f)
             {
@@ -16383,7 +16421,7 @@ namespace FlockFive
                 _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
             bool pin = PokerStepPinned(PokerStepAnchor(line));
             var seat = pin ? r : SeatTutorialCaption(line, s, r.y, r.width, r.height, r.y, r.x);
-            CapSpot(line == PokerBackLine ? "poker.back" : "poker.table");
+            CapSpot(line == PokerBackLine ? "poker.back" : line == PokerHoldLine ? "poker.hold" : "poker.table");
             PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign);
         }
 
@@ -16784,16 +16822,7 @@ namespace FlockFive
             float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, safe);
             var payTab = chrome.PayTab;
             // Equal air between the wordmark and the bet/deal controls. Drop below the PAY TABLE chip when that still fits.
-            float bandTop = below;
-            float bandBot = btnY;
-            float rowY = bandTop + Mathf.Max(0f, bandBot - bandTop - cardH) * 0.5f - PokerRowLiftPx();
-            float clearTab = PokerFivesIconBox(payTab, s).yMax + 8f * s;
-            if (rowY < clearTab && clearTab + cardH <= bandBot - 8f * s)
-                rowY = clearTab;
-            float maxY = bandBot - cardH - 8f * s;
-            if (rowY > maxY && maxY >= bandTop)
-                rowY = maxY;
-            if (rowY < bandTop) rowY = bandTop;
+            float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);
             if (GuiPaint())
             {
                 TickPokerWarm();
@@ -18123,13 +18152,16 @@ namespace FlockFive
 
         // Fan seat with the hand at rest (no sway).
         Rect PokerFanRestAt(int fanIndex, int fanCount, Rect row, float bump)
+            => PokerFanRestFor(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, fanIndex, fanCount, row, bump);
+
+        public static Rect PokerFanRestFor(float w, float h, Rect safe, int fanIndex, int fanCount, Rect row, float bump)
         {
             float t = fanCount <= 1 ? 0.5f : fanIndex / (float)(fanCount - 1);
             float cardH = row.height * PokerFanScale;
             float cardW = cardH / 1.42f;
             float span = row.width * PokerFanSpan * Mathf.Lerp(0.36f, 1f, (fanCount - 1) / 4f);
             // Shrink the whole fan uniformly if it would clip — never shove ends independently.
-            PokerRowSpan(out float spanX, out float spanW);
+            PokerRowSpanFor(w, safe, out float spanX, out float spanW);
             float pad = spanW * 0.07f;
             float maxSpan = spanW - pad * 2f - cardW;
             if (maxSpan < 8f) maxSpan = 8f;
@@ -18138,9 +18170,9 @@ namespace FlockFive
             float x = x0 + span * t;
             float mid = 1f - Mathf.Abs(t * 2f - 1f);
             // Idle row is centered under the logo. The dealt fan stays just above the deal disc.
-            float sc = DeviceFit.Ui();
-            float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            float y = btnY - 8f * sc - cardH - mid * 12f + bump - PokerRowLiftPx();
+            float sc = DeviceFit.Ui(w, h);
+            float btnY = PokerButtonTop(w, h, safe);
+            float y = btnY - 8f * sc - cardH - mid * 12f + bump - h * PokerRowLiftFrac;
             if (y < 0f) y = 0f;
             return new Rect(x, y, cardW, cardH);
         }

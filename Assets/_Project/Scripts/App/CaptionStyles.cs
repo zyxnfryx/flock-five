@@ -48,6 +48,7 @@ public static class CaptionStyles
         { "badger.pick",    new Spot(false, abovePower: true, maxLines: 2, textPt: 17f) }, // b128: 'Your pick. / Tap a power-up first.' snug, two lines, just above the power row (off the fighters)
         { "poker.back",     new Spot(true) },     // b124: first-hand 'Tap the back button' full-width banner over the bet controls' seat
         { "poker.table",    new Spot(false) },    // poker table lessons (would cover the cards)
+        { "poker.hold",     new Spot(false) },    // b125: 'Tap a card to hold it, then tap Draw.' off the dealt fan and the held row
         { "album.coach",    new Spot(false) },    // album card (popup)
         { "offer.clearads", new Spot(false) },    // Clear Ads offer (popup)
         { "vip.welcome",    new Spot(false) },    // VIP welcome (popup)

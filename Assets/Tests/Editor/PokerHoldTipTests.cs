@@ -1,0 +1,88 @@
+#if UNITY_EDITOR
+using UnityEngine;
+
+namespace FlockFive.Editor
+{
+    // b125 (Brandon, build 124 live iPhone 1206x2622): "Tap a card to hold it, then tap Draw."
+    // covered the lower half of the dealt fan. "This is now hidden and unplayable."
+    // native-tips measured the flat five-card row model (PokerHandRow). The dealt hand paints as
+    // a fan just above DEAL, and a held card slides up to the page's row. This suite measures
+    // what the page paints (PokerHoldPaint: fan at roll with sway and hover, held row with lift
+    // and leaf) and the DRAW disc, at point and native phones and the iPad fields.
+    public static class PokerHoldTipTests
+    {
+        struct Field { public string Tag; public float W, H, Top, Bot; }
+
+        static readonly Field[] Fields =
+        {
+            new Field { Tag = "402x874", W = 402, H = 874, Top = 62, Bot = 34 },
+            new Field { Tag = "360x780", W = 360, H = 780, Top = 40, Bot = 24 },
+            new Field { Tag = "412x915", W = 412, H = 915, Top = 40, Bot = 24 },
+            new Field { Tag = "375x667", W = 375, H = 667, Top = 20, Bot = 0 },
+            new Field { Tag = "1206x2622", W = 1206, H = 2622, Top = 186, Bot = 102 },
+            new Field { Tag = "1179x2556", W = 1179, H = 2556, Top = 177, Bot = 102 },
+            new Field { Tag = "1080x2400", W = 1080, H = 2400, Top = 120, Bot = 72 },
+            new Field { Tag = "664x1180", W = 664, H = 1180, Top = 24, Bot = 20 },
+            new Field { Tag = "820x1180", W = 820, H = 1180, Top = 24, Bot = 20 },
+        };
+
+        public static void Run()
+        {
+            int fail = 0;
+            void Check(string name, bool ok, string detail)
+            {
+                if (ok) Debug.Log("[poker-hold-tip] PASS " + name + (detail.Length > 0 ? "  " + detail : ""));
+                else
+                {
+                    fail++;
+                    Debug.LogError("[poker-hold-tip] FAIL " + name + " " + detail);
+                }
+            }
+
+            var keep = DeviceFit.TestWindow;
+            var cover = new System.Text.StringBuilder();
+            var info = new System.Text.StringBuilder();
+            var model = new System.Text.StringBuilder();
+            try
+            {
+                foreach (var f in Fields)
+                {
+                    DeviceFit.TestWindow = f.W / f.H;
+                    var safe = new Rect(0f, f.Bot, f.W, f.H - f.Top - f.Bot);
+                    var hold = FlockFiveApp.TipFrame(f.W, f.H, safe, "poker.hold");
+                    var paint = FlockFiveApp.PokerHoldPaint(f.W, f.H, safe);
+                    var draw = FlockFiveApp.PokerDealRect(f.W, f.H, safe);
+                    var row = FlockFiveApp.PokerTableRow(f.W, f.H, safe);
+                    float top = FlockFiveApp.PokerHoldTop(f.W, f.H, safe);
+                    var table = FlockFiveApp.TipFrame(f.W, f.H, safe, "poker.table");
+                    info.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
+                        .Append(" row ").Append(row).Append(" top ").Append(top.ToString("0.0"))
+                        .Append(" draw ").Append(draw).Append(" table ").Append(table).Append("; ");
+                    // The old bet-step seat covers the painted fan; the hold step must not.
+                    if (table.Overlaps(paint)) model.Append(f.Tag).Append(" ");
+                    bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
+                        && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H;
+                    if (!clear)
+                        cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
+                            .Append(" draw ").Append(draw).Append(" top ").Append(top.ToString("0.0")).Append("; ");
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keep;
+            }
+            Debug.Log("[poker-hold-tip] INFO " + info);
+            Check("hold-tip-off-the-painted-fan-held-row-and-draw", cover.Length == 0, cover.ToString());
+            Check("poker-table-seat-would-cover-the-fan-somewhere", model.Length > 0, "sizes " + model);
+
+            string app = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
+            Check("hold-line-uses-the-hold-spot",
+                app.Contains("line == PokerHoldLine ? \"poker.hold\"") && CaptionStyles.IsBanner("poker.hold") == CaptionStyles.IsBanner("poker.table"), "");
+            Check("page-and-paint-share-the-row",
+                app.Contains("float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);")
+                && app.Contains("=> PokerFanRestFor(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, fanIndex, fanCount, row, bump);"), "");
+            if (fail > 0) throw new System.Exception("poker-hold-tip " + fail);
+        }
+    }
+}
+#endif

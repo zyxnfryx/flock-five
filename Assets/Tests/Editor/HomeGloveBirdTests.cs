@@ -29,6 +29,7 @@ namespace FlockFive.Editor
             try
             {
                 var bad = new System.Text.StringBuilder();
+                var notCenter = new System.Text.StringBuilder();
                 for (int i = 0; i < wins.Length; i++)
                 {
                     float w = wins[i].x, h = wins[i].y;
@@ -51,11 +52,15 @@ namespace FlockFive.Editor
                     bool centered = t.width <= 8.01f;
                     bool onBody = tipFromLeft > drawn.xMin && tipFromRight < drawn.xMax
                         && (centered || (tipFromLeft >= drawn.xMin + margin - 0.5f && tipFromRight <= drawn.xMax - margin + 0.5f));
+                    // Round 2: the fingertip meets the 8 px center band at every size (head and chest),
+                    // not a 20% tuck that stopped on the beak.
+                    if (!centered) notCenter.Append((int)w).Append(" target ").Append(t).Append("; ");
                     if (!(inside && onBody))
                         bad.Append((int)w).Append(" drawn ").Append(drawn).Append(" target ").Append(t)
                             .Append(" reach ").Append(reach.ToString("0.0")).Append("; ");
                 }
                 Check("home-glove-fingertip-on-the-bird", bad.Length == 0, bad.ToString());
+                Check("home-glove-meets-the-center-band", notCenter.Length == 0, notCenter.ToString());
                 var tiny = new Rect(10f, 10f, 6f, 6f);
                 Check("tiny-target-unchanged", FlockFiveApp.HomeBirdPokeTarget(tiny, 402f, 874f) == tiny, "");
             }
@@ -67,6 +72,8 @@ namespace FlockFive.Editor
             Check("greet-and-look-use-the-tucked-target",
                 src.Contains("CoachTapAt(HomeBirdPokeTarget(fly, PhoneArea.W, PhoneArea.H), default, dt, null);")
                 && src.Contains("CoachTapAt(HomeBirdPokeTarget(bird, PhoneArea.W, PhoneArea.H), plate, dt, FnAdoptTap());"), "");
+            Check("greet-glove-is-painted",
+                src.Contains("if (_avatarPose == AvatarPose.GlovePointing || AdoptGreetUp())\n                DrawTutorOverlay(s);"), "");
             if (fail > 0) throw new System.Exception("home-glove-bird " + fail);
         }
     }
