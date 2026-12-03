@@ -45,7 +45,7 @@ namespace FlockFive.Editor
 
                 Check("no grant means retry offered", AdRetry.ShouldOffer(false) && !AdRetry.ShouldOffer(true), "");
                 AdRetry.Offer();
-                Check("retry state on after failure", AdRetry.Active && AdRetry.Line.Contains("try again"), AdRetry.Line);
+                Check("retry state on after failure", AdRetry.Active && AdRetry.Line == "Ad not available", AdRetry.Line);
 
                 // A retry clears the note, and a second failure counts again.
                 AdRetry.Begin();
