@@ -250,6 +250,17 @@ namespace FlockFive
         public static float PokerHoldTextH(float inner, int cap)
             => TipPill.TextPad(cap) * 2f + cap * 1.25f * PokerHoldRows(inner, cap);
 
+        // Two rows read best as "Tap a card to hold it," / "then tap Draw." (Brandon's wrap). The
+        // greedy wrap puts "then" on row one when the plate is wide, so break after the comma
+        // whenever the first phrase fits the column.
+        public static string PokerHoldBreak(GUIStyle st, string text, string shown, int px, float colW)
+        {
+            const string first = "Tap a card to hold it,";
+            if (text != PokerHoldLine || TipPill.CountLines(shown) != 2) return shown;
+            if (CaptionLayout.LineWidth(st, first, px) > colW) return shown;
+            return first + "\n" + text.Substring(first.Length + 1);
+        }
+
         public static int PokerHoldRows(float inner, int cap)
         {
             var words = PokerHoldLine.Split(' ');

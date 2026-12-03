@@ -136,6 +136,9 @@ namespace FlockFive.Editor
             Check("page-and-paint-share-the-row",
                 app.Contains("float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);")
                 && app.Contains("=> PokerFanRestFor(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, fanIndex, fanCount, row, bump);"), "");
+            string coach = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
+            Check("hold-line-breaks-after-the-comma-when-two-rows",
+                coach.Contains("shown = PokerHoldBreak(st, text, shown, drawPx, colW);"), "");
             // Brandon 2026-12-03: the tip paints in front of the achievements chip it may overlap.
             int chipAt = app.IndexOf("if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);", System.StringComparison.Ordinal);
             int tipAt = app.IndexOf("DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);", System.StringComparison.Ordinal);

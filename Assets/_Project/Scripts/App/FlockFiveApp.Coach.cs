@@ -6746,9 +6746,10 @@ namespace FlockFive
                 st.wordWrap = false;
                 st.alignment = TextAnchor.MiddleCenter;
                 st.fontStyle = FontStyle.Bold;
+                if (spot == "poker.hold") shown = PokerHoldBreak(st, text, shown, drawPx, colW);
                 int ring = TipPill.Outline(drawPx);
-                // Hold text is left-padded and, when the plate overlaps the trophy, clipped
-                // on the right so the words stay off the icon. Other tips stay centered.
+                // Hold text is left-padded to the plate's full width (the tip paints in front of
+                // the trophy it may cross). Other tips stay centered.
                 var words = spot == "poker.hold"
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
