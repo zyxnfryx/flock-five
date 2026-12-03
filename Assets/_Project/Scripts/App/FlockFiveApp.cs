@@ -9343,8 +9343,8 @@ namespace FlockFive
             restartLab.alignment = TextAnchor.LowerCenter;
             restartLab.wordWrap = false;
             restartLab.clipping = TextClipping.Overflow;
-            restartLab.fontSize = CornerAnchor.RestartWordPx(s);
-            StampOutlined(restart, "Restart", restartLab, new Color(1f, 0.96f, 0.86f, 1f), 1, 1);
+            restartLab.fontSize = CornerAnchor.RestartWordPx(restart.height);
+            StampOutlined(restart, "Restart", restartLab, new Color(1f, 0.96f, 0.86f, 1f), 1, CornerAnchor.RestartWordRing(restartLab.fontSize));
             var hudEv = Event.current;
             bool hudDown = hudEv != null && hudEv.type == EventType.MouseDown && hudEv.button == 0;
             bool hudUp = hudEv != null && hudEv.type == EventType.MouseUp && hudEv.button == 0;
