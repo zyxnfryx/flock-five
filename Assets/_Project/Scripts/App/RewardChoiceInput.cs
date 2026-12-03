@@ -85,7 +85,7 @@ namespace FlockFive
         }
 
         // One line on the reward card. Not a dialog, and not a tap-to-continue.
-        public const string AdUnavailableLine = "Ad not available";
+        public const string AdUnavailableLine = "Ad not available, this one's on me";
 
         // How long a watch may sit with no ad on screen before it counts as a miss.
         public const float WatchIdleSec = 1.5f;
@@ -101,13 +101,14 @@ namespace FlockFive
         }
 
         // The show finished. Earned pays 2x and may skip this clear's interstitial.
-        // Anything else stays on the card. It does not collect the 1x and does not
-        // count as a watched 2x.
+        // A miss (no fill, timeout, cancel) also pays 2x, as a courtesy (Brandon,
+        // 2026-12-02: "Ad not available, this one's on me"), stays on the card so
+        // the line can be read, and does not skip the interstitial.
         public static WatchEnd FinishWatch(bool earned)
         {
             if (earned)
                 return new WatchEnd { PayDouble = true, SkipInterstitial = true };
-            return new WatchEnd { Stay = true, Unavailable = true };
+            return new WatchEnd { PayDouble = true, Stay = true, Unavailable = true };
         }
 
         // Backup for a show that never calls back. Still showing, or still inside
@@ -123,9 +124,10 @@ namespace FlockFive
         public static Rect UnavailableLine(Rect face)
         {
             if (face.width < 8f || face.height < 8f) return default;
-            float h = Mathf.Clamp(face.height * 0.16f, 18f, 34f);
-            float insetX = face.width * 0.08f;
-            float insetB = Mathf.Max(6f, face.height * 0.045f);
+            // Two-line room for "Ad not available, this one's on me" on a 360-wide phone.
+            float h = Mathf.Clamp(face.height * 0.28f, 28f, 56f);
+            float insetX = face.width * 0.06f;
+            float insetB = Mathf.Max(6f, face.height * 0.04f);
             return new Rect(face.x + insetX, face.yMax - insetB - h, Mathf.Max(8f, face.width - insetX * 2f), h);
         }
     }

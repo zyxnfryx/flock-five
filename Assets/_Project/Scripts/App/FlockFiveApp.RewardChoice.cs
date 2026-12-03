@@ -83,8 +83,9 @@ namespace FlockFive
         bool _rewardAdMiss;
         GUIStyle _rewardMissWord;
 
-        // If the show never calls back, do not hang and do not collect the 1x.
-        // An earn still pays 2x. A miss returns to this card.
+        // If the show never calls back, do not hang. An earn still pays 2x and
+        // may skip the interstitial. A miss pays 2x as a courtesy, stays on the
+        // card with the "this one's on me" line, and does not skip the interstitial.
         void RewardAdWatchdog()
         {
             if (_rewardChoice != 1) { _rewardAdIdle = -1f; return; }
@@ -116,9 +117,23 @@ namespace FlockFive
             if (end.PayDouble)
             {
                 if (RewardedGrant.Earned) RewardedGrant.Flush();
-                _rewardTookDouble = end.SkipInterstitial;
-                _rewardAdMiss = false;
-                _rewardChoice = 2;
+                else CourtesyRepeatPay();
+                if (end.Stay)
+                {
+                    // Courtesy miss: 2x is already in the owed pay. Hide Watch so
+                    // Collect is the only button, show the line, do not skip the ad.
+                    _rewardTookDouble = false;
+                    _rewardAdMiss = end.Unavailable;
+                    _rewardHasAd = 0;
+                    _rewardChoice = 0;
+                    IdleRewardPress();
+                }
+                else
+                {
+                    _rewardTookDouble = end.SkipInterstitial;
+                    _rewardAdMiss = false;
+                    _rewardChoice = 2;
+                }
             }
             else
             {
@@ -128,6 +143,16 @@ namespace FlockFive
                 IdleRewardPress();
             }
             _rewardWatchGen++;
+        }
+
+        // Same top-up as a watched Repeat grant (ApplyRepeatTicket), without an earn.
+        void CourtesyRepeatPay()
+        {
+            int amt = _rewardRepeatAmt > 0 ? _rewardRepeatAmt : Purse.OwedPay;
+            if (amt <= 0) return;
+            if (Purse.AddOwed(amt)) return;
+            Purse.Credit(amt);
+            BeginRewardPay(amt);
         }
 
         bool RewardChoicePending()
@@ -407,13 +432,13 @@ namespace FlockFive
                 {
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter,
-                    wordWrap = false
+                    wordWrap = true
                 };
             string words = RewardChoiceInput.AdUnavailableLine;
             _rewardMissWord.alignment = TextAnchor.MiddleCenter;
             _rewardMissWord.fontStyle = FontStyle.Bold;
-            _rewardMissWord.wordWrap = false;
-            _rewardMissWord.fontSize = FitFont(_rewardMissWord, words, line.width, line.height * 0.86f, 11, 22);
+            _rewardMissWord.wordWrap = true;
+            _rewardMissWord.fontSize = FitFont(_rewardMissWord, words, line.width, line.height * 0.92f, 11, 22);
             var ink = RewardCream;
             ink.a = a;
             int dark = Mathf.Clamp(Mathf.RoundToInt(_rewardMissWord.fontSize * 0.14f), 2, 6);
@@ -426,7 +451,7 @@ namespace FlockFive
             _rewardWatchBusy = true;
             int gen = ++_rewardWatchGen;
             _rewardChoice = 1;
-            // Not watched until the show actually earns. A miss must not skip the interstitial.
+            // Not marked watched until the show actually earns. A courtesy miss must not skip the interstitial.
             _rewardTookDouble = false;
             _rewardAdMiss = false;
             _rewardAdT0 = AdPause.Unscaled;

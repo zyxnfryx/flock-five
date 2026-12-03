@@ -2,13 +2,12 @@ using UnityEngine;
 
 namespace FlockFive
 {
-    // Shared rewarded-ad failure state. When a rewarded request cannot show (SDK not
-    // inited, no unit, no fill, load failed, display failed, never appeared) the
-    // offer card stays up in a gentle "ad not ready, try again" state instead of
-    // flickering straight back to a bare Watch button. Nothing is granted by a failure.
+    // Shared rewarded-ad failure state for the freeze / gift continue card. When a
+    // rewarded request cannot show, that card stays up with this line. Nothing is
+    // granted by a freeze-ad failure (Brandon, 2026-12-02: copy only, no free continue).
     public static class AdRetry
     {
-        public const string Line = "Ad not ready.\nPlease try again.";
+        public const string Line = "Ad not available";
         public const string ButtonLabel = "Retry";
         // b91: the player closed the ad early. Friendly, not an error.
         public const string SkipLine = "Watch the whole ad\nto get your branch.";

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace FlockFive.Editor
 {
     // b111: the Level 1 gift-ad softlock. No fill never loops (tutorial grants the branch, otherwise the offer closes),
-    // the X is exempt from the glove focus gate, and the unlock banner hides while the card says "Ad not ready".
+    // the X is exempt from the glove focus gate, and the unlock banner hides while the card says "Ad not available".
     public static class Build111Tests
     {
         const string Out = "/tmp/flock-five-b111-tests.txt";
@@ -31,7 +31,7 @@ namespace FlockFive.Editor
             Check("unlock banner hidden while ad not ready", app.Contains("if (!(AdRetry.Active && !AdRetry.Skipped))"), "");
             AdRetry.ResetForTests();
             AdRetry.NoteFail("no fill");
-            Check("not-ready copy unchanged", AdRetry.CurrentLine == AdRetry.Line, AdRetry.Reason);
+            Check("unavailable copy is the retry line", AdRetry.CurrentLine == AdRetry.Line && AdRetry.Line == "Ad not available", AdRetry.Reason);
             AdRetry.ResetForTests();
         }
     }

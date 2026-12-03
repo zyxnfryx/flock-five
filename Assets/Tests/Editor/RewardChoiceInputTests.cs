@@ -79,7 +79,7 @@ namespace FlockFive.Editor
             string dog = dogAt >= 0 && dogEnd > dogAt ? choice.Substring(dogAt, dogEnd - dogAt) : "";
             Check("watchdog-does-not-auto-collect",
                 dog.Contains("RewardChoiceInput.Watchdog(") && dog.IndexOf("_rewardChoice = 2", System.StringComparison.Ordinal) < 0,
-                "idle miss returns to the card");
+                "idle miss stays on the card, courtesy 2x is applied in ApplyWatchEnd");
             Check("miss-line-is-on-the-card",
                 choice.Contains("DrawRewardAdMiss(") && choice.Contains("RewardChoiceInput.AdUnavailableLine"),
                 "no second dialog");
@@ -91,19 +91,19 @@ namespace FlockFive.Editor
         static void CheckWatchFail(System.Action<string, bool, string> check)
         {
             string line = RewardChoiceInput.AdUnavailableLine;
-            check("ad-unavailable-words", line == "Ad not available", line);
+            check("ad-unavailable-words", line == "Ad not available, this one's on me", line);
             check("ad-unavailable-not-a-prompt",
                 line.IndexOf("tap", System.StringComparison.OrdinalIgnoreCase) < 0
                 && line.IndexOf("continue", System.StringComparison.OrdinalIgnoreCase) < 0,
                 line);
 
             var miss = RewardChoiceInput.FinishWatch(false);
-            check("no-fill-stays-on-card",
-                miss.Stay && miss.Unavailable && !miss.PayDouble && !miss.SkipInterstitial && !miss.Waiting,
-                "1x is not collected, interstitial is not skipped");
+            check("no-fill-pays-2x-stays-on-card",
+                miss.Stay && miss.Unavailable && miss.PayDouble && !miss.SkipInterstitial && !miss.Waiting,
+                "courtesy 2x, interstitial is not skipped");
             var skipped = RewardChoiceInput.FinishWatch(false);
-            check("cancelled-show-stays-on-card",
-                skipped.Stay && !skipped.SkipInterstitial && !skipped.PayDouble, "same as no fill");
+            check("cancelled-show-pays-2x-stays-on-card",
+                skipped.Stay && skipped.PayDouble && !skipped.SkipInterstitial, "same as no fill");
             var earned = RewardChoiceInput.FinishWatch(true);
             check("earned-pays-2x",
                 earned.PayDouble && earned.SkipInterstitial && !earned.Stay && !earned.Unavailable,
@@ -117,14 +117,14 @@ namespace FlockFive.Editor
             var early = RewardChoiceInput.Watchdog(false, 0.4f, 1f, false);
             check("watchdog-waits-inside-the-window", early.Waiting && !early.Stay, "idle");
             var timed = RewardChoiceInput.Watchdog(false, RewardChoiceInput.WatchIdleSec, RewardChoiceInput.WatchMinSec, false);
-            check("watchdog-timeout-is-a-miss",
-                !timed.Waiting && timed.Stay && timed.Unavailable && !timed.PayDouble && !timed.SkipInterstitial,
-                "does not collect");
+            check("watchdog-timeout-pays-2x-stays",
+                !timed.Waiting && timed.Stay && timed.Unavailable && timed.PayDouble && !timed.SkipInterstitial,
+                "courtesy 2x, interstitial is not skipped");
             var timedEarn = RewardChoiceInput.Watchdog(false, RewardChoiceInput.WatchIdleSec, RewardChoiceInput.WatchMinSec, true);
             check("watchdog-timeout-with-earn-pays",
                 timedEarn.PayDouble && timedEarn.SkipInterstitial && !timedEarn.Stay, "earned during the wait");
 
-            foreach (var size in new[] { new Vector2(820f, 1180f), new Vector2(402f, 874f), new Vector2(412f, 892f) })
+            foreach (var size in new[] { new Vector2(820f, 1180f), new Vector2(402f, 874f), new Vector2(412f, 892f), new Vector2(360f, 780f) })
             {
                 var face = new Rect(size.x * 0.12f, size.y * 0.22f, size.x * 0.76f, size.y * 0.22f);
                 var lay = FlockFiveApp.LayoutRewardChoice(face, size.x, size.y, true);
@@ -136,7 +136,26 @@ namespace FlockFive.Editor
                 check(tag + "-clear-of-buttons",
                     !band.Overlaps(lay.Primary) && !band.Overlaps(lay.Secondary),
                     "line " + band.yMax.ToString("0") + " button " + lay.Primary.y.ToString("0"));
+                var st = new GUIStyle(GUI.skin.label)
+                {
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = true
+                };
+                bool fits = false;
+                int used = 0;
+                float usedH = 0f;
+                for (int sizePt = 22; sizePt >= 11 && !fits; sizePt--)
+                {
+                    st.fontSize = sizePt;
+                    usedH = st.CalcHeight(new GUIContent(line), band.width);
+                    used = sizePt;
+                    if (usedH <= band.height * 0.98f) fits = true;
+                }
+                check(tag + "-line-paints", fits,
+                    "font " + used + " h " + usedH.ToString("0.0") + " band " + band.width.ToString("0") + "x" + band.height.ToString("0"));
             }
+            check("freeze-retry-line", AdRetry.Line == "Ad not available", AdRetry.Line);
         }
 
         static void CheckCard(string tag, float w, float h, System.Action<string, bool, string> check)
