@@ -100,13 +100,10 @@ namespace FlockFive.Editor
                         .Append(" cap ").Append(cap).Append(" rows ").Append(rows).Append(" textH ").Append(textH.ToString("0.0"))
                         .Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
                     float inkBottom = FlockFiveApp.PokerLogoInkBottom(f.W, f.H, safe);
-                    float padPx = FlockFiveApp.TipTextPad(f.W, f.H, safe, "poker.hold");
-                    var words = new Rect(hold.x + padPx, hold.y, FlockFiveApp.PokerHoldInner(f.W, f.H, safe, hold), hold.height);
-                    bool textOffTrophy = trophy.width < 2f || !hold.Overlaps(trophy) || words.xMax <= trophy.xMin - FlockFiveApp.PokerHoldGap * s + 0.5f;
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
-                        && !hold.Overlaps(chrome.PayTab) && textOffTrophy
+                        && !hold.Overlaps(chrome.PayTab)
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
                         && hold.yMin >= inkBottom + FlockFiveApp.PokerHoldGap * s - 0.5f
                         && sized;
@@ -139,6 +136,13 @@ namespace FlockFive.Editor
             Check("page-and-paint-share-the-row",
                 app.Contains("float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);")
                 && app.Contains("=> PokerFanRestFor(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, fanIndex, fanCount, row, bump);"), "");
+            // Brandon 2026-12-03: the tip paints in front of the achievements chip it may overlap.
+            int chipAt = app.IndexOf("if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);", System.StringComparison.Ordinal);
+            int tipAt = app.IndexOf("DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);", System.StringComparison.Ordinal);
+            int payAt = app.IndexOf("DrawPokerPayTable(below, s);", System.StringComparison.Ordinal);
+            Check("hold-tip-paints-in-front-of-the-achievements-chip",
+                chipAt > 0 && tipAt > chipAt && payAt > tipAt
+                && app.IndexOf("DrawPokerFivesChip(", chipAt + 10, System.StringComparison.Ordinal) < 0, "");
             if (fail > 0) throw new System.Exception("poker-hold-tip " + fail);
         }
     }

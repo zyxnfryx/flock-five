@@ -226,14 +226,8 @@ namespace FlockFive
             float pad = TipTextPad(w, h, safe, "poker.hold");
             float left = plate.x + pad;
             float right = plate.xMax - pad;
-            float s = DeviceFit.Ui(w, h);
-            var chrome = LayoutPokerChrome(w, h, safe, s);
-            var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
-            if (trophy.width > 2f && plate.Overlaps(trophy))
-            {
-                float clip = trophy.xMin - PokerHoldGap * s;
-                if (clip < right) right = clip;
-            }
+            // The tip paints in front of the achievements chip, so its words may cross the trophy
+            // (Brandon 2026-12-03); nothing clips the text box any more.
             float inner = right - left;
             if (inner < 48f) inner = 48f;
             return inner;

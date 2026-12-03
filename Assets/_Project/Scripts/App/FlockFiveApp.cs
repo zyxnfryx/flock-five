@@ -16932,6 +16932,10 @@ namespace FlockFive
                 TitleBottom = below,
                 LogoClear = Mathf.Max(below, halo.yMax)
             };
+            // The achievements chip paints before the tutorial tip so a full-width hold tip, which
+            // may cross the trophy, sits in front of it (Brandon 2026-12-03). PAY TABLE and the
+            // open board stay on top: the tip never overlaps them.
+            if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);
             DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);
             DrawPokerDealHint(s, rowBox, betR, actR);
             DrawPokerBackHint(s, back, rowBox, below);
@@ -16941,7 +16945,6 @@ namespace FlockFive
             if (_pokerStamp) DrawPokerStampCeremony(s);
             else
             {
-                DrawPokerFivesChip(PokerPayTabRect(below, s), s);
                 DrawPokerPayTable(below, s);
                 DrawPokerFivesBoard(s);
             }
