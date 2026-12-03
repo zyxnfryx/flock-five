@@ -199,11 +199,23 @@ namespace FlockFive
             return px;
         }
 
-        // Word on the swirl. Same formula as the 28b6afaf Restart label.
-        public static int RestartWordPx(float uiScale)
+        // Bold "Restart" runs about 3.45 em (R .72, e/s/a .56, r .39, t .33).
+        public const float RestartWordEm = 3.45f;
+
+        // b125 (build 124, live iPhone 1206x2622): "restart button is not readable, looks clipped".
+        // The 28b6afaf label was 9 px times a scale capped at 1.15, so a native-pixel phone drew
+        // a 10 px word on a 180 px button. The word is now sized from the button like HomeWordPx,
+        // and no wider than the plate.
+        public static int RestartWordPx(float buttonSide)
         {
-            return Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(uiScale, 1.15f)));
+            int px = HomeWordPx(buttonSide);
+            int wide = Mathf.FloorToInt((buttonSide * 0.94f - 2f) / RestartWordEm);
+            if (px > wide) px = wide;
+            return Mathf.Max(8, px);
         }
+
+        // Outline ring for the Restart word. One pixel at point sizes, thicker on native pixels.
+        public static int RestartWordRing(int px) => Mathf.Max(1, Mathf.RoundToInt(px * 0.07f));
 
         static Rect SpriteBox(Rect button, float texW, float texH, float scale)
         {
@@ -261,9 +273,9 @@ namespace FlockFive
 
         // Lower edge of the seat. Same LowerCenter anchor as the 28b6afaf label.
         // The larger swirl is painted first, so this word stays readable on it.
-        public static Rect RestartWordRect(Rect button, float uiScale)
+        public static Rect RestartWordRect(Rect button)
         {
-            int px = RestartWordPx(uiScale);
+            int px = RestartWordPx(button.height);
             return new Rect(button.x, button.yMax - px, button.width, px);
         }
 

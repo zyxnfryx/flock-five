@@ -29,6 +29,7 @@ namespace FlockFive.Editor
 
             Reminder(Check);
             Corners(Check);
+            NativeRestartWord(Check);
             Hud(Check);
             Pig(Check);
             HiveGround(Check);
@@ -120,6 +121,42 @@ namespace FlockFive.Editor
 
         // Point windows Brandon named. Safe top / bottom match the device table.
         // Phone seats are 44 pt. 820 keeps its previous size. Padding matches the hive.
+        // b125 (build 124, live iPhone 1206x2622): the Restart word read 10 px on a 135 px seat.
+        // The seat sides are the 44 pt phone seats times 3 (1206x2622, 1179x2556, 1080x2400 at k 3),
+        // plus the point seats. The word fits the plate and grows with it.
+        static void NativeRestartWord(System.Action<string, bool, string> Check)
+        {
+            var points = new[] { 45.14f, 47.25f, 44.00f, 84.44f };
+            var tags = new[] { "402", "412", "360", "820" };
+            bool ok = true;
+            string why = "";
+            for (int i = 0; i < points.Length; i++)
+            {
+                float side = points[i];
+                int px = CornerAnchor.RestartWordPx(side);
+                int old = Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(DeviceFit.Ui(402f, 874f), 1.15f)));
+                bool fits = px * CornerAnchor.RestartWordEm + 2f <= side * 0.94f + 0.01f;
+                bool grows = px >= old;
+                why += tags[i] + " " + px + (fits ? "" : " WIDE") + (grows ? "" : " SMALL") + "; ";
+                ok &= fits && grows;
+                if (i < 3)
+                {
+                    float nat = side * 3f;
+                    int npx = CornerAnchor.RestartWordPx(nat);
+                    bool nfits = npx * CornerAnchor.RestartWordEm + 2f <= nat * 0.94f + 0.01f;
+                    bool nbig = npx >= px * 2;
+                    var seat = new Rect(0f, 0f, nat, nat);
+                    var word = CornerAnchor.RestartWordRect(seat);
+                    bool onSeat = seat.Contains(word.center) && Mathf.Abs(word.height - npx) <= 0.05f;
+                    why += "x3 " + npx + (nfits ? "" : " WIDE") + (nbig ? "" : " SMALL") + (onSeat ? "" : " OFFSEAT") + "; ";
+                    ok &= nfits && nbig && onSeat;
+                }
+            }
+            Check("restart-word-native-iphone", ok, why);
+            Check("restart-word-ring-scales", CornerAnchor.RestartWordRing(11) == 1 && CornerAnchor.RestartWordRing(27) == 2,
+                "ring 11->" + CornerAnchor.RestartWordRing(11) + " 27->" + CornerAnchor.RestartWordRing(27));
+        }
+
         static void Corners(System.Action<string, bool, string> Check)
         {
             var devs = new[]
@@ -179,16 +216,19 @@ namespace FlockFive.Editor
                     var restartOld = CornerAnchor.RestartIconAt28(restart);
                     CornerAnchor.HomeMark(home, out var homeIcon, out var homeWord);
                     var restartIcon = CornerAnchor.RestartIcon(restart);
-                    var restartWord = CornerAnchor.RestartWordRect(restart, sc);
+                    var restartWord = CornerAnchor.RestartWordRect(restart);
                     int homePx = Mathf.Clamp(Mathf.RoundToInt(home.height * 0.30f), 13, 28);
                     if (homePx > 12) homePx -= 1;
-                    int restartPx = Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(sc, 1.15f)));
+                    // b125: sized from the button like Home (Brandon, build 124: "restart button is not
+                    // readable, looks clipped"), no wider than the plate.
+                    int restartPx = Mathf.Min(homePx, Mathf.FloorToInt((restart.height * 0.94f - 2f) / CornerAnchor.RestartWordEm));
+                    restartPx = Mathf.Max(8, restartPx);
                     bool bigger = homeIcon.width > homeOld.width + 0.5f
                         && homeIcon.height > homeOld.height + 0.5f
                         && restartIcon.width > restartOld.width + 0.5f
                         && restartIcon.height > restartOld.height + 0.5f;
                     bool sameText = CornerAnchor.HomeWordPx(home.height) == homePx
-                        && CornerAnchor.RestartWordPx(sc) == restartPx
+                        && CornerAnchor.RestartWordPx(restart.height) == restartPx
                         && Mathf.Abs(homeWord.height - homePx) <= 0.05f
                         && Mathf.Abs(restartWord.height - restartPx) <= 0.05f;
                     bool onPlate = home.Contains(homeWord.center) && restart.Contains(restartWord.center)
