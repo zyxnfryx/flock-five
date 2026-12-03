@@ -14323,7 +14323,7 @@ namespace FlockFive
             return px;
         }
 
-        static void StampBannerText(Rect r, string text, GUIStyle st, float alpha, bool bold, int outlinePx = -1)
+        static void StampBannerText(Rect r, string text, GUIStyle st, float alpha, bool bold, int outlinePx = -1, bool evenFade = false)
         {
             if (st == null || string.IsNullOrEmpty(text) || alpha < 0.04f) return;
             var prev = st.fontStyle;
@@ -14340,11 +14340,11 @@ namespace FlockFive
                 float gh = CaptionLayout.BlankRowH(st) * CaptionLayout.GapKeepFor(text);
                 float top = r.center.y - (h1 + gh + h2) * 0.5f;
                 var white = new Color(1f, 1f, 1f, alpha);
-                StampOutlined(new Rect(r.x, top, r.width, h1), head, st, white, 0, ring);
-                StampOutlined(new Rect(r.x, top + h1 + gh, r.width, h2), rest, st, white, 0, ring);
+                StampOutlined(new Rect(r.x, top, r.width, h1), head, st, white, 0, ring, 0.04f, evenFade);
+                StampOutlined(new Rect(r.x, top + h1 + gh, r.width, h2), rest, st, white, 0, ring, 0.04f, evenFade);
             }
             else
-                StampOutlined(r, text, st, new Color(1f, 1f, 1f, alpha), 0, ring);
+                StampOutlined(r, text, st, new Color(1f, 1f, 1f, alpha), 0, ring, 0.04f, evenFade);
             st.fontStyle = prev;
         }
 
@@ -14496,6 +14496,21 @@ namespace FlockFive
 
         // Solid disc of integer offsets from one snapped origin. Cached per radius.
         // The cached GUIContent is the only text object; the loop allocates nothing.
+        // The rim is n overlapping stamps. At alpha a each, the overlap builds toward
+        // solid black while the fill stays at a, so a fading tip read as dark type on a
+        // faint plate (live build 124, "Crowns with crowns...": "This tooltip looks
+        // inverted"). Per-stamp alpha 1 - (1 - a)^(1/n) builds back to about a.
+        // At a = 1 it is 1, so a settled tip paints exactly as before.
+        public static float RimStampAlpha(float a, float px)
+        {
+            a = Mathf.Clamp01(a);
+            if (a >= 0.999f) return 1f;
+            int rad = LabelRim.Radius(px);
+            int n = rad > 0 ? LabelRim.Count(rad) : 1;
+            if (n <= 1) return a;
+            return 1f - Mathf.Pow(1f - a, 1f / n);
+        }
+
         static void Rim(LabelRim.Seat seat, GUIContent text, GUIStyle st, float px)
         {
             int rad = LabelRim.Radius(px);
@@ -14508,20 +14523,20 @@ namespace FlockFive
             }
         }
 
-        static void StampOutlined(Rect r, string text, GUIStyle st, Color fill, int whitePx, int blackPx, float minA = 0.04f)
+        static void StampOutlined(Rect r, string text, GUIStyle st, Color fill, int whitePx, int blackPx, float minA = 0.04f, bool evenFade = false)
         {
             float a = Mathf.Clamp01(fill.a * _imGuiFade);
             if (a < minA) return;
             var body = RimContent(text);
             var seat = LockSeat(r);
             var ro = CardArt.RimOuter;
-            ro.a = a;
+            ro.a = evenFade ? RimStampAlpha(a, whitePx + blackPx) : a;
             Paint(st, ro);
             Rim(seat, body, st, whitePx + blackPx);
             if (whitePx > 0)
             {
                 var ri = CardArt.RimInner;
-                ri.a = a;
+                ri.a = evenFade ? RimStampAlpha(a, whitePx) : a;
                 Paint(st, ri);
                 Rim(seat, body, st, whitePx);
             }

@@ -179,7 +179,8 @@ namespace FlockFive
             if (size > gutter) size = gutter;
             float clear = right - feeder;
             if (clear < 0f) clear = 0f;
-            float tap = Mathf.Max(MinTapPx(0f), MinTapPx(Screen.dpi));
+            // A tip laying out in points (TipPill.Evaluating > 1) reads the dpi in points too.
+            float tap = Mathf.Max(MinTapPx(0f), MinTapPx(Screen.dpi / Mathf.Max(1, TipPill.Evaluating)));
             if (size < tap) size = tap < clear ? tap : clear;
             if (size > vert) size = vert;
             if (size < 0f) size = 0f;
