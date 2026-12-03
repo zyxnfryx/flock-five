@@ -6158,7 +6158,22 @@ namespace FlockFive
                 y = PhoneGardenBandY(fieldW, fieldH, safe, band.height, floor);
             if (y < 4f) y = 4f;
             if (y + band.height > floor) y = Mathf.Max(4f, floor - band.height);
+            if (spot == "home.poker")
+                return TipPill.Snap(PhoneHomePokerPlate(band, y, fieldH));
             return TipPill.Snap(new Rect(band.x, y, band.width, band.height));
+        }
+
+        // b125 (Brandon, build 124 live iPhone: "the bird does not perch"): the 3-row band at the
+        // DEAL-square seat covered Goldie's perched body and nameplate on every phone (1206x2622:
+        // plate top 1587, her body bottom 1674), so she circled through the poker home lesson.
+        // "You earned coins! / Tap poker to bet them." is two authored rows at the class cap, so
+        // this plate is the 2-row class height, trimmed from the top. Its bottom stays where the
+        // band ends (4 px above the DEAL square) and the face stays at the class cap.
+        public static Rect PhoneHomePokerPlate(Rect band, float y, float fieldH)
+        {
+            float cls = TipPill.Height(fieldH);
+            if (cls >= band.height) return new Rect(band.x, y, band.width, band.height);
+            return new Rect(band.x, y + band.height - cls, band.width, cls);
         }
 
         // Low, under the gift wood, over the hive. The hive may show through.

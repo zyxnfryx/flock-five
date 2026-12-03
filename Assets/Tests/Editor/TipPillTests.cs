@@ -320,9 +320,13 @@ namespace FlockFive.Editor
                         bool wideOk = wide <= content + 0.5f;
                         bool sized = drawPx == cap;
                         // Phones: at most three rows in the fixed band. iPad: at most two in the pill.
+                        // b125 (changed): the phone home.poker plate is the 2-row class height (Goldie perches
+                        // in the poker home lesson), so its lines must fit two rows in that height.
+                        bool pokerHome = phone && spot == "home.poker";
+                        if (pokerHome) rowCap = 2;
                         bool tall = phone
                             ? rows >= 1 && rows <= rowCap
-                                && Mathf.Abs(pill.height - TipPill.PhoneBandHeight(fieldH)) < 0.6f
+                                && Mathf.Abs(pill.height - (pokerHome ? TipPill.Height(fieldH) : TipPill.PhoneBandHeight(fieldH))) < 0.6f
                             : rows >= 1 && rows <= rowCap && pill.height + 0.5f >= (rows <= 2 ? klass.height : need);
                         bool orphan = TipPill.OrphanLine(shown);
                         if (wideOk && wholeWords && sized && tall && !orphan) continue;
@@ -485,6 +489,10 @@ namespace FlockFive.Editor
                         // band does not fit under the PAY TABLE / trophy cluster. poker-hold-tip owns
                         // its size there (readable cap, the line fits the plate).
                         if (id == "poker.hold" && !FlockFiveApp.PokerHoldBandFits(fieldW, fieldH, safe, need)) continue;
+                        // b125 (changed): on phones the home.poker plate is the 2-row class height, trimmed from
+                        // the top with its bottom kept above DEAL, so Goldie's perched body and nameplate stay clear
+                        // (Brandon 2026-11-29: the band stays off Goldie). Was: the 3-row band height.
+                        if (id == "home.poker" && TipPill.PhoneField(fieldW)) need = TipPill.Height(fieldH);
                         if (tall.height + 0.5f >= need) continue;
                         same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                             .Append(" short ").Append(tall.height.ToString("0"))
@@ -529,8 +537,9 @@ namespace FlockFive.Editor
                         var wrapPlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, wrapSpot[w]);
                         bool ipadWrap = winW == 820 && FlockFiveApp.IpadHomeTip(wrapSpot[w]);
                         bool phoneWrap = TipPill.PhoneField(fieldW);
+                        // b125 (changed): home.poker is the 2-row class height on phones (see "short" above).
                         int wrapH = phoneWrap
-                            ? TipPill.PhoneBandHeight(fieldH)
+                            ? (wrapSpot[w] == "home.poker" ? TipPill.Height(fieldH) : TipPill.PhoneBandHeight(fieldH))
                             : ipadWrap
                                 ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
                                 : TipPill.Height(fieldH);

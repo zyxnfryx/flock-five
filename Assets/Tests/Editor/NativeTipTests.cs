@@ -92,8 +92,11 @@ namespace FlockFive.Editor
                             || Mathf.Abs(native.width - pt.width * k) > 0.5f || Mathf.Abs(native.height - pt.height * k) > 0.5f)
                             bad.Append(tag).Append(" native ").Append(native).Append(" != 3x points ").Append(pt).Append("; ");
                         // Full-width phone band: x 14 pt, width W - 28 pt, 3 rows high.
+                        // b125 (changed): home.poker is the 2-row class height (trimmed from the top, bottom kept)
+                        // so Goldie can perch in the poker home lesson. Was: band.height for every spot.
+                        float wantH = spot == "home.poker" ? TipPill.Height(hPt) : band.height;
                         if (Mathf.Abs(native.x - band.x * k) > 0.5f || Mathf.Abs(native.width - band.width * k) > 0.5f
-                            || Mathf.Abs(native.height - band.height * k) > 0.5f)
+                            || Mathf.Abs(native.height - wantH * k) > 0.5f)
                             bad.Append(tag).Append(" not the phone band ").Append(native).Append(" band ").Append(band).Append(" x").Append(k).Append("; ");
                         if (native.xMin < -0.5f || native.xMax > f.W + 0.5f || native.yMin < -0.5f || native.yMax > f.H + 0.5f)
                             bad.Append(tag).Append(" off screen ").Append(native).Append("; ");
