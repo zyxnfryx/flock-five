@@ -15374,7 +15374,7 @@ namespace FlockFive
                 _avatarBlock[n++] = _avatarRenameR;
             bool line = _hiveIntroLive || _pokerIntroLive || (_dailyIntroLive && !_dailyOpen && !_dailyAskOpen);
             if (line)
-                _avatarBlock[n++] = CoachPanelRect(SplashIntroBand(s));
+                _avatarBlock[n++] = HomeIntroTipRect(s);
             if (_welcomeOpen && n < _avatarBlock.Length)
             {
                 WelcomeLayout(s, out var card, out _, out _, out _, out _);
@@ -15393,6 +15393,18 @@ namespace FlockFive
             if (n < _avatarBlock.Length && HomeGloveBox(s, out var glove))
                 _avatarBlock[n++] = glove;
             return n;
+        }
+
+        // b125 (Brandon, build 124 live iPhone): "the bird does not perch after initial create."
+        // The yield blocked the pre-b124 intro seat (SplashIntroBand), which is no longer painted.
+        // At 1206x2622 its padded panel ended at y 1443 and the twig seat is y 1441, so every seat
+        // was hit and Goldie circled through the Daily, poker and hive lessons. She now yields to
+        // the plate that is painted for the live intro (TipFrame of its spot).
+        Rect HomeIntroTipRect(float s)
+        {
+            string spot = _pokerIntroLive ? "home.poker" : _dailyIntroLive ? "home.daily" : "home.anchored";
+            var r = TipFrame(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, spot);
+            return r.width > 2f && r.height > 2f ? r : CoachPanelRect(SplashIntroBand(s));
         }
 
         Vector2 AvatarTutorLook(float s)

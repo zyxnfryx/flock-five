@@ -74,6 +74,33 @@ namespace FlockFive.Editor
                 && src.Contains("CoachTapAt(HomeBirdPokeTarget(bird, PhoneArea.W, PhoneArea.H), plate, dt, FnAdoptTap());"), "");
             Check("greet-glove-is-painted",
                 src.Contains("if (_avatarPose == AvatarPose.GlovePointing || AdoptGreetUp())\n                DrawTutorOverlay(s);"), "");
+            // Goldie yields to the painted home plate, and that plate leaves her twig seat free.
+            string app = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
+            Check("goldie-yields-to-the-painted-plate",
+                app.Contains("_avatarBlock[n++] = HomeIntroTipRect(s);")
+                && !app.Contains("_avatarBlock[n++] = CoachPanelRect(SplashIntroBand(s));"), "");
+            var perchBad = new System.Text.StringBuilder();
+            float? keep2 = DeviceFit.TestWindow;
+            try
+            {
+                var phones = new[] { new Vector4(402, 874, 62, 34), new Vector4(360, 780, 40, 24), new Vector4(412, 915, 40, 24),
+                    new Vector4(1206, 2622, 186, 102), new Vector4(1179, 2556, 177, 102), new Vector4(1080, 2400, 120, 72) };
+                string[] spots = { "home.daily", "home.poker", "home.anchored" };
+                foreach (var f in phones)
+                {
+                    DeviceFit.TestWindow = f.x / f.y;
+                    var safe = new Rect(0f, f.w, f.x, f.y - f.z - f.w);
+                    var goldie = FlockFiveApp.HomeGoldieRect(f.x, f.y, safe);
+                    foreach (var sp in spots)
+                    {
+                        var plate = FlockFiveApp.TipFrame(f.x, f.y, safe, sp);
+                        if (goldie.width > 2f && plate.Overlaps(goldie))
+                            perchBad.Append((int)f.x).Append(" ").Append(sp).Append(" ").Append(plate).Append(" goldie ").Append(goldie).Append("; ");
+                    }
+                }
+            }
+            finally { DeviceFit.TestWindow = keep2; }
+            Check("home-lesson-plates-leave-the-twig", perchBad.Length == 0, perchBad.ToString());
             if (fail > 0) throw new System.Exception("home-glove-bird " + fail);
         }
     }
