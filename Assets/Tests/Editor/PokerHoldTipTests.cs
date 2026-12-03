@@ -24,6 +24,11 @@ namespace FlockFive.Editor
             new Field { Tag = "1080x2400", W = 1080, H = 2400, Top = 120, Bot = 72 },
             new Field { Tag = "664x1180", W = 664, H = 1180, Top = 24, Bot = 20 },
             new Field { Tag = "820x1180", W = 820, H = 1180, Top = 24, Bot = 20 },
+            // No safe insets (the editor harness stills): same rules.
+            new Field { Tag = "1206x2622-flat", W = 1206, H = 2622, Top = 0, Bot = 0 },
+            new Field { Tag = "1179x2556-flat", W = 1179, H = 2556, Top = 0, Bot = 0 },
+            new Field { Tag = "1080x2400-flat", W = 1080, H = 2400, Top = 0, Bot = 0 },
+            new Field { Tag = "402x874-flat", W = 402, H = 874, Top = 0, Bot = 0 },
         };
 
         public static void Run()
@@ -43,6 +48,7 @@ namespace FlockFive.Editor
             var cover = new System.Text.StringBuilder();
             var info = new System.Text.StringBuilder();
             var model = new System.Text.StringBuilder();
+            var shrunk = new System.Text.StringBuilder();
             try
             {
                 foreach (var f in Fields)
@@ -61,14 +67,31 @@ namespace FlockFive.Editor
                         .Append(" draw ").Append(draw).Append(" table ").Append(table).Append("; ");
                     // The old bet-step seat covers the painted fan; the hold step must not.
                     if (table.Overlaps(paint)) model.Append(f.Tag).Append(" ");
-                    // Off the cards, DRAW, the Back medal and the coin balance. Full class height.
+                    // Brandon, 2026-11-29: off the logo (wordmark and halo), PAY TABLE, the trophy,
+                    // the painted fan and held row, DRAW, the Back medal and the coin balance.
+                    float s = DeviceFit.Ui(f.W, f.H);
+                    var trophy = FlockFiveApp.PokerFivesIconBox(chrome.PayTab, s, f.W);
+                    float logoTop = FlockFiveApp.PokerHoldTop(f.W, f.H, safe);
+                    float room = paint.yMin - FlockFiveApp.PokerHoldGap * s - logoTop;
+                    float small = FlockFiveApp.PokerHoldSmallHeight(f.W, f.H);
+                    // Full class height when the gap holds it; otherwise the two-row class plate.
+                    bool full = Mathf.Abs(hold.height - table.height) < 0.5f;
+                    bool sized = room >= table.height - 0.5f ? full : Mathf.Abs(hold.height - small) < 1.5f;
+                    if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.height.ToString("0")).Append(" of ").Append(table.height.ToString("0")).Append(" ");
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
+                        && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
+                        && !hold.Overlaps(chrome.PayTab) && !hold.Overlaps(trophy)
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
-                        && Mathf.Abs(hold.height - table.height) < 0.5f && Mathf.Abs(hold.width - table.width) < 0.5f;
+                        && sized && Mathf.Abs(hold.width - table.width) < 0.5f;
+                    info.Append(" logoTop ").Append(logoTop.ToString("0.0")).Append(" room ").Append(room.ToString("0.0"))
+                        .Append(" small ").Append(small.ToString("0.0")).Append(" pay ").Append(chrome.PayTab)
+                        .Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
-                            .Append(" draw ").Append(draw).Append(" top ").Append(top.ToString("0.0")).Append("; ");
+                            .Append(" draw ").Append(draw).Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy)
+                            .Append(" halo ").Append(chrome.Halo).Append(" title ").Append(chrome.Title)
+                            .Append(" top ").Append(top.ToString("0.0")).Append(" sized ").Append(sized).Append("; ");
                 }
             }
             finally
@@ -76,7 +99,8 @@ namespace FlockFive.Editor
                 DeviceFit.TestWindow = keep;
             }
             Debug.Log("[poker-hold-tip] INFO " + info);
-            Check("hold-tip-off-the-painted-fan-held-row-and-draw", cover.Length == 0, cover.ToString());
+            Check("hold-tip-off-the-logo-pay-table-trophy-fan-and-draw", cover.Length == 0, cover.ToString());
+            Debug.Log("[poker-hold-tip] INFO shorter plate at: " + (shrunk.Length > 0 ? shrunk.ToString() : "none"));
             Check("poker-table-seat-would-cover-the-fan-somewhere", model.Length > 0, "sizes " + model);
 
             string app = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");

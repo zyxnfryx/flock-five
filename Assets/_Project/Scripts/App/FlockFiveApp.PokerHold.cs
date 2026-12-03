@@ -81,24 +81,39 @@ namespace FlockFive
             return top + PokerCapClearGap * s;
         }
 
-        // The hold plate. Measured at 402x874 (and 3x at 1206x2622): the held row starts under the
-        // trophy and the fan ends 27 pt above DRAW, so no full-class plate fits between the cards
-        // and the pay table, or between the cards and DRAW. The plate keeps its full class
-        // height and seats in the gap between the Back medal / coin row and the painted cards:
-        // it covers the FLOCK FIVE POKER logo, PAY TABLE and the trophy for this one step
-        // (Back and the pay table are held while a dealt hand is unresolved). Centered in that gap.
+        // The hold plate. Brandon, 2026-11-29: the phone band may not cover the logo, the cards,
+        // BET/DEAL/DRAW, the rail icons or the coins. Round 2 seated it under Back and the coins,
+        // over the FLOCK FIVE POKER logo and PAY TABLE; it now seats in the open space between the
+        // logo / PAY TABLE / trophy cluster (PokerHoldTop) and the painted fan (PokerHoldPaint),
+        // centered there. If the full 3-row band does not fit that gap, the plate drops to the
+        // two-row class plate (the line wraps to two rows at full width, same text cap), and only
+        // if even that does not fit does it shrink to the gap.
         public static Rect PokerHoldSeat(float w, float h, Rect safe, Rect plate)
         {
             if (safe.width < 2f || safe.height < 2f)
                 safe = new Rect(0f, 0f, w, h);
             float s = DeviceFit.Ui(w, h);
-            float top = PokerHoldCeil(w, h, safe);
+            float top = PokerHoldTop(w, h, safe);
             var paint = PokerHoldPaint(w, h, safe);
             float bottom = paint.height > 2f ? paint.yMin - PokerHoldGap * s : plate.yMax;
             float room = bottom - top;
-            float y = room >= plate.height ? top + (room - plate.height) * 0.5f : bottom - plate.height;
-            if (y < 4f) y = 4f;
-            return new Rect(plate.x, y, plate.width, plate.height);
+            float ph = plate.height;
+            if (room < ph)
+            {
+                float small = PokerHoldSmallHeight(w, h);
+                ph = room >= small ? small : Mathf.Max(room, 1f);
+            }
+            float y = top + Mathf.Max(0f, room - ph) * 0.5f;
+            return new Rect(plate.x, y, plate.width, ph);
+        }
+
+        // The two-row class plate at this field, in the field's own pixels.
+        public static float PokerHoldSmallHeight(float w, float h)
+        {
+            int k = TipPill.PointScale(w, h);
+            float ptH = h / k;
+            float rows = Mathf.Max(TipPill.Height(ptH), TipPill.TwoLineBlock(TipPill.Cap(ptH)) + 8f);
+            return rows * k;
         }
 
         // Under the Back medal and the coin row (glow included).
