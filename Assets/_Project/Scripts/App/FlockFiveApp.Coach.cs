@@ -7146,22 +7146,30 @@ namespace FlockFive
             return gear.Contains(releaseGui);
         }
 
-        // Fingertip on the + disc, or on DEAL when the stepper is not up yet.
-        // The point is the outer rim, so the hand is not on the BET amount.
+        // b125 (Brandon, build 124): the bet-step glove points at DEAL and only DEAL.
+        // The + disc is kept clear of the hand. The + disc is aimed at only when there
+        // is no DEAL rect yet. The point is the outer rim, so the hand is not on the BET amount.
         public static Vector2 PokerBetGloveAim(Rect plus, Rect deal)
         {
-            bool dealLower = deal.width >= 8f && (plus.width < 8f || deal.yMax >= plus.yMax);
-            var button = dealLower ? deal : plus;
-            if (button.width < 4f || button.height < 4f) return button.center;
-            var other = dealLower ? plus : deal;
             float w = PhoneArea.W > 2f ? PhoneArea.W : 402f;
             float h = PhoneArea.H > 2f ? PhoneArea.H : 874f;
             var safe = PhoneArea.Safe;
             float top = safe.height > 2f ? Mathf.Max(0f, h - safe.yMax) : 0f;
             float bot = safe.height > 2f ? Mathf.Max(0f, safe.yMin) : 0f;
-            var ban = other.width > 2f ? new Rect[] { other } : null;
-            return GloveOutside(button, ban, w, h, DeviceFit.Ui(), false, top, bot);
+            return PokerBetGloveAim(plus, deal, w, h, top, bot, DeviceFit.Ui());
         }
+
+        public static Vector2 PokerBetGloveAim(Rect plus, Rect deal, float w, float h, float top, float bot, float s)
+        {
+            bool onDeal = deal.width >= 8f;
+            var button = onDeal ? deal : plus;
+            if (button.width < 4f || button.height < 4f) return button.center;
+            var ban = onDeal && plus.width > 2f ? new Rect[] { plus } : null;
+            return GloveOutside(button, ban, w, h, s, false, top, bot);
+        }
+
+        // What the bet-step glove taps: DEAL whenever there is one.
+        public static Rect PokerBetGloveTap(Rect plus, Rect deal) => deal.width >= 8f ? deal : plus;
 
         // Bold advance in ems. Uppercase is wider than lowercase; a space is a third of an em.
         public static float UpgradeGlyphEm(char c)
