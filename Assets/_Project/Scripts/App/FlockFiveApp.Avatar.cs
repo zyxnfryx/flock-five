@@ -1271,8 +1271,6 @@ namespace FlockFive
             float minTop = SplashTitleHalo().yMax + 14f * s;
             var flower = FlowerPlayRect();
             float botLimit = flower.yMin - 8f * s;
-            AvatarChannel(s, out float chanL, out float chanR);
-            float bleed = SplashRailSize() * 0.55f;
             int kits = AvatarKitChoices();
             float gap = 10f * s;
             float lineH = 36f * s;
@@ -1302,9 +1300,13 @@ namespace FlockFive
                 if (kits > 0) innerH += gap + kitH;
                 innerH += pad;
             }
+            // Brandon, 2026-12-03 (live iPhone build 124): "this popup should be OK to cover the
+            // screen and be centered". The rail channel put the card off center whenever the right
+            // side held the coin row and the left did not, so the card now centers in the screen
+            // gutters and may cover the rails and the coins.
             var fit = FitAvatarNameCard(
                 PhoneArea.W, PhoneArea.Safe.xMin, PhoneArea.Safe.xMax, s,
-                chanL - bleed, chanR + bleed, StandardPopupWidth(s), hang.x);
+                0f, PhoneArea.W, StandardPopupWidth(s), hang.x);
             float x = fit.InnerX;
             float innerW = fit.InnerW;
             float y = top + Mathf.Max(0f, (room - innerH) * 0.22f);
