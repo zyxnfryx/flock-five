@@ -1832,9 +1832,12 @@ namespace FlockFive
         // glove's reach past the fingertip plus the clear margin of the bird art away from
         // the body. Same fix as the first garden (GardenPokeTarget): tuck the target in by
         // that reach plus a chest overlap, so the fingertip lands on the bird.
-        // Round 2 (after-stills at 1206x2622): a 20% chest tuck still stopped the fingertip on the
-        // beak. Goldie faces left and her head and chest sit at the middle of the square, so the
-        // glove now meets the 8 px center band (the tuck is always capped there).
+        // Round 2 (after-stills at 1206x2622): the 20% tuck, and then the 8 px center band, still
+        // left the fingertip on or short of the beak. CoachTapAt seats the glove so its quad
+        // touches the target edge from outside, and the painted fingertip is the glove's reach
+        // back from that edge. The target is now a 2 px band one reach right of the bird's
+        // center: from the left the fingertip lands on the center (head and chest); from the
+        // right it lands two reaches right of center, on the back and wing.
         public const float HomeBirdChestFrac = 0.50f;
 
         // How far the pressed glove sprite reaches past its fingertip, either side.
@@ -1849,13 +1852,12 @@ namespace FlockFive
         public static Rect HomeBirdPokeTarget(Rect drawn, float playW, float playH)
         {
             if (drawn.width < 8f || drawn.height < 4f) return drawn;
-            float s = DeviceFit.Ui(playW, playH);
-            float tuck = CoachTapReach(playW, playH) + 1f + drawn.width * HomeBirdChestFrac;
-            float maxTuck = (drawn.width - 8f) * 0.5f;
-            if (maxTuck < 1f) return drawn;
-            if (tuck > maxTuck) tuck = maxTuck;
+            float reach = CoachTapReach(playW, playH);
+            float cx = drawn.center.x;
             float cy = drawn.center.y;
-            return new Rect(drawn.x + tuck, cy - 4f, Mathf.Max(8f, drawn.width - tuck * 2f), 8f);
+            float x = cx + reach - 1f;
+            if (x + 2f > drawn.xMax) x = drawn.xMax - 2f;
+            return new Rect(x, cy - 4f, 2f, 8f);
         }
 
         // The greet bird, flying or already on the twig. The glove points here.

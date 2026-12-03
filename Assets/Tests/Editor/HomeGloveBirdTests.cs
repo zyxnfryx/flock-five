@@ -30,6 +30,7 @@ namespace FlockFive.Editor
             {
                 var bad = new System.Text.StringBuilder();
                 var notCenter = new System.Text.StringBuilder();
+                var info = new System.Text.StringBuilder();
                 for (int i = 0; i < wins.Length; i++)
                 {
                     float w = wins[i].x, h = wins[i].y;
@@ -45,22 +46,28 @@ namespace FlockFive.Editor
                     float tipFromLeft = t.xMin - 0.05f - reach;
                     float tipFromRight = t.xMax + 0.05f + reach;
                     float margin = drawn.width * 0.15f;
+                    // Round 2: the target is a 2 px band one reach right of center, so the left-side
+                    // fingertip is on the bird's center. (Was: the target centered on the square.)
                     bool inside = drawn.Contains(t.center) && t.xMin >= drawn.xMin && t.xMax <= drawn.xMax
-                        && Mathf.Abs(t.center.x - drawn.center.x) < 0.5f && Mathf.Abs(t.center.y - drawn.center.y) < 0.5f;
+                        && Mathf.Abs(t.center.y - drawn.center.y) < 0.5f
+                        && Mathf.Abs(tipFromLeft - drawn.center.x) <= 1.5f
+                        && tipFromRight <= drawn.xMax;
                     // Inside the bird square, and at least a margin in unless the square is too small
                     // for the glove's reach (then the target is the 8 px center).
                     bool centered = t.width <= 8.01f;
                     bool onBody = tipFromLeft > drawn.xMin && tipFromRight < drawn.xMax
                         && (centered || (tipFromLeft >= drawn.xMin + margin - 0.5f && tipFromRight <= drawn.xMax - margin + 0.5f));
-                    // Round 2: the fingertip meets the 8 px center band at every size (head and chest),
-                    // not a 20% tuck that stopped on the beak.
+                    // Round 2: a narrow band (at most 8 px), not a 20% tuck that stopped on the beak.
                     if (!centered) notCenter.Append((int)w).Append(" target ").Append(t).Append("; ");
+                    info.Append((int)w).Append(" reach ").Append(reach.ToString("0.0")).Append(" w ").Append(drawn.width.ToString("0"))
+                        .Append(" tipL ").Append((tipFromLeft - drawn.xMin).ToString("0.0")).Append(" tipR ").Append((tipFromRight - drawn.xMin).ToString("0.0")).Append("; ");
                     if (!(inside && onBody))
                         bad.Append((int)w).Append(" drawn ").Append(drawn).Append(" target ").Append(t)
                             .Append(" reach ").Append(reach.ToString("0.0")).Append("; ");
                 }
+                Debug.Log("[home-glove-bird] INFO " + info);
                 Check("home-glove-fingertip-on-the-bird", bad.Length == 0, bad.ToString());
-                Check("home-glove-meets-the-center-band", notCenter.Length == 0, notCenter.ToString());
+                Check("home-glove-target-is-a-narrow-band", notCenter.Length == 0, notCenter.ToString());
                 var tiny = new Rect(10f, 10f, 6f, 6f);
                 Check("tiny-target-unchanged", FlockFiveApp.HomeBirdPokeTarget(tiny, 402f, 874f) == tiny, "");
             }
