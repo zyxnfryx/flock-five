@@ -117,6 +117,21 @@ namespace FlockFive.Editor
                 Check("empty safe stays symmetric",
                     Mathf.Abs(empty.EdgeL - (1179f - empty.EdgeR)) < 0.6f && empty.PlateX >= empty.EdgeL - 0.6f,
                     "edges " + empty.EdgeL.ToString("0.0") + ".." + empty.EdgeR.ToString("0.0"));
+
+                // Live build 124, iPhone 1206x2622: the coin row ate the right side of the rail
+                // channel, so the card sat left of center. Brandon, 2026-12-03: "this popup should
+                // be OK to cover the screen and be centered". The layout passes the full gutters.
+                DeviceFit.TestWindow = 1206f / 2622f;
+                float liveS = DeviceFit.Ui(1206f, 2622f);
+                float livePad = CaptionLayout.BoxPad(2622f).x;
+                var live = FlockFiveApp.FitAvatarNameCard(1206f, 0f, 1206f, liveS, 0f, 1206f, 820f, livePad);
+                Check("1206 card centered on the screen",
+                    Mathf.Abs((live.PlateX + live.PlateR) * 0.5f - 603f) < 1.5f,
+                    "plate " + live.PlateX.ToString("0.0") + ".." + live.PlateR.ToString("0.0"));
+                string avatar = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.Avatar.cs"));
+                bool gutters = avatar.IndexOf("0f, PhoneArea.W, StandardPopupWidth(s), hang.x);") >= 0
+                    && avatar.IndexOf("chanL - bleed, chanR + bleed") < 0;
+                Check("name card layout centers in the screen gutters, not the rail channel", gutters, "");
             }
             finally
             {
