@@ -142,6 +142,7 @@ namespace FlockFive.Editor
             Suite("build83c3", Build83TestsC3.Run);
             Suite("reward-film-mark", RewardFilmMarkTests.Run);
             Suite("home-rail-priority", HomeRailPriorityTests.Run);
+            Suite("poker-unlock", PokerUnlockTests.Run);
             Suite("home-polish", HomePolishTests.Run);
             Suite("inspector-262", Inspector262Tests.Run);
             Suite("build124", Build124Tests.Run);
