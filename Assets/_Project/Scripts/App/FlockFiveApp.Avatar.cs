@@ -2142,7 +2142,8 @@ namespace FlockFive
             // included. When the gap is too short to fit, the old box stands.
             if (!_adoptLive && HomePillLive(out var tipPill))
             {
-                float cap = tipPill.yMin - 4f * s - half - AvatarPlateDrop(s);
+                var keep = HomePillKeepOut(tipPill, icon, s, AvatarPlateDrop(s));
+                float cap = keep.yMin - 4f * s - half - AvatarPlateDrop(s) - 6f * s;
                 if (cap >= top) bot = Mathf.Min(bot, cap);
             }
             if (_adoptLive)

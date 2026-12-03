@@ -15370,7 +15370,7 @@ namespace FlockFive
             // bird and its nameplate used to yield to the wrong place. AvatarBody carries
             // the nameplate tail, so a seat or a circle that clears this block clears it too.
             if (n < _avatarBlock.Length && HomePillLive(out var tipPill))
-                _avatarBlock[n++] = tipPill;
+                _avatarBlock[n++] = HomePillKeepOut(tipPill, HomeBirdIcon(s), s, AvatarPlateDrop(s));
             if (n < _avatarBlock.Length && HomeGloveBox(s, out var glove))
                 _avatarBlock[n++] = glove;
             return n;
@@ -15666,6 +15666,19 @@ namespace FlockFive
             float w = Mathf.Max(icon, plateW) + pad * 2f;
             float h = icon + pad * 2f + tail;
             return new Rect(c.x - w * 0.5f, c.y - icon * 0.5f - pad, w, h);
+        }
+
+        // The painted pill, grown to cover the measured "Goldie" sign. AvatarBody carries a
+        // plain plate tail, and the sign (NameTagBox) can hang a few px lower and wider.
+        // Any bird the avatar accepts against this rect shows the sign clear of the pill.
+        public static Rect HomePillKeepOut(Rect pill, float icon, float s, float tail)
+        {
+            float padBody = 6f * s;
+            var sign = HomeGoldiePlate(Vector2.zero, icon, s);
+            float extraY = Mathf.Max(0f, sign.yMax - icon * 0.5f + 2f - (padBody + tail));
+            float bodyW = Mathf.Max(icon, AvatarPlateW(icon, s)) + padBody * 2f;
+            float extraX = Mathf.Max(0f, (sign.width - bodyW) * 0.5f) + 2f;
+            return new Rect(pill.x - extraX, pill.y - extraY, pill.width + extraX * 2f, pill.height + extraY);
         }
 
         // The home tip pill painted in the last two frames, if any.

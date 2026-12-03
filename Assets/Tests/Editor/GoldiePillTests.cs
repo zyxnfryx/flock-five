@@ -91,7 +91,7 @@ namespace FlockFive.Editor
                             // Plate center x is the bird x; the quad sits above its plate.
                             var c = new Vector2(plates[i].center.x, plates[i].yMin - 1f * ui - icon * 0.5f);
                             var body = FlockFiveApp.AvatarBodyRect(c, icon, pad, ui, tail);
-                            if (body.Overlaps(pill)) continue;
+                            if (body.Overlaps(FlockFiveApp.HomePillKeepOut(pill, icon, ui, tail))) continue;
                             allowed++;
                             float a = OverlapArea(pill, plates[i]);
                             if (a > worst) worst = a;
