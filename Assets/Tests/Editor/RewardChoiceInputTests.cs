@@ -136,23 +136,29 @@ namespace FlockFive.Editor
                 check(tag + "-clear-of-buttons",
                     !band.Overlaps(lay.Primary) && !band.Overlaps(lay.Secondary),
                     "line " + band.yMax.ToString("0") + " button " + lay.Primary.y.ToString("0"));
-                var st = new GUIStyle(GUI.skin.label)
-                {
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    wordWrap = true
-                };
+                // Do not call GUI.skin / CalcHeight here: editor suites are not OnGUI.
+                // 0.62em is a conservative bold-glyph width; 1.25em line height.
                 bool fits = false;
                 int used = 0;
                 float usedH = 0f;
+                int words = line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries).Length;
                 for (int sizePt = 22; sizePt >= 11 && !fits; sizePt--)
                 {
-                    st.fontSize = sizePt;
-                    usedH = st.CalcHeight(new GUIContent(line), band.width);
                     used = sizePt;
+                    float glyph = sizePt * 0.62f;
+                    float x = 0f;
+                    int rows = 1;
+                    foreach (var word in line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        float w = word.Length * glyph;
+                        if (x > 0f) w += glyph * 0.35f;
+                        if (x > 0f && x + w > band.width) { rows++; x = word.Length * glyph; }
+                        else x += w;
+                    }
+                    usedH = rows * sizePt * 1.25f;
                     if (usedH <= band.height * 0.98f) fits = true;
                 }
-                check(tag + "-line-paints", fits,
+                check(tag + "-line-paints", fits && words >= 2,
                     "font " + used + " h " + usedH.ToString("0.0") + " band " + band.width.ToString("0") + "x" + band.height.ToString("0"));
             }
             check("freeze-retry-line", AdRetry.Line == "Ad not available", AdRetry.Line);
