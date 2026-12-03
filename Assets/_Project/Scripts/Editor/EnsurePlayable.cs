@@ -85,6 +85,27 @@ namespace FlockFive.Editor
             }
         }
 
+        // Fast Mac gate for the coin row: its own suite plus the two that read the coin rects.
+        public static void RunCoinBankOnly()
+        {
+            _suiteFail = 0;
+            _suiteThrew = 0;
+            Application.logMessageReceived += CountSuiteLog;
+            try
+            {
+                using (TestPrefsSandbox.Begin())
+                {
+                    Suite("coin-bank", CoinBankTests.Run);
+                    Suite("build123-drive", Build123DriveTests.Run);
+                    Suite("tip-pill", TipPillTests.Run);
+                }
+            }
+            finally
+            {
+                FinishEditorSuites(false);
+            }
+        }
+
         static string SuiteArg()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -203,6 +224,7 @@ namespace FlockFive.Editor
             Suite("build131-reset", Build131ResetTests.Run);
             Suite("build123-drive", Build123DriveTests.Run);
             Suite("tip-pill", TipPillTests.Run);
+            Suite("coin-bank", CoinBankTests.Run);
             Suite("restart-hive-inset", RestartHiveInsetTests.Run);
             Suite("usa-plane-day", UsaPlaneDayTests.Run);
             Suite("build119-fives", Build119FivesBoardTests.Run);

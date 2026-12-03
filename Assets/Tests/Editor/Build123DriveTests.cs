@@ -299,8 +299,10 @@ namespace FlockFive.Editor
                         var press = FlockFiveApp.GlovePaintedBox(pose.End, pose.Angle, gdh, 1f, pose.Mirror);
                         float logoGap = FacingGap(ink, logo);
                         float hiveGap = FacingGap(ink, hive);
-                        bool onPig = Mathf.Abs(ink.center.x - pig.center.x) <= 0.6f
-                            && Mathf.Abs(ink.center.y - pig.center.y) <= 0.6f;
+                        // Brandon 2026-12-03: "The coin itself should be where the piggy bank was".
+                        // The coin icon, not the whole $ + coin cluster, sits on the old pig slot.
+                        bool onPig = Mathf.Abs(icon.center.x - pig.center.x) <= 0.6f
+                            && Mathf.Abs(icon.center.y - pig.center.y) <= 0.6f;
                         bool clear = onPig
                             && !rest.Overlaps(ink) && !press.Overlaps(ink)
                             && !rest.Overlaps(icon) && !press.Overlaps(icon)

@@ -11384,7 +11384,7 @@ namespace FlockFive
         void DrawHomeCoinBalance(float s)
         {
             var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            DrawCoinBalance(s, icon.xMax, icon.center.y, HomeCoinTextLeft(PhoneArea.W, PhoneArea.H, PhoneArea.Safe));
             if (AdPause.Unscaled >= _coinTipUntil) return;
             var tip = GuiPool.Label(GuiSlot.SettingsLink);
             tip.fontStyle = FontStyle.Bold;
@@ -11441,17 +11441,17 @@ namespace FlockFive
             if (until > _coinTipUntil) _coinTipUntil = until;
         }
 
-        void DrawCoinBalance(float s, float rightX, float centerY)
+        void DrawCoinBalance(float s, float rightX, float centerY, float textLeft = 0f)
         {
             float icon = CoinBalanceIcon(s);
             _homeCoinR = new Rect(rightX - icon, centerY - icon * 0.5f, icon, icon);
             var ir = new Rect(rightX - icon, centerY - icon * 0.5f, icon, icon);
-            DrawCoinCluster(ir, s, CoinBalanceType);
+            DrawCoinCluster(ir, s, CoinBalanceType, textLeft);
         }
 
         // Amount matches the coin times typeScale, then shrinks on width only.
         // Home and poker go through DrawCoinBalance (CoinBalanceType); the badger page passes 0.86.
-        void DrawCoinCluster(Rect iconR, float s, float typeScale = 1f)
+        void DrawCoinCluster(Rect iconR, float s, float typeScale = 1f, float textLeft = 0f)
         {
             var coinSpr = SpriteCatalog.Coin;
             string coins = Money.Format(CoinsDrawn());
@@ -11470,6 +11470,7 @@ namespace FlockFive
             var content = _coinClusterContent;
             content.text = coins;
             float leftLimit = Mathf.Max(16f, PhoneArea.Safe.xMin + 16f);
+            if (textLeft > leftLimit) leftLimit = textLeft;
             float maxW = Mathf.Max(36f, iconR.x - 8f * s - leftLimit);
             int key = coins.GetHashCode() ^ (coins.Length * 104729) ^ (Mathf.RoundToInt(maxW) * 17) ^ (Mathf.RoundToInt(iconR.height * typeScale) * 131);
             if (key != _coinKey || _coinPx < 14)

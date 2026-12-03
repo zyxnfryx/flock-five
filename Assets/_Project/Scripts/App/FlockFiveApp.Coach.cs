@@ -6268,7 +6268,8 @@ namespace FlockFive
             return new Rect((w - width) * 0.5f, top, width, Mathf.Max(8f, bot - top));
         }
 
-        // "$" plus the coin, centered on the old pig slot. Hive and poker stay put.
+        // The coin icon sits on the old pig slot (Brandon, 2026-12-03: "The coin itself should be
+        // where the piggy bank was"). The "$" amount runs to its left. Hive and poker stay put.
         public static Rect HomeCoinRowRect(float w, float h, Rect safe)
         {
             PlaceHomeCoins(w, h, safe, out var row, out _);
@@ -6282,28 +6283,54 @@ namespace FlockFive
             return ink;
         }
 
-        // The coin sprite the flights and the tap use.
+        // The coin sprite the flights and the tap use. Centered on the old pig slot.
         public static Rect HomeCoinIconRect(float w, float h, Rect safe)
         {
-            var ink = HomeCoinInk(w, h, safe);
-            float icon = CoinBalanceIcon(w, DeviceFit.Ui(w, h));
-            if (icon > ink.width) icon = ink.width;
-            return new Rect(ink.xMax - icon, ink.center.y - icon * 0.5f, icon, icon);
+            float s = DeviceFit.Ui(w, h);
+            var pig = SettledRailIcon(w, h, safe, true, 0);
+            float icon = CoinBalanceIcon(w, s);
+            return new Rect(pig.center.x - icon * 0.5f, pig.center.y - icon * 0.5f, icon, icon);
+        }
+
+        // Left edge for the amount. Inside the safe area, and clear of the Daily/VIP column when
+        // the row runs level with it, so a large balance shrinks instead of sliding under them.
+        public static float HomeCoinTextLeft(float w, float h, Rect safe)
+        {
+            float s = DeviceFit.Ui(w, h);
+            float left = Mathf.Max(16f, safe.width > 1f ? safe.xMin + 16f : 16f);
+            var icon = HomeCoinIconRect(w, h, safe);
+            var col = HomeRailColumn(w, h, safe, false);
+            if (col.width > 2f && col.yMin < icon.yMax && col.yMax > icon.yMin)
+                left = Mathf.Max(left, col.xMax + 8f * s);
+            return left;
+        }
+
+        // Where the painted "$amount" lands for a given balance: ends `gap` left of the coin, and
+        // shrinks (never below 14 px) until it clears HomeCoinTextLeft. Tests use it for $1,234,567.
+        public static Rect HomeCoinAmountRect(float w, float h, Rect safe, string text, out int px)
+        {
+            float s = DeviceFit.Ui(w, h);
+            var iconR = HomeCoinIconRect(w, h, safe);
+            px = Mathf.Max(14, Mathf.RoundToInt(iconR.width * 0.95f));
+            float maxW = Mathf.Max(36f, iconR.xMin - 8f * s - HomeCoinTextLeft(w, h, safe));
+            while (px > 14 && TipPill.TextWidth(text, px) > maxW) px--;
+            float tw = TipPill.TextWidth(text, px);
+            return new Rect(iconR.xMin - 8f * s - tw, iconR.center.y - px * 0.5f, tw, px);
         }
 
         static void PlaceHomeCoins(float w, float h, Rect safe, out Rect row, out Rect ink)
         {
             float s = DeviceFit.Ui(w, h);
-            var pig = SettledRailIcon(w, h, safe, true, 0);
-            float icon = CoinBalanceIcon(w, s);
+            var iconR = HomeCoinIconRect(w, h, safe);
+            float icon = iconR.width;
             float gap = 8f * s;
             int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
             float textW = TipPill.TextWidth("$1,000", px);
             float height = icon > px ? icon : px;
-            float inkW = textW + gap + icon;
-            float cx = pig.center.x;
-            float cy = pig.center.y;
-            ink = new Rect(cx - inkW * 0.5f, cy - height * 0.5f, inkW, height);
+            float x0 = iconR.xMin - gap - textW;
+            float limit = HomeCoinTextLeft(w, h, safe);
+            if (x0 < limit) x0 = limit;
+            ink = new Rect(x0, iconR.center.y - height * 0.5f, iconR.xMax - x0, height);
             row = ink;
         }
 
