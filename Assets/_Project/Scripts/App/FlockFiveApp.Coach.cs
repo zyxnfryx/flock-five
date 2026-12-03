@@ -6080,8 +6080,15 @@ namespace FlockFive
             {
                 int was = TipPill.Evaluating;
                 TipPill.Evaluating = k;
-                try { return TipPill.FromPoints(TipFrame(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot), k); }
+                Rect scaled;
+                try { scaled = TipPill.FromPoints(TipFrame(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k), spot), k); }
                 finally { TipPill.Evaluating = was; }
+                // The poker page lays out in native pixels, and its rows are not an exact k-times
+                // copy of the point layout (1206x2622: the row is 332 pt-equivalent, 394 at 402x874).
+                // The hold plate is reseated against the cards painted at this size.
+                if (spot == "poker.hold")
+                    scaled = TipPill.Snap(PokerHoldSeat(fieldW, fieldH, safe, scaled));
+                return scaled;
             }
             if (TipPill.PhoneField(fieldW))
                 return PhoneTipBand(fieldW, fieldH, safe, spot);
