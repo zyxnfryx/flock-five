@@ -1,0 +1,74 @@
+#if UNITY_EDITOR
+using UnityEngine;
+
+namespace FlockFive.Editor
+{
+    // b125 (Brandon, build 124 live iPhone): the home greet / closer-look glove stopped on the
+    // cake beside the bird. The fingertip is now seated on the bird, at point and native sizes.
+    public static class HomeGloveBirdTests
+    {
+        public static void Run()
+        {
+            int fail = 0;
+            void Check(string name, bool ok, string detail)
+            {
+                if (ok) Debug.Log("[home-glove-bird] PASS " + name);
+                else
+                {
+                    fail++;
+                    Debug.LogError("[home-glove-bird] FAIL " + name + " " + detail);
+                }
+            }
+
+            var wins = new[]
+            {
+                new Vector2(402f, 874f), new Vector2(360f, 780f), new Vector2(412f, 915f), new Vector2(664f, 1180f),
+                new Vector2(1206f, 2622f), new Vector2(1179f, 2556f), new Vector2(1080f, 2400f),
+            };
+            float? keep = DeviceFit.TestWindow;
+            try
+            {
+                var bad = new System.Text.StringBuilder();
+                for (int i = 0; i < wins.Length; i++)
+                {
+                    float w = wins[i].x, h = wins[i].y;
+                    DeviceFit.TestWindow = w / h;
+                    float s = DeviceFit.Ui(w, h);
+                    // The home bird square at its usual size class (icon about 76 px a UI unit).
+                    float icon = 76f * s;
+                    var drawn = new Rect(w * 0.62f - icon * 0.5f, h * 0.55f - icon * 0.5f, icon, icon);
+                    var t = FlockFiveApp.HomeBirdPokeTarget(drawn, w, h);
+                    float reach = FlockFiveApp.CoachTapReach(w, h);
+                    // CoachTapAt puts the glove's deepest dip on the target edge; the fingertip
+                    // is reach inside that, from either side.
+                    float tipFromLeft = t.xMin - 0.05f - reach;
+                    float tipFromRight = t.xMax + 0.05f + reach;
+                    float margin = drawn.width * 0.15f;
+                    bool inside = drawn.Contains(t.center) && t.xMin >= drawn.xMin && t.xMax <= drawn.xMax
+                        && Mathf.Abs(t.center.x - drawn.center.x) < 0.5f && Mathf.Abs(t.center.y - drawn.center.y) < 0.5f;
+                    // Inside the bird square, and at least a margin in unless the square is too small
+                    // for the glove's reach (then the target is the 8 px center).
+                    bool centered = t.width <= 8.01f;
+                    bool onBody = tipFromLeft > drawn.xMin && tipFromRight < drawn.xMax
+                        && (centered || (tipFromLeft >= drawn.xMin + margin - 0.5f && tipFromRight <= drawn.xMax - margin + 0.5f));
+                    if (!(inside && onBody))
+                        bad.Append((int)w).Append(" drawn ").Append(drawn).Append(" target ").Append(t)
+                            .Append(" reach ").Append(reach.ToString("0.0")).Append("; ");
+                }
+                Check("home-glove-fingertip-on-the-bird", bad.Length == 0, bad.ToString());
+                var tiny = new Rect(10f, 10f, 6f, 6f);
+                Check("tiny-target-unchanged", FlockFiveApp.HomeBirdPokeTarget(tiny, 402f, 874f) == tiny, "");
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keep;
+            }
+            string src = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Avatar.cs");
+            Check("greet-and-look-use-the-tucked-target",
+                src.Contains("CoachTapAt(HomeBirdPokeTarget(fly, PhoneArea.W, PhoneArea.H), default, dt, null);")
+                && src.Contains("CoachTapAt(HomeBirdPokeTarget(bird, PhoneArea.W, PhoneArea.H), plate, dt, FnAdoptTap());"), "");
+            if (fail > 0) throw new System.Exception("home-glove-bird " + fail);
+        }
+    }
+}
+#endif

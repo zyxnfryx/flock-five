@@ -1810,7 +1810,7 @@ namespace FlockFive
                 var fly = AdoptGreetBirdRect(s);
                 if (fly.width > 2f)
                 {
-                    CoachTapAt(fly, default, dt, null);
+                    CoachTapAt(HomeBirdPokeTarget(fly, PhoneArea.W, PhoneArea.H), default, dt, null);
                     return;
                 }
             }
@@ -1820,7 +1820,36 @@ namespace FlockFive
                 return;
             }
             // Fingertip on the bird, off the name tag. Already seated.
-            CoachTapAt(bird, plate, dt, FnAdoptTap());
+            CoachTapAt(HomeBirdPokeTarget(bird, PhoneArea.W, PhoneArea.H), plate, dt, FnAdoptTap());
+        }
+
+        // b125 (Brandon, build 124 live iPhone): "the glove on the cake misses the bird".
+        // CoachTapAt seats the glove so its deepest dip touches the target edge, from outside.
+        // The home bird target was the drawn sprite square, so the fingertip stopped the
+        // glove's reach past the fingertip plus the clear margin of the bird art away from
+        // the body. Same fix as the first garden (GardenPokeTarget): tuck the target in by
+        // that reach plus a chest overlap, so the fingertip lands on the bird.
+        public const float HomeBirdChestFrac = 0.20f;
+
+        // How far the pressed glove sprite reaches past its fingertip, either side.
+        public static float CoachTapReach(float playW, float playH)
+        {
+            float s = DeviceFit.Ui(playW, playH);
+            MeasureTap(false, s, 1f, out float pastRight, out _, out _, out _);
+            MeasureTap(true, s, 1f, out float pastLeft, out _, out _, out _);
+            return Mathf.Max(pastRight, pastLeft);
+        }
+
+        public static Rect HomeBirdPokeTarget(Rect drawn, float playW, float playH)
+        {
+            if (drawn.width < 8f || drawn.height < 4f) return drawn;
+            float s = DeviceFit.Ui(playW, playH);
+            float tuck = CoachTapReach(playW, playH) + 1f + drawn.width * HomeBirdChestFrac;
+            float maxTuck = (drawn.width - 8f) * 0.5f;
+            if (maxTuck < 1f) return drawn;
+            if (tuck > maxTuck) tuck = maxTuck;
+            float cy = drawn.center.y;
+            return new Rect(drawn.x + tuck, cy - 4f, Mathf.Max(8f, drawn.width - tuck * 2f), 8f);
         }
 
         // The greet bird, flying or already on the twig. The glove points here.
