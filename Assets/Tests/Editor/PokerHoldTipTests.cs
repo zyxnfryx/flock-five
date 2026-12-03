@@ -67,11 +67,13 @@ namespace FlockFive.Editor
                         .Append(" draw ").Append(draw).Append(" table ").Append(table).Append("; ");
                     // The old bet-step seat covers the painted fan; the hold step must not.
                     if (table.Overlaps(paint)) model.Append(f.Tag).Append(" ");
-                    // Brandon, 2026-11-29: off the logo (wordmark and halo), PAY TABLE, the trophy,
-                    // the painted fan and held row, DRAW, the Back medal and the coin balance.
+                    // Brandon, 2026-11-29: off the logo (wordmark and halo), PAY TABLE, the painted
+                    // fan and held row, DRAW, the Back medal and the coin balance.
+                    // Brandon, 2026-12-03: may overlap the achievements trophy; full width of the
+                    // screen (the phone band, or the iPad class plate) when it sits in that lane.
                     float s = DeviceFit.Ui(f.W, f.H);
                     var trophy = FlockFiveApp.PokerFivesIconBox(chrome.PayTab, s, f.W);
-                    float logoTop = FlockFiveApp.PokerHoldTop(f.W, f.H, safe);
+                    float logoTop = FlockFiveApp.PokerHoldPayTop(f.W, f.H, safe);
                     float room = paint.yMin - FlockFiveApp.PokerHoldGap * s - logoTop;
                     int k = TipPill.PointScale(f.W, f.H);
                     int cap = FlockFiveApp.TipCap(f.W, f.H, safe, "poker.hold") / k;
@@ -79,12 +81,15 @@ namespace FlockFive.Editor
                     float inner = hold.width / k - pad * 2f;
                     float textH = FlockFiveApp.PokerHoldTextH(inner, cap);
                     int rows = FlockFiveApp.PokerHoldRows(inner, cap);
-                    // Full band when it fits under the whole cluster; otherwise the side space,
-                    // with the line at a readable size (the lesson floor, 18) that fits the plate.
-                    bool full = Mathf.Abs(hold.height - table.height) < 0.5f && Mathf.Abs(hold.width - table.width) < 0.5f;
+                    // Full band when it fits under PAY TABLE (trophy may be overlapped); otherwise
+                    // a shorter full-width plate in that lane, line at a readable size (18 pt floor).
+                    bool fullW = Mathf.Abs(hold.width - table.width) < 0.5f && Mathf.Abs(hold.x - table.x) < 0.6f;
+                    bool full = fullW && Mathf.Abs(hold.height - table.height) < 0.5f;
                     bool fullFits = room >= table.height - 0.5f;
+                    bool upper = paint.height < 2f || hold.yMax <= paint.yMin + 0.5f;
                     bool sized = fullFits ? full
-                        : hold.height <= table.height + 0.5f && cap >= FlockFiveApp.PokerHoldReadableCap && textH <= hold.height / k - 6f + 0.5f;
+                        : hold.height <= table.height + 0.5f && cap >= FlockFiveApp.PokerHoldReadableCap && textH <= hold.height / k - 6f + 0.5f
+                            && (upper ? fullW : true);
                     if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.width.ToString("0")).Append("x").Append(hold.height.ToString("0"))
                         .Append(" of ").Append(table.width.ToString("0")).Append("x").Append(table.height.ToString("0"))
                         .Append(" cap ").Append(cap).Append("pt rows ").Append(rows).Append("; ");
@@ -94,9 +99,16 @@ namespace FlockFive.Editor
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
-                        && !hold.Overlaps(chrome.PayTab) && !hold.Overlaps(trophy)
+                        && !hold.Overlaps(chrome.PayTab)
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
                         && sized;
+                    // Preferred wrap: "Tap a card to hold it, / then tap Draw." when the first
+                    // phrase fits and the whole line does not, at this cap (18 pt floor or better).
+                    string first = "Tap a card to hold it,";
+                    bool firstFits = TipPill.TextWidth(first, cap) <= inner + 0.5f;
+                    bool wholeFits = TipPill.TextWidth("Tap a card to hold it, then tap Draw.", cap) <= inner + 0.5f;
+                    if (upper && fullW && firstFits && !wholeFits && rows != 2)
+                        cover.Append(f.Tag).Append(" wrap rows ").Append(rows).Append(" inner ").Append(inner.ToString("0.0")).Append(" cap ").Append(cap).Append("; ");
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
                             .Append(" draw ").Append(draw).Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy)
@@ -109,7 +121,7 @@ namespace FlockFive.Editor
                 DeviceFit.TestWindow = keep;
             }
             Debug.Log("[poker-hold-tip] INFO " + info);
-            Check("hold-tip-off-the-logo-pay-table-trophy-fan-and-draw", cover.Length == 0, cover.ToString());
+            Check("hold-tip-full-width-off-the-logo-pay-table-fan-and-draw", cover.Length == 0, cover.ToString());
             Debug.Log("[poker-hold-tip] INFO shorter plate at: " + (shrunk.Length > 0 ? shrunk.ToString() : "none"));
             Check("poker-table-seat-would-cover-the-fan-somewhere", model.Length > 0, "sizes " + model);
 

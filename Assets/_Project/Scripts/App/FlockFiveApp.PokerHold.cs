@@ -81,14 +81,30 @@ namespace FlockFive
             return top + PokerCapClearGap * s;
         }
 
-        // The hold plate. Brandon, 2026-11-29: the phone band may not cover the logo, the cards,
-        // BET/DEAL/DRAW, the rail icons or the coins. Round 2 seated it under Back and the coins,
-        // over the FLOCK FIVE POKER logo and PAY TABLE. Measured (PokerHoldTipTests): on every
-        // phone the held-card row starts at or just under the trophy, so no full-width plate fits
-        // between the PAY TABLE / trophy cluster and the cards. The open space is under the logo
-        // halo, left of PAY TABLE and the trophy, above the held row and the fan. When the full
-        // band does not fit under the whole cluster, the plate takes that space: band height at
-        // most, narrower, and PokerHoldCap walks the text down until the line fits it.
+        // Under the logo halo, the wordmark, and PAY TABLE (and under Back / the coin row).
+        // The trophy is not in this floor: Brandon, 2026-12-03, the hold tip may overlap the
+        // achievements icon on the right so it can be the full width of the screen, a little
+        // lower than the side seat.
+        public static float PokerHoldPayTop(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            float gap = PokerHoldGap * s;
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(chrome.Halo.yMax, chrome.Title.yMax) + gap);
+            if (chrome.PayTab.width > 2f && chrome.PayTab.yMax + gap > top)
+                top = chrome.PayTab.yMax + gap;
+            return top;
+        }
+
+        // The hold plate. Brandon, 2026-11-29: off the logo, the cards, BET/DEAL/DRAW, the rails
+        // and the coins. Brandon, 2026-12-03: it may sit a little lower, overlap the achievements
+        // trophy on the right, and use the full width of the screen. The lane is under PAY TABLE
+        // and the logo, above the painted fan and held row, at the phone band's width (or the
+        // iPad class width). The 3-row band is used when it fits; otherwise the plate fills that
+        // lane and PokerHoldCap walks the text down until the line fits. A short phone (375x667)
+        // still falls back under the fan, left of DRAW, if the lane cannot hold the line at 18 pt.
         public static Rect PokerHoldSeat(float w, float h, Rect safe, Rect plate)
         {
             if (safe.width < 2f || safe.height < 2f)
@@ -97,17 +113,14 @@ namespace FlockFive
             float gap = PokerHoldGap * s;
             var paint = PokerHoldPaint(w, h, safe);
             float bottom = paint.height > 2f ? paint.yMin - gap : plate.yMax;
-            float top = PokerHoldTop(w, h, safe);
+            float top = PokerHoldPayTop(w, h, safe);
             if (bottom - top >= plate.height)
                 return new Rect(plate.x, top + (bottom - top - plate.height) * 0.5f, plate.width, plate.height);
-            var side = Fit(PokerHoldSide(w, h, safe), plate);
-            if (PokerHoldCapFor(w, h, safe, side) >= PokerHoldReadableCap * TipPill.PointScale(w, h))
-                return side;
-            // A short phone (375x667): the space under the logo holds the line only under the
-            // readable size. Then the plate sits under the fan, left of DRAW, if the line is
-            // larger there.
+            var wide = new Rect(plate.x, top, plate.width, Mathf.Max(1f, bottom - top));
+            if (PokerHoldCapFor(w, h, safe, wide) >= PokerHoldReadableCap * TipPill.PointScale(w, h))
+                return TipPill.Snap(wide);
             var low = Fit(PokerHoldLow(w, h, safe), plate);
-            return PokerHoldCapFor(w, h, safe, low) > PokerHoldCapFor(w, h, safe, side) ? low : side;
+            return PokerHoldCapFor(w, h, safe, low) > PokerHoldCapFor(w, h, safe, wide) ? low : TipPill.Snap(wide);
         }
 
         // A space, cut to the band's left edge and at most the band's height, centered in it.
@@ -133,7 +146,8 @@ namespace FlockFive
             return new Rect(0f, top, Mathf.Max(8f, right), Mathf.Max(1f, bottom - top));
         }
 
-        // True when a plate of this height fits under the whole PAY TABLE / trophy cluster.
+        // True when a plate of this height fits under PAY TABLE and the logo, above the cards.
+        // The trophy may be overlapped (Brandon, 2026-12-03).
         public static bool PokerHoldBandFits(float w, float h, Rect safe, float plateH)
         {
             if (safe.width < 2f || safe.height < 2f)
@@ -141,7 +155,7 @@ namespace FlockFive
             float s = DeviceFit.Ui(w, h);
             var paint = PokerHoldPaint(w, h, safe);
             if (paint.height <= 2f) return true;
-            return paint.yMin - PokerHoldGap * s - PokerHoldTop(w, h, safe) >= plateH;
+            return paint.yMin - PokerHoldGap * s - PokerHoldPayTop(w, h, safe) >= plateH;
         }
 
         // Under the logo halo (and Back / coins), left of PAY TABLE and the trophy, above the
