@@ -16,6 +16,8 @@ namespace FlockFive.Editor
             PokerUnlock.UnlockedPref, PokerUnlock.FreshPref, PokerUnlock.MigratedPref,
             "flockfive.coach.poker", "flockfive.coach.pokerpage", "flockfive.coach.pokerdealt",
             "flockfive.ads.pokerhands", "flockfive.poker.punch.v1", "flockfive.poker.fullcard.v1",
+            // The golden Mac save carries a Five of a Kind record. A "fresh install" must not.
+            BirdPoker.PrefFives, BirdPoker.PrefFives + ".x",
         };
 
         public static void Run()
@@ -57,7 +59,8 @@ namespace FlockFive.Editor
                 }
                 PlayerPrefs.Save();
             }
-            Debug.Log("[poker-unlock] " + (fail == 0 ? "ALL OK " + pass : "FAILED " + fail));
+            // Not "FAILED n": the gate counts every line holding "] FAIL", so that summary would count twice.
+            Debug.Log("[poker-unlock] " + (fail == 0 ? "ALL OK " + pass : "done, " + fail + " failed above"));
         }
 
         static void CheckRules(System.Action<string, bool, string> check)
