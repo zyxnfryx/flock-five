@@ -43,13 +43,19 @@ namespace FlockFive.Editor
                         var aim = FlockFiveApp.PokerBetGloveAim(plus, deal, w, h, 0f, 0f, ps);
                         var tap = FlockFiveApp.PokerBetGloveTap(plus, deal);
                         var body = FlockFiveApp.PaintGloveRect(aim, ps, 0f);
-                        float toDeal = RectGap(deal, aim);
-                        float toPlus = RectGap(plus, aim);
-                        bool ok = tap == deal && toDeal < toPlus && !plus.Contains(aim)
+                        // The aim is the glove pivot, not the drawn hand. Same measure as TipPillTests
+                        // poker-bet-glove-off-the-amount: the painted hand sits within 8 pt of a DEAL
+                        // edge (8 px at 402, scaled by the point scale on native pixels), off DEAL and
+                        // off the + disc.
+                        float pt = w >= 1000f ? 3f : 1f;
+                        float dealGap = Mathf.Min(
+                            Mathf.Abs(body.yMin - deal.yMax),
+                            Mathf.Min(Mathf.Abs(body.xMin - deal.xMax), Mathf.Abs(deal.xMin - body.xMax)));
+                        bool ok = tap == deal && dealGap <= 8f * pt && !plus.Contains(aim) && !deal.Contains(aim)
                             && !body.Overlaps(plus) && !body.Overlaps(deal);
                         Check("deal-only-" + (int)w + (plus == lower ? "-plus-lower" : "-plus-beside"), ok,
-                            "aim " + aim + " deal " + deal + " plus " + plus + " toDeal " + toDeal.ToString("0.0")
-                            + " toPlus " + toPlus.ToString("0.0") + " tapDeal " + (tap == deal));
+                            "aim " + aim + " body " + body + " deal " + deal + " plus " + plus
+                            + " dealGap " + dealGap.ToString("0.0") + " tapDeal " + (tap == deal));
                     }
                 }
                 // No DEAL rect yet: the + disc is the fallback so the hand is not lost.
