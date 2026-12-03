@@ -11471,7 +11471,10 @@ namespace FlockFive
             content.text = coins;
             float leftLimit = Mathf.Max(16f, PhoneArea.Safe.xMin + 16f);
             if (textLeft > leftLimit) leftLimit = textLeft;
-            float maxW = Mathf.Max(36f, iconR.x - 8f * s - leftLimit);
+            // Room for glyphs plus their outline on both sides, ending CoinAmountAir short of the coin.
+            float air = CoinAmountAir(s);
+            int rimHi = CoinAmountRimPx(Mathf.Max(14, Mathf.RoundToInt(iconR.height * typeScale)));
+            float maxW = Mathf.Max(36f, iconR.x - air - rimHi * 2f - leftLimit);
             int key = coins.GetHashCode() ^ (coins.Length * 104729) ^ (Mathf.RoundToInt(maxW) * 17) ^ (Mathf.RoundToInt(iconR.height * typeScale) * 131);
             if (key != _coinKey || _coinPx < 14)
             {
@@ -11488,8 +11491,13 @@ namespace FlockFive
             else
                 st.fontSize = _coinPx;
             var size = st.CalcSize(content);
-            var coinR = new Rect(iconR.x - 8f * s - size.x, iconR.center.y - size.y * 0.5f, size.x + 4f, size.y);
             int dark = Mathf.Max(2, Mathf.RoundToInt(st.fontSize * 0.12f));
+            // MiddleRight: the last glyph ends at the rect's right edge minus the style's
+            // right padding. The outline (2 white + dark) paints past that, so the glyphs stop
+            // CoinAmountAir + the outline short of the coin and the painted ink keeps real air.
+            float glyphRight = iconR.x - air - (2 + dark);
+            float rectRight = glyphRight + (st.padding != null ? st.padding.right : 0);
+            var coinR = new Rect(rectRight - size.x, iconR.center.y - size.y * 0.5f, size.x, size.y);
             StampOutlined(coinR, coins, st, new Color(0.22f, 0.10f, 0.03f), 2, dark);
             if (coinSpr != null && coinSpr.texture != null)
                 DrawIdleCoin(iconR, coinSpr.texture);

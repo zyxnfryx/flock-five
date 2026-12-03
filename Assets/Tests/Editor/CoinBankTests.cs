@@ -15,6 +15,8 @@ namespace FlockFive.Editor
         static readonly Vector2Int[] Windows =
         {
             new Vector2Int(820, 1180), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(360, 780),
+            // Native iPhone pixels. Live build 124 ran at 1206x2622 (iPhone 16 Pro / 17 Pro) and cut the balance off.
+            new Vector2Int(1206, 2622), new Vector2Int(1179, 2556),
         };
 
         public static void Run()
@@ -71,6 +73,13 @@ namespace FlockFive.Editor
                                 bad.Append(tag).Append(' ').Append(amounts[a]).Append(" row off screen ").Append(whole).Append("; ");
                             if (amt.xMax > icon.xMin)
                                 bad.Append(tag).Append(' ').Append(amounts[a]).Append(" amount runs into the coin; ");
+                            // amt is the painted ink, outline included. Brandon, 2026-12-03: "the balance is riding on top of it".
+                            float air = icon.xMin - amt.xMax;
+                            float wantAir = FlockFiveApp.CoinAmountAir(DeviceFit.Ui(fieldW, fieldH));
+                            if (air + 0.01f < wantAir)
+                                bad.Append(tag).Append(' ').Append(amounts[a]).Append(" painted gap ").Append(air.ToString("0.0")).Append(" px < ").Append(wantAir.ToString("0.0")).Append("; ");
+                            if (amt.width + 0.01f < TipPill.TextWidth(amounts[a], px) + FlockFiveApp.CoinAmountRimPx(px) * 2f)
+                                bad.Append(tag).Append(' ').Append(amounts[a]).Append(" ink width leaves out the outline; ");
                             if (daily.width > 2f && amt.yMin < daily.yMax && amt.yMax > daily.yMin && amt.xMin < daily.xMax)
                                 bad.Append(tag).Append(' ').Append(amounts[a]).Append(" amount under the Daily column ").Append(amt).Append(" vs ").Append(daily).Append("; ");
                             if (px < 14)
@@ -92,6 +101,9 @@ namespace FlockFive.Editor
             bool drawn = app.IndexOf("DrawCoinBalance(s, icon.xMax, icon.center.y, HomeCoinTextLeft(") >= 0
                 && daily2.IndexOf("DrawCoinBalance(s, icon.xMax, icon.center.y, HomeCoinTextLeft(") >= 0;
             Check("home-and-daily-paint-use-the-same-left-limit", drawn, drawn ? "" : "a home paint path skips HomeCoinTextLeft");
+            bool aired = app.IndexOf("float glyphRight = iconR.x - air - (2 + dark);") >= 0
+                && app.IndexOf("var coinR = new Rect(iconR.x - 8f * s - size.x") < 0;
+            Check("balance-paint-keeps-air-past-its-outline", aired, aired ? "" : "DrawCoinCluster still measures the gap to the label rect, not the painted outline");
 
             Debug.Log("[coin-bank] " + (fail == 0 ? "ALL OK" : "done, " + fail + " failed above"));
         }

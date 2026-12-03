@@ -6312,20 +6312,34 @@ namespace FlockFive
             float s = DeviceFit.Ui(w, h);
             var iconR = HomeCoinIconRect(w, h, safe);
             px = Mathf.Max(14, Mathf.RoundToInt(iconR.width * 0.95f));
-            float maxW = Mathf.Max(36f, iconR.xMin - 8f * s - HomeCoinTextLeft(w, h, safe));
-            while (px > 14 && TipPill.TextWidth(text, px) > maxW) px--;
-            float tw = TipPill.TextWidth(text, px);
-            return new Rect(iconR.xMin - 8f * s - tw, iconR.center.y - px * 0.5f, tw, px);
+            float air = CoinAmountAir(s);
+            float maxW = Mathf.Max(36f, iconR.xMin - air - HomeCoinTextLeft(w, h, safe));
+            while (px > 14 && CoinAmountInkWidth(text, px) > maxW) px--;
+            float tw = CoinAmountInkWidth(text, px);
+            return new Rect(iconR.xMin - air - tw, iconR.center.y - px * 0.5f, tw, px);
         }
+
+        // Clear air between the painted balance (outline included) and the coin.
+        // Brandon, 2026-12-03: "the balance is riding on top of it". The old 8*s gap was
+        // measured to the label rect, and the +4 rect plus the 2 px white and ~12% black
+        // outline ate all of it (about 0 px at 360).
+        public static float CoinAmountAir(float s) => 6f * s;
+
+        // The outline StampOutlined adds on each side of the balance glyphs:
+        // 2 px white plus the black ring DrawCoinCluster passes (12% of the font, at least 2).
+        public static int CoinAmountRimPx(int fontPx) => 2 + Mathf.Max(2, Mathf.RoundToInt(fontPx * 0.12f));
+
+        // Glyphs plus the outline on both sides: the ink the balance actually paints.
+        public static float CoinAmountInkWidth(string text, int px) => TipPill.TextWidth(text, px) + CoinAmountRimPx(px) * 2f;
 
         static void PlaceHomeCoins(float w, float h, Rect safe, out Rect row, out Rect ink)
         {
             float s = DeviceFit.Ui(w, h);
             var iconR = HomeCoinIconRect(w, h, safe);
             float icon = iconR.width;
-            float gap = 8f * s;
+            float gap = CoinAmountAir(s);
             int px = Mathf.Max(14, Mathf.RoundToInt(icon * 0.95f));
-            float textW = TipPill.TextWidth("$1,000", px);
+            float textW = CoinAmountInkWidth("$1,000", px);
             float height = icon > px ? icon : px;
             float x0 = iconR.xMin - gap - textW;
             float limit = HomeCoinTextLeft(w, h, safe);
