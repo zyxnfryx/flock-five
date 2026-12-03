@@ -109,6 +109,21 @@ namespace FlockFive
         {
             if (safe.width < 2f || safe.height < 2f)
                 safe = new Rect(0f, 0f, w, h);
+            // Native phones first lay this out in points and scale it. That point seat may
+            // already be the narrow side or low plate. This reseat is against the painted
+            // page at this size, so the upper lane uses the phone band's full width.
+            if (TipPill.PhoneField(w, h))
+            {
+                int pk = TipPill.PointScale(w, h);
+                float inset = TipPill.PhoneSideInset * pk;
+                float bw = w - inset * 2f;
+                if (bw < 48f)
+                {
+                    inset = Mathf.Max(0f, (w - 48f) * 0.5f);
+                    bw = w - inset * 2f;
+                }
+                plate = new Rect(inset, plate.y, bw, TipPill.PhoneBandHeight(h / (float)pk) * pk);
+            }
             float s = DeviceFit.Ui(w, h);
             float gap = PokerHoldGap * s;
             var paint = PokerHoldPaint(w, h, safe);
@@ -117,10 +132,16 @@ namespace FlockFive
             if (bottom - top >= plate.height)
                 return new Rect(plate.x, top + (bottom - top - plate.height) * 0.5f, plate.width, plate.height);
             var wide = new Rect(plate.x, top, plate.width, Mathf.Max(1f, bottom - top));
-            if (PokerHoldCapFor(w, h, safe, wide) >= PokerHoldReadableCap * TipPill.PointScale(w, h))
+            int k = TipPill.PointScale(w, h);
+            if (PokerHoldCapFor(w, h, safe, wide) >= PokerHoldReadableCap * k)
                 return TipPill.Snap(wide);
+            // Point phones (402, 360, 412): the lane under PAY TABLE is only about 40 px,
+            // too short for 18 pt, so the plate stays in the side seat left of PAY TABLE.
+            var side = Fit(PokerHoldSide(w, h, safe), plate);
+            if (PokerHoldCapFor(w, h, safe, side) >= PokerHoldReadableCap * k)
+                return side;
             var low = Fit(PokerHoldLow(w, h, safe), plate);
-            return PokerHoldCapFor(w, h, safe, low) > PokerHoldCapFor(w, h, safe, wide) ? low : TipPill.Snap(wide);
+            return PokerHoldCapFor(w, h, safe, low) > PokerHoldCapFor(w, h, safe, side) ? low : side;
         }
 
         // A space, cut to the band's left edge and at most the band's height, centered in it.

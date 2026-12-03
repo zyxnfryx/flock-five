@@ -87,9 +87,13 @@ namespace FlockFive.Editor
                     bool full = fullW && Mathf.Abs(hold.height - table.height) < 0.5f;
                     bool fullFits = room >= table.height - 0.5f;
                     bool upper = paint.height < 2f || hold.yMax <= paint.yMin + 0.5f;
+                    var wideLane = new Rect(table.x, logoTop, table.width, Mathf.Max(1f, room));
+                    bool wideFits = room >= 8f && FlockFiveApp.PokerHoldCapFor(f.W, f.H, safe, wideLane) >= FlockFiveApp.PokerHoldReadableCap * k;
+                    // Full width in the lane under PAY TABLE when that lane can hold the line at 18 pt.
+                    // Otherwise the side seat (left of PAY TABLE) or the low seat (under the fan).
                     bool sized = fullFits ? full
                         : hold.height <= table.height + 0.5f && cap >= FlockFiveApp.PokerHoldReadableCap && textH <= hold.height / k - 6f + 0.5f
-                            && (upper ? fullW : true);
+                            && (wideFits ? fullW && upper : true);
                     if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.width.ToString("0")).Append("x").Append(hold.height.ToString("0"))
                         .Append(" of ").Append(table.width.ToString("0")).Append("x").Append(table.height.ToString("0"))
                         .Append(" cap ").Append(cap).Append("pt rows ").Append(rows).Append("; ");
@@ -107,7 +111,7 @@ namespace FlockFive.Editor
                     string first = "Tap a card to hold it,";
                     bool firstFits = TipPill.TextWidth(first, cap) <= inner + 0.5f;
                     bool wholeFits = TipPill.TextWidth("Tap a card to hold it, then tap Draw.", cap) <= inner + 0.5f;
-                    if (upper && fullW && firstFits && !wholeFits && rows != 2)
+                    if (wideFits && firstFits && !wholeFits && rows != 2)
                         cover.Append(f.Tag).Append(" wrap rows ").Append(rows).Append(" inner ").Append(inner.ToString("0.0")).Append(" cap ").Append(cap).Append("; ");
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
