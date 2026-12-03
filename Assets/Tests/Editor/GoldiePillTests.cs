@@ -30,6 +30,12 @@ namespace FlockFive.Editor
             }
         }
 
+        static Rect hiveArtRect(float w, float h, Rect safe)
+        {
+            CornerAnchor.Garden(w, h, safe, out _, out _, out _, out _, out var hive);
+            return hive;
+        }
+
         static float OverlapArea(Rect a, Rect b)
         {
             float w = Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin);
@@ -61,6 +67,18 @@ namespace FlockFive.Editor
                 DeviceFit.TestWindow = fieldW / (float)fieldH;
                 var safe = new Rect(0f, 0f, fieldW, fieldH);
                 var row = new StringBuilder();
+                Debug.Log("[goldie-pill] LAYOUT " + fieldW + "x" + fieldH
+                    + " logo " + FlockFiveApp.HomeLogoRect(fieldW, fieldH, safe)
+                    + " coins " + FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe)
+                    + " cake " + SplashPress.LevelRect(fieldW, fieldH, safe)
+                    + " words " + FlockFiveApp.LevelWordRect(fieldW, fieldH, safe)
+                    + " perchBox " + FlockFiveApp.HomePerchRect(fieldW, fieldH, safe)
+                    + " goldieRect " + FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe)
+                    + " railL " + FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, false)
+                    + " railR " + FlockFiveApp.HomeRailColumn(fieldW, fieldH, safe, true)
+                    + " deal " + FlockFiveApp.PokerDealRect(fieldW, fieldH, safe)
+                    + " cards " + FlockFiveApp.PokerHandRow(fieldW, fieldH, safe)
+                    + " hive " + hiveArtRect(fieldW, fieldH, safe));
                 for (int pose = 0; pose < 4; pose++)
                 {
                     plates.Clear();
@@ -82,6 +100,13 @@ namespace FlockFive.Editor
                                 .Append(pill.yMin.ToString("0")).Append("-").Append(pill.yMax.ToString("0")).Append("; ");
                     }
                     string pn = FlockFiveApp.PoseNames[pose];
+                    float py0 = float.MaxValue, py1 = float.MinValue;
+                    for (int i = 0; i < plates.Count; i++)
+                    {
+                        if (plates[i].yMin < py0) py0 = plates[i].yMin;
+                        if (plates[i].yMax > py1) py1 = plates[i].yMax;
+                    }
+                    Debug.Log("[goldie-pill] PLATES " + fieldW + " " + pn + " y " + py0.ToString("0") + "-" + py1.ToString("0"));
                     row.Append(pn).Append("=").Append(worst.ToString("0")).Append(" ");
                     Check("no-overlap-" + fieldW + "-" + pn, plates.Count > 0 && worst <= 0f,
                         "play " + fieldW + "x" + fieldH + " (" + winW + " window) " + pn + " " + bad);
