@@ -439,8 +439,9 @@ namespace FlockFive.Editor
                                 same.Append(winW).Append(" ").Append(id).Append(" hits coins; ");
                             continue;
                         }
-                        // Flush 820. The nameplate's hover union is the keep-out.
-                        // The coarse perch box fills the air between that tag and the cake.
+                        // Flush 820. The keep-out is the nameplate sampled over the hop,
+                        // glide, landing rise, and hover. The coarse perch box fills
+                        // the air between that tag and the cake.
                         bool flushHome = winW == 820 && s == 0;
                         if (flushHome)
                         {

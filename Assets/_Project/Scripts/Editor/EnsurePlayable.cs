@@ -85,6 +85,26 @@ namespace FlockFive.Editor
             }
         }
 
+        // Fast Mac gate for the Goldie and pill geometry. Tests only.
+        public static void RunGoldiePillOnly()
+        {
+            _suiteFail = 0;
+            _suiteThrew = 0;
+            Application.logMessageReceived += CountSuiteLog;
+            try
+            {
+                using (TestPrefsSandbox.Begin())
+                {
+                    Suite("goldie-pill", GoldiePillTests.Run);
+                    Suite("tip-pill", TipPillTests.Run);
+                }
+            }
+            finally
+            {
+                FinishEditorSuites(false);
+            }
+        }
+
         static string SuiteArg()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -203,6 +223,7 @@ namespace FlockFive.Editor
             Suite("build131-reset", Build131ResetTests.Run);
             Suite("build123-drive", Build123DriveTests.Run);
             Suite("tip-pill", TipPillTests.Run);
+            Suite("goldie-pill", GoldiePillTests.Run);
             Suite("restart-hive-inset", RestartHiveInsetTests.Run);
             Suite("usa-plane-day", UsaPlaneDayTests.Run);
             Suite("build119-fives", Build119FivesBoardTests.Run);

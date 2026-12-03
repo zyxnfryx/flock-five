@@ -437,7 +437,7 @@ namespace FlockFive
         Vector2 _avatarGlideTo;
         Rect _avatarDrawR;
         readonly Vector2[] _avatarPerches = new Vector2[5];
-        readonly Rect[] _avatarBlock = new Rect[4];
+        readonly Rect[] _avatarBlock = new Rect[6];
         Vector2 _limbCenter;
         float _limbW;
         float _limbH;
@@ -14987,10 +14987,10 @@ namespace FlockFive
         // never move the twig to follow the bird.
         void TickAvatarYield(float s, float icon, float dt)
         {
-            int blocks = FillAvatarBlocks(s);
+            int blocks = FillAvatarBlocks(s, out int seatBlocks);
             var look = AvatarTutorLook(s);
             float pad = 6f * s;
-            int seat = BestClearSeat(s, icon, blocks, look);
+            int seat = BestClearSeat(s, icon, seatBlocks, look);
             bool open = seat >= 0;
             if (open)
             {
@@ -15054,6 +15054,19 @@ namespace FlockFive
             }
             if (lap.y < minY) lap.y = minY;
             if (lap.y > maxY) lap.y = maxY;
+            if (seatBlocks > blocks)
+            {
+                // Nameplate included. Step out of the painted pill the short way.
+                var keep = _avatarBlock[blocks];
+                var body = AvatarBody(lap, icon, pad);
+                if (body.Overlaps(keep))
+                {
+                    float up = body.yMax - keep.yMin + 1f;
+                    float down = keep.yMax - body.yMin + 1f;
+                    lap.y += up <= down && lap.y - up >= minY ? -up : down;
+                    if (lap.y > maxY) lap.y = maxY;
+                }
+            }
             _avatarPos = lap;
             _avatarFaceLeft = face;
         }
@@ -15371,6 +15384,22 @@ namespace FlockFive
             return n;
         }
 
+        // The blocks above, then the pill the tip really paints, grown to cover the measured
+        // nameplate. SplashIntroBand is another rect, so a seat it calls open can still put
+        // the nameplate on the painted pill. Only the seat check and the circle guard read
+        // the extra block, so the clear-air pick for the circle is unchanged.
+        int FillAvatarBlocks(float s, out int withPill)
+        {
+            int n = FillAvatarBlocks(s);
+            withPill = n;
+            if (n < _avatarBlock.Length && HomePillLive(out var tipPill))
+            {
+                _avatarBlock[n] = HomePillKeepOut(tipPill, HomeBirdIcon(s), s, AvatarPlateDrop(s));
+                withPill = n + 1;
+            }
+            return n;
+        }
+
         Vector2 AvatarTutorLook(float s)
         {
             if (_avatarRename && _avatarRenameR.width > 2f)
@@ -15652,13 +15681,36 @@ namespace FlockFive
         static bool RailHits(Rect body, Rect rail) =>
             rail.width > 2f && rail.height > 2f && body.Overlaps(rail);
 
-        Rect AvatarBody(Vector2 c, float icon, float pad)
+        Rect AvatarBody(Vector2 c, float icon, float pad) => AvatarBodyRect(c, icon, pad, DeviceFit.Ui(), _avatarTail);
+
+        // Bird, flap reach, and the nameplate tail. The tests use the same rect.
+        public static Rect AvatarBodyRect(Vector2 c, float icon, float pad, float ui, float tail)
         {
-            float ui = DeviceFit.Ui();
             float plateW = AvatarPlateW(icon, ui);
             float w = Mathf.Max(icon, plateW) + pad * 2f;
-            float h = icon + pad * 2f + _avatarTail;
+            float h = icon + pad * 2f + tail;
             return new Rect(c.x - w * 0.5f, c.y - icon * 0.5f - pad, w, h);
+        }
+
+        // The painted pill, grown to cover the measured "Goldie" sign. AvatarBody carries a
+        // plain plate tail, and the sign (NameTagBox) can hang a few px lower and wider.
+        // Any bird the avatar accepts against this rect shows the sign clear of the pill.
+        public static Rect HomePillKeepOut(Rect pill, float icon, float s, float tail)
+        {
+            float padBody = 6f * s;
+            var sign = HomeGoldiePlate(Vector2.zero, icon, s);
+            float extraY = Mathf.Max(0f, sign.yMax - icon * 0.5f + 2f - (padBody + tail));
+            float bodyW = Mathf.Max(icon, AvatarPlateW(icon, s)) + padBody * 2f;
+            float extraX = Mathf.Max(0f, (sign.width - bodyW) * 0.5f) + 2f;
+            return new Rect(pill.x - extraX, pill.y - extraY, pill.width + extraX * 2f, pill.height + extraY);
+        }
+
+        // The home tip pill painted in the last two frames, if any.
+        bool HomePillLive(out Rect pill)
+        {
+            pill = _bannerLast;
+            return _splash && _home == HomeFace.Splash && _bannerLastFrame >= Time.frameCount - 2
+                && pill.width > 2f && HomePageTip(TipPaintedSpot);
         }
 
         static Rect PadRect(Rect r, float p) =>

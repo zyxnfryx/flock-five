@@ -376,7 +376,7 @@ namespace FlockFive
         static float AvatarPlateW(float icon, float s) =>
             Mathf.Max(54f * s * AvatarPlateMul, icon * 0.92f * AvatarPlateMul);
 
-        static float AvatarPlateDrop(float s) => AvatarPlateH(s) + 1f * s;
+        public static float AvatarPlateDrop(float s) => AvatarPlateH(s) + 1f * s;
 
         void AvatarChannel(float s, out float left, out float right)
         {
