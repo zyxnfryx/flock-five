@@ -99,6 +99,7 @@ namespace FlockFive.Editor
                     info.Append(" logoTop ").Append(logoTop.ToString("0.0")).Append(" room ").Append(room.ToString("0.0"))
                         .Append(" cap ").Append(cap).Append(" rows ").Append(rows).Append(" textH ").Append(textH.ToString("0.0"))
                         .Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy).Append(" halo ").Append(chrome.Halo).Append("; ");
+                    float inkBottom = FlockFiveApp.PokerLogoInkBottom(f.W, f.H, safe);
                     float padPx = FlockFiveApp.TipTextPad(f.W, f.H, safe, "poker.hold");
                     var words = new Rect(hold.x + padPx, hold.y, FlockFiveApp.PokerHoldInner(f.W, f.H, safe, hold), hold.height);
                     bool textOffTrophy = trophy.width < 2f || !hold.Overlaps(trophy) || words.xMax <= trophy.xMin - FlockFiveApp.PokerHoldGap * s + 0.5f;
@@ -107,6 +108,7 @@ namespace FlockFive.Editor
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
                         && !hold.Overlaps(chrome.PayTab) && textOffTrophy
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
+                        && hold.yMin >= inkBottom + FlockFiveApp.PokerHoldGap * s - 0.5f
                         && sized;
                     // Preferred wrap: "Tap a card to hold it, / then tap Draw." when the first
                     // phrase fits and the whole line does not, at this cap (18 pt floor or better).

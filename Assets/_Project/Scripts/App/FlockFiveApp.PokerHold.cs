@@ -64,6 +64,20 @@ namespace FlockFive
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
+        // Where the FLOCK FIVE POKER wordmark stops painting. DrawSplashWord extrudes each letter
+        // 11 layers of 1.25 s (scaled by the word's fit, at most 1) down and right of the face, so
+        // the navy block runs about 13.75 s past the POKER face bottom (chrome.Below), farther than
+        // the halo rect (Below + 6 s). The 1206x2622 stills with the iPhone insets showed that
+        // block touching the top of the hold tip.
+        public static float PokerLogoInkBottom(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            return Mathf.Max(chrome.Halo.yMax, chrome.Below + 11f * 1.25f * s);
+        }
+
         // The lowest a poker plate's top may start: under the logo halo, PAY TABLE, and the trophy.
         public static float PokerHoldTop(float w, float h, Rect safe)
         {
@@ -71,7 +85,7 @@ namespace FlockFive
                 safe = new Rect(0f, 0f, w, h);
             float s = DeviceFit.Ui(w, h);
             var chrome = LayoutPokerChrome(w, h, safe, s);
-            float top = Mathf.Max(chrome.Below, chrome.Halo.yMax);
+            float top = Mathf.Max(chrome.Below, PokerLogoInkBottom(w, h, safe));
             if (chrome.PayTab.width > 2f)
             {
                 top = Mathf.Max(top, chrome.PayTab.yMax);
@@ -92,7 +106,7 @@ namespace FlockFive
             float s = DeviceFit.Ui(w, h);
             float gap = PokerHoldGap * s;
             var chrome = LayoutPokerChrome(w, h, safe, s);
-            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(chrome.Halo.yMax, chrome.Title.yMax) + gap);
+            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(PokerLogoInkBottom(w, h, safe), chrome.Title.yMax) + gap);
             if (chrome.PayTab.width > 2f && chrome.PayTab.yMax + gap > top)
                 top = chrome.PayTab.yMax + gap;
             return top;
@@ -189,7 +203,7 @@ namespace FlockFive
             float gap = PokerHoldGap * s;
             var chrome = LayoutPokerChrome(w, h, safe, s);
             var paint = PokerHoldPaint(w, h, safe);
-            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(chrome.Halo.yMax, chrome.Title.yMax) + gap);
+            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(PokerLogoInkBottom(w, h, safe), chrome.Title.yMax) + gap);
             float bottom = paint.height > 2f ? paint.yMin - gap : top;
             float right = chrome.PayTab.width > 2f ? chrome.PayTab.xMin : w;
             var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
