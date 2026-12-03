@@ -26,15 +26,15 @@ namespace FlockFive
 
         public static bool Fresh => Unlocked && PlayerPrefs.GetInt(FreshPref, 0) == 1;
 
-        // A save that had the poker button, or has touched poker, keeps it.
-        // nextPlay >= 1 means level 1 was cleared, which is when the old builds showed the button.
+        // A save that has already used poker keeps it. Clearing a garden is not enough:
+        // old builds showed the button after garden 1, but Brandon's keep is "already used poker."
         public static bool KeepsAccess(bool nudgeSeen, bool tutorSeen, bool handDealt, int adHands,
-            bool hasPunchRecord, int nextPlay)
+            bool hasPunchRecord)
         {
-            return nudgeSeen || tutorSeen || handDealt || adHands > 0 || hasPunchRecord || nextPlay >= 1;
+            return nudgeSeen || tutorSeen || handDealt || adHands > 0 || hasPunchRecord;
         }
 
-        // Once per install. A fresh install reads nextPlay 0 and stays locked.
+        // Once per install. A new player, or one who never used poker, stays locked.
         public static bool Boot()
         {
             if (PlayerPrefs.GetInt(MigratedPref, 0) == 1) return Unlocked;
@@ -44,8 +44,7 @@ namespace FlockFive
                 PlayerPrefs.GetInt("flockfive.coach.pokerdealt", 0) != 0,
                 PlayerPrefs.GetInt("flockfive.ads.pokerhands", 0),
                 PlayerPrefs.HasKey("flockfive.poker.punch.v1") || PlayerPrefs.HasKey("flockfive.poker.fullcard.v1")
-                    || PlayerPrefs.HasKey(BirdPoker.PrefFives),
-                LevelData.NextPlay);
+                    || PlayerPrefs.HasKey(BirdPoker.PrefFives));
             if (keep) PlayerPrefs.SetInt(UnlockedPref, 1);
             PlayerPrefs.SetInt(MigratedPref, 1);
             PlayerPrefs.Save();

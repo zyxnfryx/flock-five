@@ -62,13 +62,13 @@ namespace FlockFive.Editor
 
         static void CheckRules(System.Action<string, bool, string> check)
         {
-            check("fresh-save-keeps-nothing", !PokerUnlock.KeepsAccess(false, false, false, 0, false, 0), "level 1 not cleared");
-            check("cleared-level-1-keeps", PokerUnlock.KeepsAccess(false, false, false, 0, false, 1), "old builds showed the button");
-            check("nudge-seen-keeps", PokerUnlock.KeepsAccess(true, false, false, 0, false, 0), "coach.poker");
-            check("tutor-seen-keeps", PokerUnlock.KeepsAccess(false, true, false, 0, false, 0), "coach.pokerpage");
-            check("hand-dealt-keeps", PokerUnlock.KeepsAccess(false, false, true, 0, false, 0), "coach.pokerdealt");
-            check("ad-hands-keep", PokerUnlock.KeepsAccess(false, false, false, 3, false, 0), "ads.pokerhands");
-            check("punch-record-keeps", PokerUnlock.KeepsAccess(false, false, false, 0, true, 0), "punch / fullcard / fives");
+            check("fresh-save-keeps-nothing", !PokerUnlock.KeepsAccess(false, false, false, 0, false), "never used poker");
+            check("cleared-garden-alone-does-not-keep", !PokerUnlock.KeepsAccess(false, false, false, 0, false), "Brandon: already used poker");
+            check("nudge-seen-keeps", PokerUnlock.KeepsAccess(true, false, false, 0, false), "coach.poker");
+            check("tutor-seen-keeps", PokerUnlock.KeepsAccess(false, true, false, 0, false), "coach.pokerpage");
+            check("hand-dealt-keeps", PokerUnlock.KeepsAccess(false, false, true, 0, false), "coach.pokerdealt");
+            check("ad-hands-keep", PokerUnlock.KeepsAccess(false, false, false, 3, false), "ads.pokerhands");
+            check("punch-record-keeps", PokerUnlock.KeepsAccess(false, false, false, 0, true), "punch / fullcard / fives");
         }
 
         // Hidden before: a new install reads level 0 at boot and stays locked.
@@ -97,8 +97,8 @@ namespace FlockFive.Editor
             PlayerPrefs.SetInt("flockfive.poker.punch.v1", 1);
             check("save-migration-punch-record", PokerUnlock.Boot() && PokerUnlock.Unlocked, "punch.v1");
             ClearAll();
-            bool beforeLevel = LevelData.NextPlay >= 1;
-            check("save-migration-uses-nextplay", PokerUnlock.Boot() == beforeLevel,
+            // The golden save (and any live save) may have NextPlay >= 1. That alone must not unlock.
+            check("save-migration-ignores-nextplay", !PokerUnlock.Boot() && !PokerUnlock.Unlocked,
                 "NextPlay " + LevelData.NextPlay + " -> " + PokerUnlock.Unlocked);
         }
 
