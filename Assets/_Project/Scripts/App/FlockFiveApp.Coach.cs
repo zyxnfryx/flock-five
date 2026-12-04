@@ -271,6 +271,93 @@ namespace FlockFive
             return SeatPokerHand(chosen, target, playW, playH, top, bot);
         }
 
+        // b125 (live 124, "Tap Daily for a bonus!"): the side poke seats the glove's box on
+        // the medal's edge, and the drawn fingertip is the box's reach back from that edge,
+        // so on 1206x2622 it stopped about 59 px right of the gift and never touched it.
+        // The pressed frame now lands DailyPressInset of the medal's width in from its near
+        // edge, on the gift. The rest frame pulls in until its box just meets that edge, so
+        // the hand still starts beside the icon and the poke is not a long slide.
+        public const float DailyPressInset = 0.24f;
+
+        public static CoachTapPose DailyPressOnMedal(CoachTapPose pose, Rect medal, float playW, float playH)
+            => DailyPressOnMedal(pose, medal, default, default, playW, playH);
+
+        public static CoachTapPose DailyPressOnMedal(CoachTapPose pose, Rect medal, Rect avoid, Rect keep, float playW, float playH)
+        {
+            if (medal.width < 4f || medal.height < 4f) return pose;
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+            float s = DeviceFit.Ui(playW, playH);
+            MeasureTap(pose.FromLeft, s, 0f, out float pastRest, out _, out _, out _);
+            float inset = medal.width * DailyPressInset;
+            bool moved = false;
+            if (pose.FromLeft)
+            {
+                float end = medal.xMin + inset;
+                if (end > pose.End.x)
+                {
+                    pose.End.x = end;
+                    pose.Rest.x = Mathf.Max(pose.Rest.x, medal.xMin - 0.05f - pastRest);
+                    if (pose.Rest.x > pose.End.x) pose.Rest.x = pose.End.x;
+                    moved = true;
+                }
+            }
+            else
+            {
+                float end = medal.xMax - inset;
+                if (end < pose.End.x)
+                {
+                    pose.End.x = end;
+                    pose.Rest.x = Mathf.Min(pose.Rest.x, medal.xMax + 0.05f + pastRest);
+                    if (pose.Rest.x < pose.End.x) pose.Rest.x = pose.End.x;
+                    moved = true;
+                }
+            }
+            if (DailyPressTowardCenter(ref pose, medal, avoid, keep, s)) moved = true;
+            if (moved) pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+            return pose;
+        }
+
+        // 360x780: the side seat drops the hand under the coin amount, and the pressed
+        // fingertip landed below the medal (off the button). When the press is not well
+        // inside the disc, step it back toward the medal's center to the first height
+        // where both painted frames miss the coin ink and the logo. The rest frame may
+        // pull in toward the medal (never under half its stroke) to clear the coins.
+        static bool DailyPressTowardCenter(ref CoachTapPose pose, Rect medal, Rect avoid, Rect keep, float s)
+        {
+            float disc = Mathf.Min(medal.width, medal.height) * 0.5f;
+            if ((pose.End - medal.center).magnitude <= disc * 0.6f) return false;
+            float dh = GloveDh(s);
+            float stroke = Mathf.Abs(pose.Rest.x - pose.End.x);
+            float span = medal.center.y - pose.End.y;
+            int steps = Mathf.FloorToInt(Mathf.Abs(span));
+            for (int i = 0; i < steps; i++)
+            {
+                float y = medal.center.y - Mathf.Sign(span) * i;
+                var press = new Vector2(pose.End.x, y);
+                if ((press - medal.center).magnitude > disc * 0.8f) continue;
+                var pressBox = GlovePaintedBox(press, pose.Angle, dh, 1f, pose.Mirror);
+                if (DailyBoxHits(pressBox, avoid) || DailyBoxHits(pressBox, keep)) continue;
+                var rest = new Vector2(pose.Rest.x, y);
+                var restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, pose.Mirror);
+                if (DailyBoxHits(restBox, keep))
+                {
+                    float pull = pose.FromLeft ? restBox.xMin - (keep.xMax + 1f) : restBox.xMax - (keep.xMin - 1f);
+                    rest.x -= pull;
+                    if (Mathf.Abs(rest.x - pose.End.x) < stroke * 0.5f) continue;
+                    if ((rest - medal.center).magnitude < disc) continue;
+                    restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, pose.Mirror);
+                    if (DailyBoxHits(restBox, keep)) continue;
+                }
+                if (DailyBoxHits(restBox, avoid)) continue;
+                pose.End = press;
+                pose.Rest = rest;
+                return true;
+            }
+            return false;
+        }
+
+        static bool DailyBoxHits(Rect box, Rect r) => r.width > 2f && r.height > 2f && box.Overlaps(r);
+
         // Flush 820 only. The side poke centered on Daily hangs into the home
         // plate. Raise that hand until the rest and press frames end 4 px above
         // the plate. X stays, so the fingertip remains on the icon's right edge.
@@ -2337,14 +2424,36 @@ namespace FlockFive
             return PlayGui(TipBirdFaceWorld(center, false, false, 3, 3), playW, playH);
         }
 
+        // Garden bird pokes (pick up and place) draw the hand palm-down: the side
+        // hand is flipped across its finger, so the thumb rides over the index and
+        // the curled fingers hang under it. Upright, the curled fingers stood over
+        // the fingertip (0.61 of the glove width), and keeping them under the beak
+        // left the fingertip on the branch below the bird. The thumb side is 0.39.
+        public static bool GardenPalmDownMirror(bool fromLeft) => !fromLeft;
+
+        // How far the palm-down hand reaches above its fingertip, rest or pressed.
+        public static float GardenPalmDownRise(float s)
+        {
+            float dh = GloveDh(s);
+            float rise = 0f;
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var right = GlovePaintedBox(Vector2.zero, ClampUpright(false), dh, dip, GardenPalmDownMirror(false));
+                var left = GlovePaintedBox(Vector2.zero, ClampUpright(true), dh, dip, GardenPalmDownMirror(true));
+                if (-right.yMin > rise) rise = -right.yMin;
+                if (-left.yMin > rise) rise = -left.yMin;
+            }
+            return rise;
+        }
+
         // Fingertip on the chest edge, and the full-poke glove below the head.
         // The hang scales with the hand, so a bigger board does not bury the face.
         public static Rect GardenPokeTarget(Rect birds, Rect face, float playW, float playH)
         {
             if (birds.width < 8f || birds.height < 4f) return birds;
             float s = DeviceFit.Ui(playW, playH);
-            MeasureTap(false, s, 1f, out float pastRight, out _, out float aboveRight, out _);
-            MeasureTap(true, s, 1f, out float pastLeft, out _, out float aboveLeft, out _);
+            MeasureTap(false, s, 1f, out float pastRight, out _, out _, out _);
+            MeasureTap(true, s, 1f, out float pastLeft, out _, out _, out _);
             bool phone = GardenPhoneBoard(playW, playH);
             float tuck = Mathf.Max(pastRight, pastLeft) + 1f + ChestOverlap * PlayPixelsPerWorld(playW, playH);
             // The chest tuck was tuned in points (402 / 820). Native-pixel boards
@@ -2355,7 +2464,11 @@ namespace FlockFive
             float maxTuck = (birds.width - 8f) * 0.5f;
             if (maxTuck < 1f) return birds;
             if (tuck > maxTuck) tuck = maxTuck;
-            float rise = Mathf.Max(aboveRight, aboveLeft);
+            // b125 (Brandon t444/t446, live 124): the hand is drawn palm-down (see
+            // GardenPalmDownRise), so only its short thumb side rides above the fingertip.
+            // The glove box keeps the same place under the beak and the fingertip sits
+            // that much higher: on the bird's feet and belly, not on the branch below.
+            float rise = GardenPalmDownRise(s);
             float pivotY = birds.center.y;
             if (face.height > 2f)
             {
@@ -2389,7 +2502,7 @@ namespace FlockFive
             float bottom = 0f;
             for (int dip = 0; dip <= 1; dip++)
             {
-                var box = GlovePaintedBox(pivot, -90f, dh, dip, false);
+                var box = GlovePaintedBox(pivot, -90f, dh, dip, GardenPalmDownMirror(false));
                 if (box.yMax > bottom) bottom = box.yMax;
             }
             return bottom;
@@ -2464,9 +2577,15 @@ namespace FlockFive
             // still aim at that wood rect.
             bool firstBirds = _pestCue == 0 && !_leafIntro && _coachMoves == 0;
             if (firstBirds && TryCueBirdTarget(out var liveBirds))
+            {
+                _gardenPalmDown = true;
                 return CoachTapAt(liveBirds, avoid, dt, tapHit);
+            }
             if (firstBirds)
+            {
+                _gardenPalmDown = true;
                 return CoachTapAt(GardenPokeTarget(FirstGardenTipBirds(PhoneArea.W, PhoneArea.H), FirstGardenTipFace(PhoneArea.W, PhoneArea.H), PhoneArea.W, PhoneArea.H), avoid, dt, tapHit);
+            }
             var finger = _lessonWoodGui.width > 8f ? _lessonWoodGui : branch;
             return CoachTapAt(finger, avoid, dt, tapHit);
         }
@@ -3596,11 +3715,15 @@ namespace FlockFive
         // Coin ink for the next CoachTapAt only. Reflection calls the four-argument
         // method, so the Daily row is not a fifth parameter.
         Rect _dailyTapKeep;
+        // Garden bird poke for the next CoachTapAt only (same one-shot as the Daily row).
+        bool _gardenPalmDown;
 
         bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)
         {
             var keep = _dailyTapKeep;
             _dailyTapKeep = default;
+            bool palmDown = _gardenPalmDown;
+            _gardenPalmDown = false;
             if (target.width < 2f || target.height < 2f)
             {
                 HideCoachTap();
@@ -3614,6 +3737,10 @@ namespace FlockFive
             // the other coaches. This path is the one the garden and rail tests
             // measure.
             var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow, keep);
+            if (palmDown && Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) < 1.5f)
+                pose.Mirror = GardenPalmDownMirror(pose.FromLeft);
+            if (keep.width > 2f)
+                pose = DailyPressOnMedal(pose, target, avoid, keep, PhoneArea.W, PhoneArea.H);
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
