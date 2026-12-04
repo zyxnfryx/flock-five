@@ -112,6 +112,13 @@ namespace FlockFive
             GUI.DrawTexture(disc, FivesMedalTex(), ScaleMode.StretchToFill, true);
             float ph = pillR.height, pw = pillR.width;
             var pill = new Rect(pillR.x, pillR.y + sink, pw, ph);
+            // b125 (Inspector round 2): the hold tip paints over the trophy (Brandon), but the
+            // count badge hung out under the plate's lower edge. It sits out the hold step.
+            if (PokerHoldTipUp())
+            {
+                GUI.color = Color.white;
+                return;
+            }
             GUI.DrawTexture(pill, FivesPillTex(), ScaleMode.StretchToFill, true);
             if (_fivesChipSt == null)
                 _fivesChipSt = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };

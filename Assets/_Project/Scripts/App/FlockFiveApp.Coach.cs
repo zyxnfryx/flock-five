@@ -358,6 +358,90 @@ namespace FlockFive
 
         static bool DailyBoxHits(Rect box, Rect r) => r.width > 2f && r.height > 2f && box.Overlaps(r);
 
+        // b125 (Inspector, round 2 on 86c836cb): the Daily fingertip only touched the gift
+        // medal's gold rim (1206 / 402 / 820) and missed it below the rim at 360, and the
+        // Back fingertip stopped 11-40 px right of the back button, where a tap does nothing.
+        // These side pokes now press the button's middle. The pressed fingertip steps off the
+        // center only as far as it must for both painted frames to miss the keep-outs (the
+        // coin ink and the logo) and stay on the glass, never past CenterPressReach of the
+        // button's radius. The hand may turn palm-down (the garden bird poke's flip) so its
+        // tall finger side does not ride up into the logo. The rest frame starts beside the
+        // button, so the poke still reads as a tap from outside.
+        public const float CenterPressReach = 0.55f;
+
+        public static bool PressAtCenter(ref CoachTapPose pose, Rect target, Rect avoid, Rect keep,
+            float playW, float playH, Rect safe)
+        {
+            if (target.width < 4f || target.height < 4f) return false;
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return false;
+            float top = 0f;
+            float bot = playH;
+            if (safe.height > 2f && playH > 2f)
+            {
+                top = Mathf.Min(playH - safe.yMax, playH - safe.yMin);
+                bot = Mathf.Max(playH - safe.yMax, playH - safe.yMin);
+            }
+            float s = DeviceFit.Ui(playW, playH);
+            float dh = GloveDh(s);
+            float disc = Mathf.Min(target.width, target.height) * 0.5f;
+            var center = target.center;
+            float stroke = Mathf.Max(Mathf.Abs(pose.Rest.x - pose.End.x), CoachTapPress(playW, playH) * 0.5f);
+            int reach = Mathf.FloorToInt(disc * CenterPressReach);
+            bool keepMirror = pose.Mirror;
+            bool palmMirror = GardenPalmDownMirror(pose.FromLeft);
+            float dir = pose.FromLeft ? -1f : 1f; // the side the hand comes from
+            bool OnGlass(Rect b) => b.xMin >= -0.5f && b.xMax <= playW + 0.5f && b.yMin >= top - 0.5f && b.yMax <= bot + 0.5f;
+            for (int i = 0; i <= reach; i++)
+            {
+                for (int sign = 1; sign >= -1; sign -= 2)
+                {
+                    if (i == 0 && sign < 0) continue;
+                    var press = new Vector2(center.x, center.y + sign * i);
+                    for (int m = 0; m < 2; m++)
+                    {
+                        bool mirror = m == 0 ? keepMirror : palmMirror;
+                        if (m == 1 && mirror == keepMirror) continue;
+                        var pressBox = GlovePaintedBox(press, pose.Angle, dh, 1f, mirror);
+                        if (!OnGlass(pressBox) || DailyBoxHits(pressBox, avoid) || DailyBoxHits(pressBox, keep)) continue;
+                        // Rest: the stroke back out, and its box beside the button.
+                        var rest = new Vector2(press.x + dir * stroke, press.y);
+                        var restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                        float shy = pose.FromLeft ? restBox.xMax - target.xMin : target.xMax - restBox.xMin;
+                        if (shy > 0f)
+                        {
+                            rest.x += dir * shy;
+                            restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                        }
+                        if (DailyBoxHits(restBox, keep) || !OnGlass(restBox))
+                        {
+                            // The coin amount crowds that seat (360x780). Pull the rest frame in
+                            // until it clears, keeping its fingertip off the disc and the hand
+                            // clear of the button's middle, and at least half the stroke.
+                            float pull = 0f;
+                            if (DailyBoxHits(restBox, keep))
+                                pull = pose.FromLeft ? (keep.xMax + 1f) - restBox.xMin : restBox.xMax - (keep.xMin - 1f);
+                            if (pose.FromLeft ? restBox.xMin < 0f : restBox.xMax > playW)
+                                pull = Mathf.Max(pull, pose.FromLeft ? -restBox.xMin : restBox.xMax - playW);
+                            rest.x -= dir * pull;
+                            restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                            if (Mathf.Abs(rest.x - press.x) < stroke * 0.5f) continue;
+                            if ((rest - center).magnitude < disc) continue;
+                            bool clearMiddle = pose.FromLeft ? restBox.xMax <= center.x - disc * 0.5f : restBox.xMin >= center.x + disc * 0.5f;
+                            if (!clearMiddle) continue;
+                            if (DailyBoxHits(restBox, keep) || !OnGlass(restBox)) continue;
+                        }
+                        if (DailyBoxHits(restBox, avoid)) continue;
+                        pose.End = press;
+                        pose.Rest = rest;
+                        pose.Mirror = mirror;
+                        pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         // Flush 820 only. The side poke centered on Daily hangs into the home
         // plate. Raise that hand until the rest and press frames end 4 px above
         // the plate. X stays, so the fingertip remains on the icon's right edge.
@@ -3740,6 +3824,8 @@ namespace FlockFive
         Rect _dailyTapKeep;
         // Garden bird poke for the next CoachTapAt only (same one-shot as the Daily row).
         bool _gardenPalmDown;
+        // Back medal press for the next CoachTapAt only: the fingertip lands on the button's middle.
+        bool _pressCenter;
 
         bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)
         {
@@ -3747,6 +3833,8 @@ namespace FlockFive
             _dailyTapKeep = default;
             bool palmDown = _gardenPalmDown;
             _gardenPalmDown = false;
+            bool pressCenter = _pressCenter;
+            _pressCenter = false;
             if (target.width < 2f || target.height < 2f)
             {
                 HideCoachTap();
@@ -3764,7 +3852,25 @@ namespace FlockFive
                 pose.Mirror = GardenPalmDownMirror(pose.FromLeft);
             if (palmDown) pose = GardenPlaceOnBird(pose, target, PhoneArea.W, PhoneArea.H);
             if (keep.width > 2f)
-                pose = DailyPressOnMedal(pose, target, avoid, keep, PhoneArea.W, PhoneArea.H);
+            {
+                var centered = pose;
+                if (PressAtCenter(ref centered, target, avoid, keep, PhoneArea.W, PhoneArea.H, PhoneArea.Safe))
+                {
+                    // Flush 820: the hand still ends above the home plate.
+                    var sf = PhoneArea.Safe;
+                    float guiTop = sf.height > 2f ? Mathf.Min(PhoneArea.H - sf.yMax, PhoneArea.H - sf.yMin) : 0f;
+                    pose = LiftDailyOffHomePlate(centered, PhoneArea.W, PhoneArea.H, sf, guiTop, DeviceFit.Ui(PhoneArea.W, PhoneArea.H));
+                }
+                else
+                    pose = DailyPressOnMedal(pose, target, avoid, keep, PhoneArea.W, PhoneArea.H);
+            }
+            else if (pressCenter)
+            {
+                // The Back medal: its arrow label is the button, so the label is not a keep-out.
+                var centered = pose;
+                if (PressAtCenter(ref centered, target, default, default, PhoneArea.W, PhoneArea.H, PhoneArea.Safe))
+                    pose = centered;
+            }
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
@@ -6303,6 +6409,8 @@ namespace FlockFive
                 y = PhoneAlbumBandY(fieldW, fieldH, safe, band.height, floor);
             else if (spot == "home.poker")
                 y = PhoneHomePokerBandY(fieldW, fieldH, safe, band.height, floor);
+            else if (spot == "daily.claim")
+                return TipPill.Snap(PhoneDailyClaimPlate(fieldW, fieldH, safe, band, floor));
             else if (HomePageTip(spot))
                 y = PhoneHomeBandY(fieldW, fieldH, safe, band.height, floor);
             else
@@ -6381,6 +6489,37 @@ namespace FlockFive
             if (y < above + 4f) y = above + 4f;
             if (y + height > floor) y = floor - height;
             return y;
+        }
+
+        // b125 (Inspector round 2): "Tap to claim!" rode the home band (Goldie to the hive),
+        // which on every phone is where the Daily card's Claim flower sits, so the plate
+        // covered Claim. The full band seats under the flower when the glass has room, else
+        // above the card. On a glass too short for either (360, and 1206 inside the safe
+        // area) the one-line plate drops to the 2-row class height, trimmed from the top like
+        // the poker home plate, and seats as low as the glass allows without rising over the
+        // flower's Claim word (the upper two thirds of its face). A glass too short for all
+        // of that keeps the old seat.
+        public const float ClaimWordShare = 0.68f;
+        static Rect PhoneDailyClaimPlate(float fieldW, float fieldH, Rect safe, Rect band, float floor)
+        {
+            float height = band.height;
+            float y0 = PhoneHomeBandY(fieldW, fieldH, safe, height, floor);
+            if (y0 < 4f) y0 = 4f;
+            if (y0 + height > floor) y0 = Mathf.Max(4f, floor - height);
+            var old = new Rect(band.x, y0, band.width, height);
+            DailyLayout(DeviceFit.Ui(fieldW, fieldH), out var card, out var flower, out _, out _);
+            if (flower.width < 2f) return old;
+            float below = flower.yMax + 4f;
+            if (below + height <= floor) return new Rect(band.x, below, band.width, height);
+            float top = 4f;
+            if (safe.width >= 2f && safe.height >= 2f) top = Mathf.Max(top, fieldH - safe.yMax + 4f);
+            float above = card.y - 4f - height;
+            if (above >= top) return new Rect(band.x, above, band.width, height);
+            float cls = Mathf.Min(height, TipPill.Height(fieldH));
+            float word = flower.y + flower.height * ClaimWordShare + 2f;
+            if (word + cls <= floor)
+                return new Rect(band.x, Mathf.Max(word, Mathf.Min(below, floor - cls)), band.width, cls);
+            return old;
         }
 
         // Same home band, lifted so it ends above the DEAL square. That square is

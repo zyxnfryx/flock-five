@@ -4114,6 +4114,7 @@ namespace FlockFive
             MaybeSmokeLaunch();
 #if UNITY_WEBGL && DEVELOPMENT_BUILD
             MaybeDevLevelSkip();
+            MaybeDevForceWelcome();
 #endif
             PollHomeAtt();
             TickSettingsMotion();
@@ -4284,6 +4285,7 @@ namespace FlockFive
             // even if the tutor pause did not catch this frame.
             if (_ruleTip != RuleTip.None)
             {
+                RuleTipFadeTick();
                 if (TickRuleHold()) return;
                 if (Pressed(out var ruleTap))
                 {
@@ -16658,6 +16660,8 @@ namespace FlockFive
             // Short rise from just under the medal. The settled hand stays outside
             // the medal. Only that rect counts as the tap.
             var medal = _pokerBackTap.width > 2f ? _pokerBackTap : new Rect(_pokerBackAim.x - 22f, _pokerBackAim.y - 22f, 44f, 44f);
+            // b125 (Inspector round 2): the fingertip presses the button itself, where a tap goes home.
+            _pressCenter = true;
             CoachTapAt(medal, CoachTapLabel(medal), dt, null);
             return true;
         }

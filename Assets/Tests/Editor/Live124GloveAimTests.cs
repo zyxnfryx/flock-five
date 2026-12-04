@@ -46,6 +46,12 @@ namespace FlockFive.Editor
                 new Vector4(1206f, 2622f, 0f, 0f), new Vector4(1206f, 2622f, 186f, 102f),
                 new Vector4(402f, 874f, 59f, 34f), new Vector4(360f, 780f, 47f, 34f), new Vector4(820f, 1180f, 24f, 20f),
             };
+            // b125 (Inspector round 2): the Daily and Back pokes are also checked on the
+            // inspection insets (59 / 34 on every phone), where the 360 Daily press missed.
+            var pokeOnly = new[]
+            {
+                new Vector4(360f, 780f, 59f, 34f), new Vector4(820f, 1180f, 0f, 0f),
+            };
             try
             {
                 foreach (var f in sizes)
@@ -58,7 +64,20 @@ namespace FlockFive.Editor
                     DeviceFit.TestWindow = PhoneArea.W / Mathf.Max(1f, PhoneArea.H);
                     string tag = ((int)f.x) + (f.x > 1000f && f.z > 0f ? "+safe" : "");
                     CheckDaily(Check, tag);
+                    CheckBack(Check, tag);
                     CheckGardenPickup(Check, tag);
+                }
+                foreach (var f in pokeOnly)
+                {
+                    winOn.SetValue(null, true);
+                    winW.SetValue(null, (int)f.x);
+                    winH.SetValue(null, (int)f.y);
+                    safeTop.SetValue(null, f.z);
+                    safeBot.SetValue(null, f.w);
+                    DeviceFit.TestWindow = PhoneArea.W / Mathf.Max(1f, PhoneArea.H);
+                    string tag = ((int)f.x) + "+inset" + ((int)f.z);
+                    CheckDaily(Check, tag);
+                    CheckBack(Check, tag);
                 }
             }
             catch (System.Exception ex)
@@ -119,7 +138,9 @@ namespace FlockFive.Editor
                 // The painted medal is the round art inside the rail rect.
                 float disc = Mathf.Min(medal.width, medal.height) * 0.5f;
                 float off = (press - medal.center).magnitude;
-                bool onMedal = maxDip > 0.9f && off <= disc * 0.85f;
+                // b125 (Inspector round 2, tightened from 0.85): the pressed fingertip is inside the
+                // medal's inner circle (the brown disc inside the gold rim), not on the rim.
+                bool onMedal = maxDip > 0.9f && off <= disc * InnerCircle;
                 // The rest frame starts beside the gift: its box at the medal's edge, or (where
                 // the coin amount crowds it, 360x780) its fingertip off the disc and the hand
                 // clear of the gift's middle.
@@ -128,11 +149,74 @@ namespace FlockFive.Editor
                 bool clear = !restBox.Overlaps(ink) && !pressBox.Overlaps(ink)
                     && !restBox.Overlaps(logo) && !pressBox.Overlaps(logo);
                 string detail = "press " + press + " dip " + maxDip.ToString("0.00") + " rest " + rest
-                    + " medal " + medal + " off " + off.ToString("0.0") + "/" + (disc * 0.85f).ToString("0.0")
+                    + " medal " + medal + " off " + off.ToString("0.0") + "/" + (disc * InnerCircle).ToString("0.0")
                     + " restBox " + restBox + " pressBox " + pressBox + " ink " + ink + " logo " + logo;
                 Check("daily-fingertip-on-gift-" + tag, onMedal, detail);
                 Check("daily-rest-beside-gift-" + tag, restBeside, detail);
                 Check("daily-hand-off-coins-and-logo-" + tag, clear, detail);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // Inside the gold rim. The rim is the outer fifth of the medal's radius.
+        const float InnerCircle = 0.6f;
+
+        // b125 (Inspector round 2 on 86c836cb): after the draw, the Back fingertip pressed 11-40 px
+        // right of the back button and a tap there did nothing. The live TickPokerBackHint path:
+        // CoachTapAt(back, CoachTapLabel(back)) with the one-shot center press.
+        static void CheckBack(System.Action<string, bool, string> Check, string tag)
+        {
+            var go = new GameObject("live124-back");
+            try
+            {
+                AdPause.ResetForTest();
+                GamePause.Reset();
+                var app = go.AddComponent<FlockFiveApp>();
+                var t = typeof(FlockFiveApp);
+                float w = PhoneArea.W, h = PhoneArea.H;
+                var safe = PhoneArea.Safe;
+                var back = FlockFiveApp.LayoutPokerChrome(w, h, safe, DeviceFit.Ui()).Back;
+                var coach = t.GetMethod("CoachTapAt", Inst);
+                var centerF = t.GetField("_pressCenter", Inst);
+                t.GetField("_coachTapOn", Inst).SetValue(app, false);
+                t.GetField("_glovePhase", Inst).SetValue(app, 0f);
+                t.GetField("_coachFade", Inst).SetValue(app, 1f);
+                float dh = FlockFiveApp.GloveDh(DeviceFit.Ui(w, h));
+                Vector2 press = default, rest = default;
+                float maxDip = -1f, minDip = 2f;
+                float ang = 0f;
+                bool mirror = false;
+                for (int i = 0; i < 40; i++)
+                {
+                    centerF.SetValue(app, true);
+                    coach.Invoke(app, new object[] { back, FlockFiveApp.CoachTapLabel(back), 0.06f, null });
+                    var tip = (Vector2)t.GetField("_gloveShown", Inst).GetValue(app);
+                    float dip = (float)t.GetField("_gloveHoldDip", Inst).GetValue(app);
+                    ang = (float)t.GetField("_gloveShownAng", Inst).GetValue(app);
+                    mirror = (bool)t.GetField("_gloveMirror", Inst).GetValue(app);
+                    if (dip > maxDip) { maxDip = dip; press = tip; }
+                    if (dip < minDip) { minDip = dip; rest = tip; }
+                }
+                var restBox = FlockFiveApp.GlovePaintedBox(rest, ang, dh, 0f, mirror);
+                var pressBox = FlockFiveApp.GlovePaintedBox(press, ang, dh, 1f, mirror);
+                float disc = Mathf.Min(back.width, back.height) * 0.5f;
+                float off = (press - back.center).magnitude;
+                // The pressed fingertip is on the button (the rect the tap tests), well inside it.
+                bool onButton = maxDip > 0.9f && back.Contains(press) && off <= disc * InnerCircle;
+                bool restBeside = minDip < 0.1f && !back.Contains(rest)
+                    && (restBox.xMin >= back.xMax - 0.6f || restBox.xMax <= back.xMin + 0.6f);
+                bool onGlass = pressBox.xMin >= -0.5f && pressBox.xMax <= w + 0.5f
+                    && restBox.xMin >= -0.5f && restBox.xMax <= w + 0.5f
+                    && pressBox.yMin >= -0.5f && restBox.yMin >= -0.5f;
+                string detail = "press " + press + " dip " + maxDip.ToString("0.00") + " rest " + rest
+                    + " back " + back + " off " + off.ToString("0.0") + "/" + (disc * InnerCircle).ToString("0.0")
+                    + " restBox " + restBox + " pressBox " + pressBox;
+                Check("back-fingertip-on-button-" + tag, onButton, detail);
+                Check("back-rest-beside-button-" + tag, restBeside, detail);
+                Check("back-hand-on-glass-" + tag, onGlass, detail);
             }
             finally
             {
