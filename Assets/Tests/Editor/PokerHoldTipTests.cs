@@ -88,11 +88,23 @@ namespace FlockFive.Editor
                     bool upper = paint.height < 2f || hold.yMax <= paint.yMin + 0.5f;
                     var wideLane = new Rect(table.x, logoTop, table.width, Mathf.Max(1f, room));
                     bool wideFits = room >= 8f && FlockFiveApp.PokerHoldCapFor(f.W, f.H, safe, wideLane) >= FlockFiveApp.PokerHoldReadableCap * k;
-                    // Full width in the lane under PAY TABLE when that lane can hold the line at 18 pt.
-                    // Otherwise the side seat (left of PAY TABLE) or the low seat (under the fan).
+                    // Brandon, 2026-12-04 (t466): on iPhone the tip may cover PAY TABLE. When the lane
+                    // under PAY TABLE cannot hold the line at 18 pt, a phone takes the full-width lane
+                    // under the wordmark ink (over PAY TABLE and the trophy), above the painted cards,
+                    // if that lane holds the line at 18 pt. iPad never covers PAY TABLE.
+                    bool phone = TipPill.PhoneField(f.W, f.H);
+                    float overTop = FlockFiveApp.PokerHoldOverPayTop(f.W, f.H, safe);
+                    float overRoom = paint.yMin - FlockFiveApp.PokerHoldGap * s - overTop;
+                    var overLane = new Rect(table.x, overTop, table.width, Mathf.Max(1f, overRoom));
+                    bool overFits = phone && !fullFits && !wideFits && overRoom >= 8f
+                        && FlockFiveApp.PokerHoldCapFor(f.W, f.H, safe, overLane) >= FlockFiveApp.PokerHoldReadableCap * k;
+                    // Full width in the lane under PAY TABLE when that lane can hold the line at 18 pt;
+                    // on iPhone, else full width over PAY TABLE. Otherwise the side seat (left of
+                    // PAY TABLE) or the low seat (under the fan).
                     bool sized = fullFits ? full
                         : hold.height <= table.height + 0.5f && cap >= FlockFiveApp.PokerHoldReadableCap && textH <= hold.height / k - 6f + 0.5f
-                            && (wideFits ? fullW && upper : true);
+                            && (wideFits || overFits ? fullW && upper : true);
+                    if (overFits) info.Append(" overPay ").Append(overLane);
                     if (!full) shrunk.Append(f.Tag).Append(" ").Append(hold.width.ToString("0")).Append("x").Append(hold.height.ToString("0"))
                         .Append(" of ").Append(table.width.ToString("0")).Append("x").Append(table.height.ToString("0"))
                         .Append(" cap ").Append(cap).Append("pt rows ").Append(rows).Append("; ");
@@ -103,7 +115,7 @@ namespace FlockFive.Editor
                     bool clear = paint.width > 2f && !hold.Overlaps(paint) && !hold.Overlaps(draw)
                         && !hold.Overlaps(chrome.Back) && !hold.Overlaps(chrome.Coins)
                         && !hold.Overlaps(chrome.Title) && !hold.Overlaps(chrome.Halo)
-                        && !hold.Overlaps(chrome.PayTab)
+                        && (overFits || !hold.Overlaps(chrome.PayTab))
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
                         && hold.yMin >= inkBottom + FlockFiveApp.PokerHoldGap * s - 0.5f
                         && sized;
@@ -112,7 +124,7 @@ namespace FlockFive.Editor
                     string first = "Tap a card to hold it,";
                     bool firstFits = TipPill.TextWidth(first, cap) <= inner + 0.5f;
                     bool wholeFits = TipPill.TextWidth("Tap a card to hold it, then tap Draw.", cap) <= inner + 0.5f;
-                    if (wideFits && firstFits && !wholeFits && rows != 2)
+                    if ((wideFits || overFits) && firstFits && !wholeFits && rows != 2)
                         cover.Append(f.Tag).Append(" wrap rows ").Append(rows).Append(" inner ").Append(inner.ToString("0.0")).Append(" cap ").Append(cap).Append("; ");
                     if (!clear)
                         cover.Append(f.Tag).Append(" hold ").Append(hold).Append(" paint ").Append(paint)
@@ -140,12 +152,19 @@ namespace FlockFive.Editor
             Check("hold-line-breaks-after-the-comma-when-two-rows",
                 coach.Contains("shown = PokerHoldBreak(st, text, shown, drawPx, colW);"), "");
             // Brandon 2026-12-03: the tip paints in front of the achievements chip it may overlap.
+            // Brandon 2026-12-04 (t466): and in front of the closed PAY TABLE button; the opened
+            // pay table still paints after the tip.
             int chipAt = app.IndexOf("if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);", System.StringComparison.Ordinal);
+            int shutAt = app.IndexOf("if (payShut) DrawPokerPayTable(below, s);", System.StringComparison.Ordinal);
             int tipAt = app.IndexOf("DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);", System.StringComparison.Ordinal);
-            int payAt = app.IndexOf("DrawPokerPayTable(below, s);", System.StringComparison.Ordinal);
+            int payAt = app.IndexOf("if (!payShut) DrawPokerPayTable(below, s);", System.StringComparison.Ordinal);
             Check("hold-tip-paints-in-front-of-the-achievements-chip",
-                chipAt > 0 && tipAt > chipAt && payAt > tipAt
+                chipAt > 0 && tipAt > chipAt
                 && app.IndexOf("DrawPokerFivesChip(", System.StringComparison.Ordinal) == app.LastIndexOf("DrawPokerFivesChip(", System.StringComparison.Ordinal), "");
+            Check("hold-tip-paints-in-front-of-the-closed-pay-table-only",
+                shutAt > chipAt && tipAt > shutAt && payAt > tipAt
+                && app.Contains("bool payShut = !_pokerStamp && PokerPayShut();")
+                && app.Contains("bool PokerPayShut() => _pokerPayAnim <= 0.01f && !_pokerPayOpen;"), "");
             if (fail > 0) throw new System.Exception("poker-hold-tip " + fail);
         }
     }

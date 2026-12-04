@@ -119,6 +119,8 @@ namespace FlockFive
         // iPad class width). The 3-row band is used when it fits; otherwise the plate fills that
         // lane and PokerHoldCap walks the text down until the line fits. A short phone (375x667)
         // still falls back under the fan, left of DRAW, if the lane cannot hold the line at 18 pt.
+        // Brandon, 2026-12-04: on iPhone the plate may cover PAY TABLE when the lane under it is
+        // too short (see below); the side and low seats are the fallbacks after that.
         public static Rect PokerHoldSeat(float w, float h, Rect safe, Rect plate)
         {
             if (safe.width < 2f || safe.height < 2f)
@@ -150,7 +152,22 @@ namespace FlockFive
             if (PokerHoldCapFor(w, h, safe, wide) >= PokerHoldReadableCap * k)
                 return TipPill.Snap(wide);
             // Point phones (402, 360, 412): the lane under PAY TABLE is only about 40 px,
-            // too short for 18 pt, so the plate stays in the side seat left of PAY TABLE.
+            // too short for 18 pt.
+            // Brandon, 2026-12-04 (t466): on iPhone the hold tip may cover PAY TABLE ("it occurs
+            // after the cards are dealt, but before the cards are kept"). When the lane under PAY
+            // TABLE cannot hold the line at 18 pt (the 1206x2622 safe-area insets, the point
+            // phones), the full-width plate takes the lane under the wordmark ink instead, over
+            // PAY TABLE and the trophy, above the painted cards. The tip paints in front of both.
+            // iPad keeps PAY TABLE in the floor.
+            if (TipPill.PhoneField(w, h))
+            {
+                float over = PokerHoldOverPayTop(w, h, safe);
+                if (bottom - over >= plate.height)
+                    return TipPill.Snap(new Rect(plate.x, over + (bottom - over - plate.height) * 0.5f, plate.width, plate.height));
+                var overPay = new Rect(plate.x, over, plate.width, Mathf.Max(1f, bottom - over));
+                if (PokerHoldCapFor(w, h, safe, overPay) >= PokerHoldReadableCap * k)
+                    return TipPill.Snap(overPay);
+            }
             var side = Fit(PokerHoldSide(w, h, safe), plate);
             if (PokerHoldCapFor(w, h, safe, side) >= PokerHoldReadableCap * k)
                 return side;
@@ -193,6 +210,18 @@ namespace FlockFive
             return paint.yMin - PokerHoldGap * s - PokerHoldPayTop(w, h, safe) >= plateH;
         }
 
+        // Under the wordmark ink and the title (and Back / coins), with PAY TABLE not in the floor.
+        // The iPhone hold plate may start here (Brandon 2026-12-04, t466).
+        public static float PokerHoldOverPayTop(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            float gap = PokerHoldGap * s;
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            return Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(PokerLogoInkBottom(w, h, safe), chrome.Title.yMax) + gap);
+        }
+
         // Under the logo halo (and Back / coins), left of PAY TABLE and the trophy, above the
         // painted fan and held row. Seat trims it to the band's left edge.
         public static Rect PokerHoldSide(float w, float h, Rect safe)
@@ -203,7 +232,7 @@ namespace FlockFive
             float gap = PokerHoldGap * s;
             var chrome = LayoutPokerChrome(w, h, safe, s);
             var paint = PokerHoldPaint(w, h, safe);
-            float top = Mathf.Max(PokerHoldCeil(w, h, safe), Mathf.Max(PokerLogoInkBottom(w, h, safe), chrome.Title.yMax) + gap);
+            float top = PokerHoldOverPayTop(w, h, safe);
             float bottom = paint.height > 2f ? paint.yMin - gap : top;
             float right = chrome.PayTab.width > 2f ? chrome.PayTab.xMin : w;
             var trophy = PokerFivesIconBox(chrome.PayTab, s, w);

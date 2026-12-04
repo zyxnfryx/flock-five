@@ -16933,9 +16933,12 @@ namespace FlockFive
                 LogoClear = Mathf.Max(below, halo.yMax)
             };
             // The achievements chip paints before the tutorial tip so a full-width hold tip, which
-            // may cross the trophy, sits in front of it (Brandon 2026-12-03). PAY TABLE and the
-            // open board stay on top: the tip never overlaps them.
+            // may cross the trophy, sits in front of it (Brandon 2026-12-03). The closed PAY TABLE
+            // button paints there too: on iPhone the hold tip may cover it (Brandon 2026-12-04,
+            // t466) and the tip is on top. The opened pay table and the open board stay on top.
             if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);
+            bool payShut = !_pokerStamp && PokerPayShut();
+            if (payShut) DrawPokerPayTable(below, s);
             DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);
             DrawPokerDealHint(s, rowBox, betR, actR);
             DrawPokerBackHint(s, back, rowBox, below);
@@ -16945,10 +16948,13 @@ namespace FlockFive
             if (_pokerStamp) DrawPokerStampCeremony(s);
             else
             {
-                DrawPokerPayTable(below, s);
+                if (!payShut) DrawPokerPayTable(below, s);
                 DrawPokerFivesBoard(s);
             }
         }
+
+        // PAY TABLE is the closed jewel button only (no panel opening, open, or closing).
+        bool PokerPayShut() => _pokerPayAnim <= 0.01f && !_pokerPayOpen;
 
 
         Rect PokerPayTabRect(float top, float s) =>
@@ -16985,7 +16991,7 @@ namespace FlockFive
         void DrawPokerPayTable(float top, float s)
         {
             if (!GuiPaint()) return;
-            if (_pokerPayAnim <= 0.01f && !_pokerPayOpen)
+            if (PokerPayShut())
             {
                 DrawPokerPayJewel(PokerPayTabRect(top, s), s);
                 return;
