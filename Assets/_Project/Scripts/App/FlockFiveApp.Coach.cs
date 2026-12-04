@@ -7326,18 +7326,22 @@ namespace FlockFive
             // The poke rests back along the finger (down and right), about the press distance.
             float press = CoachTapPress(w, h) * 0.8f;
             // Low and left on the painted button (the flower ring and base under the cap), so the
-            // hand clears the DEAL word above it. Nearest the word first.
-            for (int vi = 0; vi <= 4; vi++)
+            // hand clears the DEAL word above it. Nearest the word first. Pass 0 also keeps the
+            // poke's rest inside the field; pass 1 (a DEAL seated at the very bottom of the field)
+            // keeps only the landed hand inside, so the rest may trail its cuff off the bottom edge.
+            for (int pass = 0; pass <= 1; pass++)
             {
-                float v = 0.55f + vi * 0.05f;
-                for (int ui = 0; ui <= 5; ui++)
+                for (int vi = 0; vi <= 10; vi++)
                 {
-                    float u = 0.30f - ui * 0.04f;
-                    var p = new Vector2(deal.x + deal.width * u, deal.y + deal.height * v);
-                    if (!PokerDealPainted(deal, p)) continue;
-                    if (PokerDealHandClear(p, dh, plusBan, word, 0f, y0, w, y1)
-                        && PokerDealHandClear(p + new Vector2(press, press), dh, plusBan, word, 0f, y0, w, y1))
+                    float v = 0.50f + vi * 0.025f;
+                    for (int ui = 0; ui <= 8; ui++)
                     {
+                        float u = 0.30f - ui * 0.03f;
+                        var p = new Vector2(deal.x + deal.width * u, deal.y + deal.height * v);
+                        if (!PokerDealPainted(deal, p)) continue;
+                        if (!PokerDealHandClear(p, dh, plusBan, word, 0f, y0, w, y1)) continue;
+                        if (pass == 0 && !PokerDealHandClear(p + new Vector2(press, press), dh, plusBan, word, 0f, y0, w, y1))
+                            continue;
                         aim = p;
                         return true;
                     }
