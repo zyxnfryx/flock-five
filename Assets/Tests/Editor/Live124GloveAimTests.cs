@@ -145,6 +145,7 @@ namespace FlockFive.Editor
         {
             var go = new GameObject("live124-garden");
             var branchGo = new GameObject("live124-branch");
+            var branch2Go = new GameObject("live124-branch2");
             var camGo = new GameObject("live124-cam");
             RenderTexture rt = null;
             try
@@ -158,6 +159,9 @@ namespace FlockFive.Editor
                 var view = branchGo.AddComponent<BranchView>();
                 view.FromRight = false;
                 view.IsGift = false;
+                var view2 = branch2Go.AddComponent<BranchView>();
+                view2.FromRight = true;
+                view2.IsGift = false;
                 var cam = camGo.AddComponent<Camera>();
                 cam.orthographic = true;
                 cam.nearClipPlane = -10f;
@@ -196,7 +200,11 @@ namespace FlockFive.Editor
                 cam.targetTexture = rt;
                 var origin = FlockFiveApp.FirstGardenBranch(w, h);
                 branchGo.transform.position = new Vector3(origin.x, origin.y, 0f);
-                t.GetField("_garden", Inst).SetValue(app, new WorldBuilder.Garden { Cam = cam, Branches = new[] { view, null } });
+                // The matching limb: right column, three rows (about 2.94 world) down. Same place the
+                // live first garden puts branch 5 on 1206x2622, 402 and 360.
+                var origin2 = new Vector2(-origin.x, origin.y - 2.94f);
+                branch2Go.transform.position = new Vector3(origin2.x, origin2.y, 0f);
+                t.GetField("_garden", Inst).SetValue(app, new WorldBuilder.Garden { Cam = cam, Branches = new[] { view, view2 } });
                 t.GetField("_coachTapOn", Inst).SetValue(app, false);
                 t.GetField("_coachTapFrame", Inst).SetValue(app, -1);
                 t.GetField("_glovePhase", Inst).SetValue(app, 0f);
@@ -257,6 +265,55 @@ namespace FlockFive.Editor
                     + " face " + face + " vis " + showed;
                 Check("garden-pickup-finger-reaches-bird-" + tag, reaches && underBeak, detail);
                 Check("garden-pickup-fingertip-on-tip-bird-" + tag, onBird, detail);
+
+                // Place step: pick the reds up (as a tap on the limb does), then the lesson cues the
+                // lone red on the right limb. The pressed fingertip has to land on that bird.
+                t.GetField("_sel", Inst).SetValue(app, 0);
+                t.GetField("_coachTapOn", Inst).SetValue(app, false);
+                t.GetField("_coachTapFrame", Inst).SetValue(app, -1);
+                t.GetField("_glovePhase", Inst).SetValue(app, 0f);
+                t.GetField("_gloveDip", Inst).SetValue(app, 0f);
+                t.GetField("_gloveHoldDip", Inst).SetValue(app, 0f);
+                t.GetField("_tapSent", Inst).SetValue(app, false);
+                Vector2 pfull = default;
+                float pbest = -1f;
+                bool pshowed = false;
+                for (int frame = 0; frame < 30; frame++)
+                {
+                    int now = Time.frameCount;
+                    int seated = (int)t.GetField("_coachTapFrame", Inst).GetValue(app);
+                    bool on = (bool)t.GetField("_coachTapOn", Inst).GetValue(app);
+                    if (on && seated == now)
+                        t.GetField("_coachTapFrame", Inst).SetValue(app, now == 0 ? 1 : now - 1);
+                    PlayClock.StepForTest(0.05f);
+                    advance.Invoke(app, null);
+                    place.Invoke(app, null);
+                    if (!(bool)t.GetField("_gloveVis", Inst).GetValue(app)) continue;
+                    pshowed = true;
+                    bool hold = (bool)t.GetField("_gloveHoldPose", Inst).GetValue(app);
+                    float dip = hold
+                        ? (float)t.GetField("_gloveHoldDip", Inst).GetValue(app)
+                        : (float)t.GetField("_gloveDip", Inst).GetValue(app);
+                    if (dip >= pbest)
+                    {
+                        pbest = dip;
+                        pfull = (Vector2)t.GetField("_gloveShown", Inst).GetValue(app);
+                    }
+                }
+                int cue = (int)t.GetField("_cueBranch", Inst).GetValue(app);
+                var pbird = ProjectRect(FlockFiveApp.TipBirdsWorld(origin2, true, false, 1, 1), cam, h);
+                var pface = ProjectRect(FlockFiveApp.TipBirdFaceWorld(origin2, true, false, 1, 1), cam, h);
+                var pseat = WorldBuilder.SeatLocal(0, false, true);
+                var ptoe = cam.WorldToScreenPoint(new Vector3(origin2.x + pseat.x, origin2.y + pseat.y, 0f));
+                float pbirdX = ptoe.x;
+                bool pOnBird = pshowed && cue == 1 && pbest > 0.9f && pbird.Contains(pfull)
+                    && Mathf.Abs(pfull.x - pbirdX) <= 0.30f * ppu;
+                bool pUnderBeak = pfull.y > pface.yMax;
+                string pdetail = "tip " + pfull + " dip " + pbest.ToString("0.00") + " cue " + cue
+                    + " bird " + pbird + " birdX " + pbirdX.ToString("0.0") + " ppu " + ppu.ToString("0.0")
+                    + " face " + pface + " vis " + pshowed;
+                Check("garden-place-fingertip-on-bird-" + tag, pOnBird, pdetail);
+                Check("garden-place-tip-under-beak-" + tag, pshowed && pUnderBeak, pdetail);
             }
             finally
             {
@@ -266,6 +323,7 @@ namespace FlockFive.Editor
                     UnityEngine.Object.DestroyImmediate(rt);
                 }
                 UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(branch2Go);
                 UnityEngine.Object.DestroyImmediate(branchGo);
                 UnityEngine.Object.DestroyImmediate(go);
             }

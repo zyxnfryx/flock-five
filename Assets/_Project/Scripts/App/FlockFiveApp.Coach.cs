@@ -2424,6 +2424,29 @@ namespace FlockFive
             return PlayGui(TipBirdFaceWorld(center, false, false, 3, 3), playW, playH);
         }
 
+        // Place step (one bird): the side poke seats the glove's box on the bird target's near
+        // edge, and the painted fingertip is a whole box reach back from it, so the pressed tip
+        // stopped at the bird's near edge (about 31 px short of its middle on 1206x2622) and
+        // read as pointing at the gap under it. Slide the hand along its own axis until the
+        // fingertip is on the bird's middle. Y, the rest-to-press stroke and the box's place
+        // under the beak do not change.
+        public const float GardenPlaceTipInset = 0.06f;
+
+        public static CoachTapPose GardenPlaceOnBird(CoachTapPose pose, Rect target, float playW, float playH)
+        {
+            if (target.width < 2f || target.width > 16f) return pose;
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
+            float ppu = PlayPixelsPerWorld(playW, playH);
+            float inset = GardenPlaceTipInset * ppu;
+            float want = pose.FromLeft ? target.center.x - inset : target.center.x + inset;
+            float dx = want - pose.End.x;
+            if (pose.FromLeft ? dx <= 0f : dx >= 0f) return pose;
+            pose.End.x += dx;
+            pose.Rest.x += dx;
+            pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, DeviceFit.Ui(playW, playH));
+            return pose;
+        }
+
         // Garden bird pokes (pick up and place) draw the hand palm-down: the side
         // hand is flipped across its finger, so the thumb rides over the index and
         // the curled fingers hang under it. Upright, the curled fingers stood over
@@ -3739,6 +3762,7 @@ namespace FlockFive
             var pose = CoachTapSide(target, avoid, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, homeNow, restartNow, giftNow, keep);
             if (palmDown && Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) < 1.5f)
                 pose.Mirror = GardenPalmDownMirror(pose.FromLeft);
+            if (palmDown) pose = GardenPlaceOnBird(pose, target, PhoneArea.W, PhoneArea.H);
             if (keep.width > 2f)
                 pose = DailyPressOnMedal(pose, target, avoid, keep, PhoneArea.W, PhoneArea.H);
             // Phase survives the frame-start clear above. A real HideCoachTap
