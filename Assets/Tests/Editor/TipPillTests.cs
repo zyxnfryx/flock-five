@@ -714,14 +714,14 @@ namespace FlockFive.Editor
                 var amount = new Rect(plus.x - 10f - 140f, plus.y, 140f, side);
                 // Brandon t454 (changed b125, was GloveOutside: the upright outline beside DEAL, off
                 // DEAL, which drew the 45-degree fingertip at the + disc): the bet glove's fingertip
-                // lands on DEAL's painted cap; the hand as drawn stays off the amount, +, and the pill.
+                // lands on the painted DEAL button; the hand as drawn stays off the amount, +, and the pill.
                 var aim = FlockFiveApp.PokerBetGloveAim(plus, deal, 402f, 874f, 0f, 0f, ps);
                 float dh = FlockFiveApp.GloveDh(ps);
                 var body0 = FlockFiveApp.PokerBetHandRect(aim, dh, 0f);
                 var body1 = FlockFiveApp.PokerBetHandRect(aim, dh, 1f);
                 var dealCap = PushButton.FlowerCap(deal);
                 bool onControl = !plus.Overlaps(body0) && !plus.Overlaps(body1)
-                    && !plus.Contains(aim) && dealCap.Contains(aim)
+                    && !plus.Contains(aim) && FlockFiveApp.PokerDealPainted(deal, aim)
                     && FlockFiveApp.GloveInside(body0, 0f, 0f, 402f, 874f)
                     && FlockFiveApp.GloveInside(body1, 0f, 0f, 402f, 874f);
                 bool offAmount = !amount.Overlaps(body0) && !amount.Overlaps(body1) && !amount.Contains(aim);

@@ -44,7 +44,7 @@ namespace FlockFive.Editor
                         var tap = FlockFiveApp.PokerBetGloveTap(plus, deal);
                         // Brandon t454 (changed b125, was: the upright hand outline within 8 pt of a
                         // DEAL edge and off DEAL, which left the drawn 45-degree fingertip on the + disc):
-                        // the fingertip lands on DEAL's painted cap, and the hand as drawn (rising at
+                        // the fingertip lands on the painted DEAL button, and the hand as drawn (rising at
                         // GloveBelowDeg, dip up and down) stays off the + disc and the DEAL word and
                         // inside the field.
                         var cap = PushButton.FlowerCap(deal);
@@ -57,7 +57,7 @@ namespace FlockFive.Editor
                         bool handOff = !hand0.Overlaps(plus) && !hand1.Overlaps(plus)
                             && !hand0.Overlaps(word) && !hand1.Overlaps(word)
                             && FlockFiveApp.GloveInside(hand0, 0f, 0f, w, h) && FlockFiveApp.GloveInside(hand1, 0f, 0f, w, h);
-                        bool ok = tap == deal && cap.Contains(aim) && !plus.Contains(aim) && handOff;
+                        bool ok = tap == deal && FlockFiveApp.PokerDealPainted(deal, aim) && !plus.Contains(aim) && handOff;
                         Check("deal-only-" + (int)w + (plus == lower ? "-plus-lower" : "-plus-beside"), ok,
                             "aim " + aim + " body " + body + " deal " + deal + " plus " + plus
                             + " dealGap " + dealGap.ToString("0.0") + " tapDeal " + (tap == deal));

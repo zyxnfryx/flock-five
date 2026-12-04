@@ -7304,7 +7304,7 @@ namespace FlockFive
         // b125 (Brandon t454, live build 124): "Pick a bet. Tap Deal." and its glove focus on DEAL
         // only. The bet glove is drawn rising at GloveBelowDeg (fingertip up and left, the hand
         // trailing down and right). Seated outside DEAL's rect, that fingertip pointed at the +
-        // disc. The fingertip now lands on DEAL's painted cap, low and left of the word, so the
+        // disc. The fingertip now lands on the painted DEAL button, low and left of the word, so the
         // hand trails over DEAL's own base: off the + disc and the BET amount to its left, off the
         // DEAL word, and inside the safe field at the aim and at the poke's rest.
         public static bool PokerDealFingerAim(Rect plus, Rect deal, float w, float h, float top, float bot, float s, out Vector2 aim)
@@ -7325,15 +7325,16 @@ namespace FlockFive
                 : default;
             // The poke rests back along the finger (down and right), about the press distance.
             float press = CoachTapPress(w, h) * 0.8f;
-            var c = cap.center;
-            float a = cap.width * 0.5f, b = cap.height * 0.5f;
-            for (int ring = 0; ring < 3; ring++)
+            // Low and left on the painted button (the flower ring and base under the cap), so the
+            // hand clears the DEAL word above it. Nearest the word first.
+            for (int vi = 0; vi <= 4; vi++)
             {
-                float r = 0.80f - ring * 0.12f;
-                for (int deg = 40; deg <= 90; deg += 5)
+                float v = 0.55f + vi * 0.05f;
+                for (int ui = 0; ui <= 5; ui++)
                 {
-                    float rad = deg * Mathf.Deg2Rad;
-                    var p = new Vector2(c.x - a * r * Mathf.Cos(rad), c.y + b * r * Mathf.Sin(rad));
+                    float u = 0.30f - ui * 0.04f;
+                    var p = new Vector2(deal.x + deal.width * u, deal.y + deal.height * v);
+                    if (!PokerDealPainted(deal, p)) continue;
                     if (PokerDealHandClear(p, dh, plusBan, word, 0f, y0, w, y1)
                         && PokerDealHandClear(p + new Vector2(press, press), dh, plusBan, word, 0f, y0, w, y1))
                     {
@@ -7343,6 +7344,15 @@ namespace FlockFive
                 }
             }
             return false;
+        }
+
+        // Inside the painted DEAL button (cap, flower ring, and base), a margin in from its edge.
+        public static bool PokerDealPainted(Rect deal, Vector2 p)
+        {
+            if (deal.width < 8f || deal.height < 8f) return false;
+            float dx = (p.x - (deal.x + deal.width * 0.5f)) / (deal.width * 0.46f);
+            float dy = (p.y - (deal.y + deal.height * 0.5f)) / (deal.height * 0.38f);
+            return dx * dx + dy * dy <= 0.9f;
         }
 
         static bool PokerDealHandClear(Vector2 tip, float dh, Rect plusBan, Rect word, float x0, float y0, float x1, float y1)
