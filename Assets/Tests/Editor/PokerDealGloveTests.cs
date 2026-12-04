@@ -42,17 +42,22 @@ namespace FlockFive.Editor
                     {
                         var aim = FlockFiveApp.PokerBetGloveAim(plus, deal, w, h, 0f, 0f, ps);
                         var tap = FlockFiveApp.PokerBetGloveTap(plus, deal);
-                        var body = FlockFiveApp.PaintGloveRect(aim, ps, 0f);
-                        // The aim is the glove pivot, not the drawn hand. Same measure as TipPillTests
-                        // poker-bet-glove-off-the-amount: the painted hand sits within 8 pt of a DEAL
-                        // edge (8 px at 402, scaled by the point scale on native pixels), off DEAL and
-                        // off the + disc.
-                        float pt = w >= 1000f ? 3f : 1f;
-                        float dealGap = Mathf.Min(
-                            Mathf.Abs(body.yMin - deal.yMax),
-                            Mathf.Min(Mathf.Abs(body.xMin - deal.xMax), Mathf.Abs(deal.xMin - body.xMax)));
-                        bool ok = tap == deal && dealGap <= 8f * pt && !plus.Contains(aim) && !deal.Contains(aim)
-                            && !body.Overlaps(plus) && !body.Overlaps(deal);
+                        // Brandon t454 (changed b125, was: the upright hand outline within 8 pt of a
+                        // DEAL edge and off DEAL, which left the drawn 45-degree fingertip on the + disc):
+                        // the fingertip lands on DEAL's painted cap, and the hand as drawn (rising at
+                        // GloveBelowDeg, dip up and down) stays off the + disc and the DEAL word and
+                        // inside the field.
+                        var cap = PushButton.FlowerCap(deal);
+                        var word = FlockFiveApp.CoachTapLabel(cap);
+                        float dh = FlockFiveApp.GloveDh(ps);
+                        var hand0 = FlockFiveApp.PokerBetHandRect(aim, dh, 0f);
+                        var hand1 = FlockFiveApp.PokerBetHandRect(aim, dh, 1f);
+                        var body = hand0;
+                        float dealGap = 0f;
+                        bool handOff = !hand0.Overlaps(plus) && !hand1.Overlaps(plus)
+                            && !hand0.Overlaps(word) && !hand1.Overlaps(word)
+                            && FlockFiveApp.GloveInside(hand0, 0f, 0f, w, h) && FlockFiveApp.GloveInside(hand1, 0f, 0f, w, h);
+                        bool ok = tap == deal && cap.Contains(aim) && !plus.Contains(aim) && handOff;
                         Check("deal-only-" + (int)w + (plus == lower ? "-plus-lower" : "-plus-beside"), ok,
                             "aim " + aim + " body " + body + " deal " + deal + " plus " + plus
                             + " dealGap " + dealGap.ToString("0.0") + " tapDeal " + (tap == deal));

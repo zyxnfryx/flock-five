@@ -6719,12 +6719,21 @@ namespace FlockFive
             float rad = (TipPill.PhoneField(fieldW, fieldH) ? TipPill.PhoneRadius(ptH) : TipPill.Radius(ptH)) * ptK;
             float limit = Mathf.Min(pill.width, pill.height) * 0.5f - 1f;
             if (rad > limit) rad = Mathf.Max(2f, limit);
-            NoteTutorPlate(pill);
-            _bannerLast = pill;
+            // The hold plate may span the screen over PAY TABLE and the trophy (iPhone); the
+            // words keep the band's column.
+            var plate = pill;
+            bool flush = false;
+            if (spot == "poker.hold")
+                plate = PokerHoldCover(fieldW, fieldH, safe, pill, out flush);
+            NoteTutorPlate(plate);
+            _bannerLast = plate;
             _bannerLastFrame = Time.frameCount;
-            BannerLast = pill + " fade " + fade + " px " + cap;
+            BannerLast = plate + " fade " + fade + " px " + cap;
             float ink = TipPill.PlateAlpha;
-            DrawSolidRound(pill, rad, 0, ink * fade);
+            if (flush)
+                DrawSolidRound(new Rect(plate.x - rad, plate.y, plate.width + rad * 2f, plate.height), rad, 0, ink * fade);
+            else
+                DrawSolidRound(plate, rad, 0, ink * fade);
             var st = CoachLineStyle();
             int keepSize = st.fontSize;
             bool keepWrap = st.wordWrap;
@@ -6758,7 +6767,7 @@ namespace FlockFive
                 GUI.color = Color.white;
                 StampBannerText(words, shown, st, fade, true, ring, true);
                 GUI.color = prevC;
-                KeepCaptionOnTop(1, pill, words, shown, drawPx, fade, ring);
+                KeepCaptionOnTop(1, plate, words, shown, drawPx, fade, ring);
             }
             finally
             {
@@ -7286,8 +7295,74 @@ namespace FlockFive
             bool onDeal = deal.width >= 8f;
             var button = onDeal ? deal : plus;
             if (button.width < 4f || button.height < 4f) return button.center;
+            if (onDeal && PokerDealFingerAim(plus, deal, w, h, top, bot, s, out var onCap))
+                return onCap;
             var ban = onDeal && plus.width > 2f ? new Rect[] { plus } : null;
             return GloveOutside(button, ban, w, h, s, false, top, bot);
+        }
+
+        // b125 (Brandon t454, live build 124): "Pick a bet. Tap Deal." and its glove focus on DEAL
+        // only. The bet glove is drawn rising at GloveBelowDeg (fingertip up and left, the hand
+        // trailing down and right). Seated outside DEAL's rect, that fingertip pointed at the +
+        // disc. The fingertip now lands on DEAL's painted cap, low and left of the word, so the
+        // hand trails over DEAL's own base: off the + disc and the BET amount to its left, off the
+        // DEAL word, and inside the safe field at the aim and at the poke's rest.
+        public static bool PokerDealFingerAim(Rect plus, Rect deal, float w, float h, float top, float bot, float s, out Vector2 aim)
+        {
+            aim = deal.center;
+            if (deal.width < 8f || deal.height < 8f) return false;
+            if (s < 0.2f) s = 0.2f;
+            if (top < 0f) top = 0f;
+            if (bot < 0f) bot = 0f;
+            float y0 = top, y1 = h - bot;
+            if (y1 < y0 + 8f) { y0 = 0f; y1 = h; }
+            var cap = PushButton.FlowerCap(deal);
+            var word = CoachTapLabel(cap);
+            float dh = GloveDh(s);
+            float gap = 4f * s;
+            var plusBan = plus.width > 2f
+                ? new Rect(plus.x - gap, plus.y - gap, plus.width + gap * 2f, plus.height + gap * 2f)
+                : default;
+            // The poke rests back along the finger (down and right), about the press distance.
+            float press = CoachTapPress(w, h) * 0.8f;
+            var c = cap.center;
+            float a = cap.width * 0.5f, b = cap.height * 0.5f;
+            for (int ring = 0; ring < 3; ring++)
+            {
+                float r = 0.80f - ring * 0.12f;
+                for (int deg = 40; deg <= 90; deg += 5)
+                {
+                    float rad = deg * Mathf.Deg2Rad;
+                    var p = new Vector2(c.x - a * r * Mathf.Cos(rad), c.y + b * r * Mathf.Sin(rad));
+                    if (PokerDealHandClear(p, dh, plusBan, word, 0f, y0, w, y1)
+                        && PokerDealHandClear(p + new Vector2(press, press), dh, plusBan, word, 0f, y0, w, y1))
+                    {
+                        aim = p;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        static bool PokerDealHandClear(Vector2 tip, float dh, Rect plusBan, Rect word, float x0, float y0, float x1, float y1)
+        {
+            for (int dip = 0; dip <= 1; dip++)
+            {
+                var hand = PokerBetHandRect(tip, dh, dip);
+                if (plusBan.width > 2f && hand.Overlaps(plusBan)) return false;
+                if (word.width > 2f && hand.Overlaps(word)) return false;
+                if (hand.xMin < x0 - 0.5f || hand.yMin < y0 - 0.5f || hand.xMax > x1 + 0.5f || hand.yMax > y1 + 0.5f)
+                    return false;
+            }
+            return true;
+        }
+
+        // The bet glove as drawn: fingertip at tip, rising at GloveBelowDeg. Tests audit this.
+        public static Rect PokerBetHandRect(Vector2 tip, float dh, float dip)
+        {
+            GloveSpan(tip, GloveBelowDeg, dh, dip, false, out float x0, out float y0, out float x1, out float y1);
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
         }
 
         // What the bet-step glove taps: DEAL whenever there is one.

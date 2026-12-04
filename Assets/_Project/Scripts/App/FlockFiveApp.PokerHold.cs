@@ -321,5 +321,45 @@ namespace FlockFive
         }
 
         public const float PokerHoldGap = 4f;
+
+        // Brandon, 2026-12-04: on iPhone the hold tip covers PAY TABLE and the achievements trophy
+        // it overlaps, so no gold corner or trophy rim shows past the plate's right edge. The band
+        // keeps its seat, height, and text column; the painted plate spans the screen width, the
+        // same on both sides so the words stay centered. When it covers PAY TABLE (a square button
+        // 6 px from the edge), the plate runs flush to both screen edges with square ends, because
+        // a rounded corner would leave PAY TABLE's top corner showing. Over the trophy alone the
+        // rounded corners cover the round icon. iPad and plates that touch neither are unchanged.
+        public static Rect PokerHoldCover(float w, float h, Rect safe, Rect band, out bool flush)
+        {
+            flush = false;
+            if (band.width < 2f || band.height < 2f || !TipPill.PhoneField(w, h)) return band;
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            var trophy = PokerFivesIconBox(chrome.PayTab, s, w);
+            bool onPay = chrome.PayTab.width > 2f && band.Overlaps(chrome.PayTab);
+            bool onTrophy = trophy.width > 2f && band.Overlaps(trophy);
+            float right = band.xMax;
+            if (onPay && chrome.PayTab.xMax > right) right = chrome.PayTab.xMax;
+            if (onTrophy && trophy.xMax > right) right = trophy.xMax;
+            if (right <= band.xMax + 0.5f) return band;
+            flush = onPay;
+            return new Rect(0f, band.y, w, band.height);
+        }
+
+        // The part of a control the hold plate does not cover, cut along y. A control the plate
+        // covers top to bottom returns an empty rect, so a tap on the tip does not reach it.
+        public static Rect PokerHoldUncovered(Rect hit, Rect plate)
+        {
+            if (hit.width < 2f || hit.height < 2f || plate.width < 2f || plate.height < 2f) return hit;
+            if (!hit.Overlaps(plate)) return hit;
+            if (plate.xMin > hit.xMin + 0.5f || plate.xMax < hit.xMax - 0.5f) return hit;
+            float above = Mathf.Max(0f, plate.yMin - hit.yMin);
+            float below = Mathf.Max(0f, hit.yMax - plate.yMax);
+            if (above < 1f && below < 1f) return default;
+            if (above >= below) return new Rect(hit.x, hit.y, hit.width, above);
+            return new Rect(hit.x, plate.yMax, hit.width, below);
+        }
     }
 }

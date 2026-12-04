@@ -16956,6 +16956,22 @@ namespace FlockFive
         // PAY TABLE is the closed jewel button only (no panel opening, open, or closing).
         bool PokerPayShut() => _pokerPayAnim <= 0.01f && !_pokerPayOpen;
 
+        // True while the first-visit lesson paints "Tap a card to hold it, then tap Draw."
+        // (same test as DrawPokerPageTutor).
+        bool PokerHoldTipUp() => _pokerPageOn && !PokerPageTutorBlocked() && _pokerPageStep >= 3;
+
+        // A control under the hold tip takes no tap through the tip (Brandon 2026-12-04: on iPhone
+        // the tip covers the closed PAY TABLE button and the achievements trophy). The pad is
+        // still called with the rect it is left, so the IMGUI control ids do not shift.
+        Rect PokerHoldShield(Rect hit)
+        {
+            if (!PokerHoldTipUp()) return hit;
+            float w = PhoneArea.W, h = PhoneArea.H;
+            var safe = PhoneArea.Safe;
+            var band = GrowTipPlate(PaintTipRect(w, h, safe, "poker.hold"), w, h, safe, "poker.hold", PokerHoldLine);
+            return PokerHoldUncovered(hit, PokerHoldCover(w, h, safe, band, out _));
+        }
+
 
         Rect PokerPayTabRect(float top, float s) =>
             PokerPayTabBox(PhoneArea.W, PhoneArea.Safe, top, s);
@@ -16969,7 +16985,7 @@ namespace FlockFive
             }
 
             var tab = PokerPayTabRect(top, s);
-            if (HitPad(tab, out bool tabHeld))
+            if (HitPad(PokerHoldShield(tab), out bool tabHeld))
             {
                 _pokerPayOpen = !_pokerPayOpen;
                 Sfx.Chirp(BirdColor.Gold);

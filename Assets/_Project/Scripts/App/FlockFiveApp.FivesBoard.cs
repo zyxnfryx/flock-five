@@ -87,7 +87,7 @@ namespace FlockFive
             }
             var chip = PokerFivesIconBox(payTab, s);
             if (!FivesChipLive()) { _fivesChipHeld = false; return; }
-            if (HitPad(chip, out bool held))
+            if (HitPad(PokerHoldShield(chip), out bool held))
             {
                 _fivesOpen = true;
                 Sfx.Chirp(BirdColor.Gold);

@@ -49,6 +49,7 @@ namespace FlockFive.Editor
             var info = new System.Text.StringBuilder();
             var model = new System.Text.StringBuilder();
             var shrunk = new System.Text.StringBuilder();
+            var edge = new System.Text.StringBuilder();
             try
             {
                 foreach (var f in Fields)
@@ -119,6 +120,27 @@ namespace FlockFive.Editor
                         && hold.yMin >= top - 0.5f && hold.yMin >= 0f && hold.yMax <= f.H
                         && hold.yMin >= inkBottom + FlockFiveApp.PokerHoldGap * s - 0.5f
                         && sized;
+                    // Brandon 2026-12-04: on iPhone the painted plate covers PAY TABLE and the trophy
+                    // it overlaps, on screen, at the band's seat and height, centered on the band;
+                    // and neither control takes a tap through it. iPad paints the band as is.
+                    var plateNow = FlockFiveApp.PokerHoldCover(f.W, f.H, safe, hold, out bool flush);
+                    bool onPay = chrome.PayTab.width > 2f && hold.Overlaps(chrome.PayTab);
+                    bool onTrophy = trophy.width > 2f && hold.Overlaps(trophy);
+                    bool edgeOk = Mathf.Abs(plateNow.y - hold.y) < 0.5f && Mathf.Abs(plateNow.height - hold.height) < 0.5f
+                        && plateNow.xMin >= -0.5f && plateNow.xMax <= f.W + 0.5f
+                        && Mathf.Abs(plateNow.center.x - hold.center.x) < 0.6f;
+                    if (phone)
+                    {
+                        if (onPay) edgeOk &= plateNow.xMax >= chrome.PayTab.xMax - 0.5f && flush
+                            && FlockFiveApp.PokerHoldUncovered(chrome.PayTab, plateNow).width < 2f == (hold.yMin <= chrome.PayTab.yMin && hold.yMax >= chrome.PayTab.yMax);
+                        if (onTrophy) edgeOk &= plateNow.xMax >= trophy.xMax - 0.5f;
+                        if (!onPay && !onTrophy) edgeOk &= plateNow == hold;
+                    }
+                    else edgeOk &= plateNow == hold && !flush;
+                    info.Append(" plate ").Append(plateNow).Append(flush ? " flush" : "").Append("; ");
+                    if (!edgeOk)
+                        edge.Append(f.Tag).Append(" plate ").Append(plateNow).Append(" hold ").Append(hold)
+                            .Append(" pay ").Append(chrome.PayTab).Append(" trophy ").Append(trophy).Append(" flush ").Append(flush).Append("; ");
                     // Preferred wrap: "Tap a card to hold it, / then tap Draw." when the first
                     // phrase fits and the whole line does not, at this cap (18 pt floor or better).
                     string first = "Tap a card to hold it,";
@@ -139,6 +161,7 @@ namespace FlockFive.Editor
             }
             Debug.Log("[poker-hold-tip] INFO " + info);
             Check("hold-tip-full-width-off-the-logo-pay-table-fan-and-draw", cover.Length == 0, cover.ToString());
+            Check("hold-plate-covers-pay-table-and-trophy-edges-on-iphone", edge.Length == 0, edge.ToString());
             Debug.Log("[poker-hold-tip] INFO shorter plate at: " + (shrunk.Length > 0 ? shrunk.ToString() : "none"));
             Check("poker-table-seat-would-cover-the-fan-somewhere", model.Length > 0, "sizes " + model);
 
@@ -165,6 +188,12 @@ namespace FlockFive.Editor
                 shutAt > chipAt && tipAt > shutAt && payAt > tipAt
                 && app.Contains("bool payShut = !_pokerStamp && PokerPayShut();")
                 && app.Contains("bool PokerPayShut() => _pokerPayAnim <= 0.01f && !_pokerPayOpen;"), "");
+            string coach2 = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
+            string fives = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.FivesBoard.cs");
+            Check("hold-plate-paints-the-cover-and-shields-the-controls",
+                coach2.Contains("plate = PokerHoldCover(fieldW, fieldH, safe, pill, out flush);")
+                && app.Contains("if (HitPad(PokerHoldShield(tab), out bool tabHeld))")
+                && fives.Contains("if (HitPad(PokerHoldShield(chip), out bool held))"), "");
             if (fail > 0) throw new System.Exception("poker-hold-tip " + fail);
         }
     }
