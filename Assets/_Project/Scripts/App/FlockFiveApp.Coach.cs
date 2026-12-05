@@ -369,11 +369,58 @@ namespace FlockFive
         // button, so the poke still reads as a tap from outside.
         public const float CenterPressReach = 0.55f;
 
-        public static bool PressAtCenter(ref CoachTapPose pose, Rect target, Rect avoid, Rect keep,
+        // b125 (Inspector round 3 on e3d0d1ab): at 360x780 with the 59 pt inset the logo
+        // sits right above the gift, so the flat side poke stopped 19 px below the medal's
+        // middle. A flat hand is taller above its fingertip than a raised one, so the Daily
+        // poke may raise the hand up to DailyTiltSteps (still coming in from the side) until
+        // the fingertip is within DailyNearCenter of the radius. Both frames keep the same
+        // keep-outs; nothing else changes on the sizes that already press near the middle.
+        public const float DailyNearCenter = 0.35f;
+        static readonly float[] DailyTiltSteps = { 30f, 20f, 15f };
+
+        public static bool PressAtCenterNear(ref CoachTapPose pose, Rect target, Rect avoid, Rect keep,
             float playW, float playH, Rect safe)
+        {
+            var flat = pose;
+            bool ok = PressAtCenter(ref flat, target, avoid, keep, playW, playH, safe);
+            float disc = Mathf.Min(target.width, target.height) * 0.5f;
+            float near = disc * DailyNearCenter;
+            if (ok && (flat.End - target.center).magnitude <= near + 0.01f)
+            {
+                pose = flat;
+                return true;
+            }
+            if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f)
+            {
+                if (ok) pose = flat;
+                return ok;
+            }
+            var best = flat;
+            float bestOff = ok ? (flat.End - target.center).magnitude : float.MaxValue;
+            for (int k = 0; k < DailyTiltSteps.Length; k++)
+            {
+                var tilted = pose;
+                if (!PressAtCenter(ref tilted, target, avoid, keep, playW, playH, safe,
+                        Mathf.Sign(pose.Angle) * DailyTiltSteps[k])) continue;
+                float off = (tilted.End - target.center).magnitude;
+                if (off + 0.5f < bestOff)
+                {
+                    best = tilted;
+                    bestOff = off;
+                }
+                if (off <= near + 0.01f) break;
+            }
+            if (bestOff == float.MaxValue) return false;
+            pose = best;
+            return true;
+        }
+
+        public static bool PressAtCenter(ref CoachTapPose pose, Rect target, Rect avoid, Rect keep,
+            float playW, float playH, Rect safe, float tilt = float.NaN)
         {
             if (target.width < 4f || target.height < 4f) return false;
             if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return false;
+            float ang = float.IsNaN(tilt) ? pose.Angle : tilt;
             float top = 0f;
             float bot = playH;
             if (safe.height > 2f && playH > 2f)
@@ -401,16 +448,16 @@ namespace FlockFive
                     {
                         bool mirror = m == 0 ? keepMirror : palmMirror;
                         if (m == 1 && mirror == keepMirror) continue;
-                        var pressBox = GlovePaintedBox(press, pose.Angle, dh, 1f, mirror);
+                        var pressBox = GlovePaintedBox(press, ang, dh, 1f, mirror);
                         if (!OnGlass(pressBox) || DailyBoxHits(pressBox, avoid) || DailyBoxHits(pressBox, keep)) continue;
                         // Rest: the stroke back out, and its box beside the button.
                         var rest = new Vector2(press.x + dir * stroke, press.y);
-                        var restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                        var restBox = GlovePaintedBox(rest, ang, dh, 0f, mirror);
                         float shy = pose.FromLeft ? restBox.xMax - target.xMin : target.xMax - restBox.xMin;
                         if (shy > 0f)
                         {
                             rest.x += dir * shy;
-                            restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                            restBox = GlovePaintedBox(rest, ang, dh, 0f, mirror);
                         }
                         if (DailyBoxHits(restBox, keep) || !OnGlass(restBox))
                         {
@@ -423,7 +470,7 @@ namespace FlockFive
                             if (pose.FromLeft ? restBox.xMin < 0f : restBox.xMax > playW)
                                 pull = Mathf.Max(pull, pose.FromLeft ? -restBox.xMin : restBox.xMax - playW);
                             rest.x -= dir * pull;
-                            restBox = GlovePaintedBox(rest, pose.Angle, dh, 0f, mirror);
+                            restBox = GlovePaintedBox(rest, ang, dh, 0f, mirror);
                             if (Mathf.Abs(rest.x - press.x) < stroke * 0.5f) continue;
                             if ((rest - center).magnitude < disc) continue;
                             bool clearMiddle = pose.FromLeft ? restBox.xMax <= center.x - disc * 0.5f : restBox.xMin >= center.x + disc * 0.5f;
@@ -434,6 +481,7 @@ namespace FlockFive
                         pose.End = press;
                         pose.Rest = rest;
                         pose.Mirror = mirror;
+                        pose.Angle = ang;
                         pose.Glove = PokeBounds(pose.Rest, pose.End, pose.FromLeft, s);
                         return true;
                     }
@@ -3854,7 +3902,7 @@ namespace FlockFive
             if (keep.width > 2f)
             {
                 var centered = pose;
-                if (PressAtCenter(ref centered, target, avoid, keep, PhoneArea.W, PhoneArea.H, PhoneArea.Safe))
+                if (PressAtCenterNear(ref centered, target, avoid, keep, PhoneArea.W, PhoneArea.H, PhoneArea.Safe))
                 {
                     // Flush 820: the hand still ends above the home plate.
                     var sf = PhoneArea.Safe;
@@ -6372,7 +6420,10 @@ namespace FlockFive
                 var plate = floor;
                 if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
                     plate.height = HomeTipHeight(fieldW, fieldH, safe);
-                return HomePageSeat(fieldW, fieldH, safe, plate);
+                var seat = HomePageSeat(fieldW, fieldH, safe, plate);
+                if (spot == "daily.claim")
+                    return IpadDailyClaimPlate(fieldW, fieldH, seat, floor, bot);
+                return seat;
             }
             return PageSeat(fieldW, fieldH, safe, floor, bot);
         }
@@ -6529,6 +6580,30 @@ namespace FlockFive
             if (word + cls <= floor)
                 return new Rect(band.x, Mathf.Max(word, Mathf.Min(below, floor - cls)), band.width, cls);
             return old;
+        }
+
+        // b125 (Inspector round 3 on e3d0d1ab): on 820 "Tap to claim!" kept the home seat, which
+        // is over the Daily wheel's top wedge ($100) and its pointer. Like the phones, the plate
+        // now sits in the floor band, below the wheel and the Claim word. It keeps the home
+        // plate's height (and so its face). A glass too short for that keeps the home seat.
+        static Rect IpadDailyClaimPlate(float fieldW, float fieldH, Rect seat, Rect floor, float bot)
+        {
+            DailyLayout(DeviceFit.Ui(), out var card, out var flower, out _, out _);
+            if (PhoneArea.W < 2f || PhoneArea.H < 2f) return seat;
+            card = MapToField(card, fieldW / PhoneArea.W, fieldH / PhoneArea.H);
+            flower = MapToField(flower, fieldW / PhoneArea.W, fieldH / PhoneArea.H);
+            float under = Mathf.Max(card.yMax, flower.yMax) + 4f;
+            if (card.width < 2f) return seat;
+            float limit = floor.height > 2f ? floor.yMax : fieldH - bot - 4f;
+            float height = seat.height;
+            float x = floor.width > 8f ? floor.x : seat.x;
+            float width = floor.width > 8f ? floor.width : seat.width;
+            if (under + height <= limit) return new Rect(x, limit - height, width, height);
+            // The 820 Claim flower runs nearly to the floor. Like the short phones, the plate
+            // may sit over the flower's lower petals, never over its Claim word.
+            float word = flower.width > 2f ? flower.y + flower.height * ClaimWordShare + 2f : under;
+            if (word + height <= limit) return new Rect(x, limit - height, width, height);
+            return seat;
         }
 
         // Same home band, lifted so it ends above the DEAL square. That square is
@@ -6995,6 +7070,24 @@ namespace FlockFive
             return new Rect(x, y, width, height);
         }
 
+        // b125 (Inspector round 3 on e3d0d1ab): "Crowns with crowns. / Bows with bows! Five a set."
+        // is authored as two rows, but its second row is a little wider than the text box on
+        // phones (311.8 of 292 at 360, 340 of 334 at 402), so it wrapped mid-phrase into three
+        // rows at 360. A rule tip's text box may open toward the plate edge (never closer than
+        // RuleTipMinPad points) so each authored row stays whole at the same size. Other tips,
+        // and a row too wide even then, keep the standard box.
+        public const float RuleTipMinPad = 8f;
+
+        public static float RuleTipColumn(GUIStyle st, string text, Rect pill, float colW, int cap, int k)
+        {
+            if (st == null || string.IsNullOrEmpty(text) || !RuleTips.IsLine(text)) return colW;
+            float wide = TipPill.WidestLine(st, text, cap) + 1f;
+            if (wide <= colW) return colW;
+            float most = pill.width - 2f * RuleTipMinPad * Mathf.Max(1, k);
+            if (wide > most) return colW;
+            return wide;
+        }
+
         void DrawTipFamily(string text, float fade, string spot)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -7047,6 +7140,7 @@ namespace FlockFive
                 float colW = spot == "poker.hold"
                     ? PokerHoldInner(fieldW, fieldH, safe, pill)
                     : TipPill.InnerWidth(pill, pad);
+                if (spot != "poker.hold") colW = RuleTipColumn(st, text, pill, colW, cap, ptK);
                 int drawPx = TipPill.PaintSize(st, text, colW, cap, out string shown);
                 st.fontSize = drawPx;
                 // Shown already broke on spaces. Leaving wrap on lets the

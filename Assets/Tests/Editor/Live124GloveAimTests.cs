@@ -154,6 +154,10 @@ namespace FlockFive.Editor
                 Check("daily-fingertip-on-gift-" + tag, onMedal, detail);
                 Check("daily-rest-beside-gift-" + tag, restBeside, detail);
                 Check("daily-hand-off-coins-and-logo-" + tag, clear, detail);
+                // b125 (Inspector round 3): the fingertip sits near the gift's middle on every
+                // size, not just inside the inner circle (360 with the 59 pt inset was 0.52R).
+                Check("daily-fingertip-near-middle-" + tag, off <= disc * FlockFiveApp.DailyNearCenter + 0.05f,
+                    detail + " angle " + ang.ToString("0"));
             }
             finally
             {

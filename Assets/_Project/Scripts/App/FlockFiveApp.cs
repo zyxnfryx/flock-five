@@ -512,6 +512,9 @@ namespace FlockFive
             public int CarryId;
             public bool FreshDown;
             public int FreshId;
+            // Frame the gate opened on. The press that left the level can still report
+            // its down on that frame; a down on any later frame is a new press.
+            public int ArmedFrame;
         }
 
         public static HomeGate BeginHomeGate(bool carriedDown, int carriedId)
@@ -522,8 +525,26 @@ namespace FlockFive
                 CarryHeld = carriedDown,
                 CarryId = carriedDown ? carriedId : -2,
                 FreshDown = false,
-                FreshId = -2
+                FreshId = -2,
+                ArmedFrame = Time.frameCount
             };
+        }
+
+        // b125 (Inspector round 3 on e3d0d1ab, Daily Claim swallowed as home-gate for 30 s to 3 min):
+        // the carried finger's release can be missed. On WebGL the IMGUI MouseUp for a touch
+        // can land on a frame whose Input System touch is no longer in the Ended phase, so the
+        // release resolves to the mouse id and never matches the carried touch id, and nothing
+        // on the Daily wheel polls Pressed() to drop the stale carry. Every later tap (Claim
+        // included) was then eaten until a focus change or some other path cleared it.
+        // A pointer cannot start a new press while the carried one is still down on the same
+        // id, and a different finger is a new gesture too, so a down on a later frame than the
+        // gate opened ends the carry and counts as the fresh press. The 4-argument form keeps
+        // the old rule (no frame known).
+        public static bool HomeGateAllows(ref HomeGate g, bool down, bool up, int id, int nowFrame)
+        {
+            if (g.Active && g.CarryHeld && down && nowFrame != g.ArmedFrame)
+                g.CarryHeld = false;
+            return HomeGateAllows(ref g, down, up, id);
         }
 
         public static bool HomeGateAllows(ref HomeGate g, bool down, bool up, int id)
@@ -8423,7 +8444,7 @@ namespace FlockFive
                 trace.UpId = upId;
                 trace.EventId = id;
 #endif
-                if (!HomeGateAllows(ref _app._homeGate, down, up, id))
+                if (!HomeGateAllows(ref _app._homeGate, down, up, id, Time.frameCount))
                 {
 #if UNITY_EDITOR
                     trace.CarryAfter = _app._homeGate.CarryHeld;
@@ -9089,7 +9110,7 @@ namespace FlockFive
                     return;
                 }
                 if (!AdoptLookOwnsTap(play)
-                    && !HomeGateAllows(ref _homeGate, down, release, id))
+                    && !HomeGateAllows(ref _homeGate, down, release, id, Time.frameCount))
                 {
                     GUIUtility.hotControl = 0;
                     FinishPointerClaim(_tapWho ?? "home-gate", tapEdge ? tapEv : null);
