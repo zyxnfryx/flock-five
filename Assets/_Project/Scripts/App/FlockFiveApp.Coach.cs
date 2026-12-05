@@ -6603,6 +6603,10 @@ namespace FlockFive
             // may sit over the flower's lower petals, never over its Claim word.
             float word = flower.width > 2f ? flower.y + flower.height * ClaimWordShare + 2f : under;
             if (word + height <= limit) return new Rect(x, limit - height, width, height);
+            // Notched 820: the floor band's gap leaves a few points too few. The plate may go
+            // down to 4 pt above the safe bottom, the phone band's floor.
+            float low = fieldH - bot - 4f;
+            if (low > limit && word + height <= low) return new Rect(x, low - height, width, height);
             return seat;
         }
 
