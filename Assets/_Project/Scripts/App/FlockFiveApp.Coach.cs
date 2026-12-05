@@ -6500,6 +6500,8 @@ namespace FlockFive
         // flower's Claim word (the upper two thirds of its face). A glass too short for all
         // of that keeps the old seat.
         public const float ClaimWordShare = 0.68f;
+        static Rect MapToField(Rect r, float sx, float sy) => new Rect(r.x * sx, r.y * sy, r.width * sx, r.height * sy);
+
         static Rect PhoneDailyClaimPlate(float fieldW, float fieldH, Rect safe, Rect band, float floor)
         {
             float height = band.height;
@@ -6507,7 +6509,14 @@ namespace FlockFive
             if (y0 < 4f) y0 = 4f;
             if (y0 + height > floor) y0 = Mathf.Max(4f, floor - height);
             var old = new Rect(band.x, y0, band.width, height);
-            DailyLayout(DeviceFit.Ui(fieldW, fieldH), out var card, out var flower, out _, out _);
+            // The Daily card lays out on the live screen in pixels. A native screen evaluates
+            // this band in points (TipFrame), so the card is mapped onto the field being laid
+            // out (1/3 on 1206x2622, 1 on a point screen). The same field always gets the same
+            // plate, so the native plate stays the 3x copy of the point plate.
+            DailyLayout(DeviceFit.Ui(), out var card, out var flower, out _, out _);
+            if (PhoneArea.W < 2f || PhoneArea.H < 2f) return old;
+            card = MapToField(card, fieldW / PhoneArea.W, fieldH / PhoneArea.H);
+            flower = MapToField(flower, fieldW / PhoneArea.W, fieldH / PhoneArea.H);
             if (flower.width < 2f) return old;
             float below = flower.yMax + 4f;
             if (below + height <= floor) return new Rect(band.x, below, band.width, height);

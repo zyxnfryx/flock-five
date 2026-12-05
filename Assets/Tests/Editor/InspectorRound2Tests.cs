@@ -97,14 +97,14 @@ namespace FlockFive.Editor
             float keepBot = (float)safeBot.GetValue(null);
             float? keepFit = DeviceFit.TestWindow;
             var t = typeof(FlockFiveApp);
-            var bandM = t.GetMethod("PhoneTipBand", Stat);
             var layM = t.GetMethod("DailyLayout", Stat, null,
                 new[] { typeof(float), typeof(Rect).MakeByRefType(), typeof(Rect).MakeByRefType(),
                     typeof(Rect).MakeByRefType(), typeof(float).MakeByRefType() }, null);
             var sizes = new[]
             {
                 new Vector4(1206f, 2622f, 0f, 0f), new Vector4(1206f, 2622f, 186f, 102f),
-                new Vector4(402f, 874f, 59f, 34f), new Vector4(360f, 780f, 47f, 34f), new Vector4(360f, 780f, 59f, 34f),
+                new Vector4(1206f, 2622f, 59f, 34f), new Vector4(402f, 874f, 59f, 34f),
+                new Vector4(360f, 780f, 47f, 34f), new Vector4(360f, 780f, 59f, 34f),
             };
             try
             {
@@ -116,10 +116,11 @@ namespace FlockFive.Editor
                     safeTop.SetValue(null, f.z);
                     safeBot.SetValue(null, f.w);
                     DeviceFit.TestWindow = PhoneArea.W / Mathf.Max(1f, PhoneArea.H);
-                    string tag = ((int)f.x) + "+" + ((int)f.z);
+                    string tag = ((int)f.x) + "+" + ((int)f.z) + "/" + ((int)f.w);
                     float w = PhoneArea.W, h = PhoneArea.H;
-                    var band = (Rect)bandM.Invoke(null, new object[] { w, h, PhoneArea.Safe, "daily.claim" });
-                    var args = new object[] { DeviceFit.Ui(w, h), null, null, null, 0f };
+                    // The painted plate: TipFrame lays a native screen out in points and scales back.
+                    var band = FlockFiveApp.TipFrame(w, h, PhoneArea.Safe, "daily.claim");
+                    var args = new object[] { DeviceFit.Ui(), null, null, null, 0f };
                     layM.Invoke(null, args);
                     var flower = (Rect)args[2];
                     var card = (Rect)args[1];
@@ -127,6 +128,9 @@ namespace FlockFive.Editor
                     Debug.Log("[inspector-r2] INFO " + tag + " band " + band + " card " + card + " flower " + flower);
                     Check("claim-plate-off-claim-" + tag, flower.width > 2f && !band.Overlaps(word),
                         "band " + band + " flower " + flower);
+                    // Off the wheel too: 209cee9d seated the 1206 plate over the wheel (card in
+                    // pixels against a field in points).
+                    Check("claim-plate-off-card-" + tag, !band.Overlaps(card), "band " + band + " card " + card);
                     Check("claim-plate-on-glass-" + tag, band.y >= 0f && band.yMax <= h, "band " + band + " h " + h);
                 }
             }
