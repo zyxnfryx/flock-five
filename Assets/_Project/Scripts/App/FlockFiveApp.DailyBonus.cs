@@ -809,7 +809,7 @@ namespace FlockFive
             var prevC = GUI.color;
             GUI.matrix = PhoneArea.GuiBase;
             GUI.color = Color.white;
-            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            DrawCoinBalance(s, icon.xMax, icon.center.y, HomeCoinTextLeft(PhoneArea.W, PhoneArea.H, PhoneArea.Safe));
             DrawCoinFly(icon);
             GUI.color = prevC;
             GUI.matrix = prev;

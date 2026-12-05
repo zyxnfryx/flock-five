@@ -733,6 +733,39 @@ namespace FlockFive
         bool _devLevelSkipDone;
         bool _devOnboardingStamped;
         bool _devForceRewards;
+        // 0 = not read yet, 1 = armed (still offering), 2 = done or not asked for.
+        int _devForceWelcome;
+
+        // DEV-ONLY. Inspect-only. Not a shipping-path proof. Compiled only for WebGL
+        // development builds, like MaybeDevLevelSkip. ?forceWelcome=1 clears the welcome
+        // bonus prefs once after the first frame, then keeps offering the bonus through the
+        // real OfferWelcome until its own gates let the card queue. Dismissal is unchanged.
+        void MaybeDevForceWelcome()
+        {
+            if (_devForceWelcome == 2) return;
+            if (StartupInputHeld || !AdConsent.FirstFrameReady) return;
+            if (_devForceWelcome == 0)
+            {
+                string url = Application.absoluteURL;
+                if (string.IsNullOrEmpty(url) || !DevLevelSkip.ForceWelcomeFromUrl(url))
+                {
+                    _devForceWelcome = 2;
+                    return;
+                }
+                PlayerPrefs.DeleteKey(WelcomeBonusKey);
+                PlayerPrefs.SetInt(WelcomePendingKey, 1);
+                PlayerPrefs.Save();
+                _devForceWelcome = 1;
+                Debug.Log("FF_DEV_FORCE welcome=armed");
+            }
+            if (_welcomeOpen || _welcomeQueued || PlayerPrefs.GetInt(WelcomeBonusKey, 0) != 0)
+            {
+                _devForceWelcome = 2;
+                Debug.Log("FF_DEV_FORCE welcome=1");
+                return;
+            }
+            OfferWelcome();
+        }
 
         // WebGL Development inspect hook only. Not a shipping-path change.
         // Compiled only for WebGL development builds. Device, iOS, Android,

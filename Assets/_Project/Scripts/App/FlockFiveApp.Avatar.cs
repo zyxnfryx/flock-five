@@ -805,7 +805,10 @@ namespace FlockFive
             DrawAdoptBirds(s, greetIcon);
             if (_avatarRename) return;
             DrawAdoptBubble(AdoptCaptionLine(), s);
-            if (_avatarPose == AvatarPose.GlovePointing)
+            // b125 round 2 (Brandon, build 124 live iPhone): the greet glove was posed on the bird
+            // (AdoptPlaceGlove, since a63ce456) but only GlovePointing painted it, so the greet
+            // showed no hand. Paint it on the greet too.
+            if (_avatarPose == AvatarPose.GlovePointing || AdoptGreetUp())
                 DrawTutorOverlay(s);
         }
 
@@ -1271,8 +1274,6 @@ namespace FlockFive
             float minTop = SplashTitleHalo().yMax + 14f * s;
             var flower = FlowerPlayRect();
             float botLimit = flower.yMin - 8f * s;
-            AvatarChannel(s, out float chanL, out float chanR);
-            float bleed = SplashRailSize() * 0.55f;
             int kits = AvatarKitChoices();
             float gap = 10f * s;
             float lineH = 36f * s;
@@ -1302,9 +1303,13 @@ namespace FlockFive
                 if (kits > 0) innerH += gap + kitH;
                 innerH += pad;
             }
+            // Brandon, 2026-12-03 (live iPhone build 124): "this popup should be OK to cover the
+            // screen and be centered". The rail channel put the card off center whenever the right
+            // side held the coin row and the left did not, so the card now centers in the screen
+            // gutters and may cover the rails and the coins.
             var fit = FitAvatarNameCard(
                 PhoneArea.W, PhoneArea.Safe.xMin, PhoneArea.Safe.xMax, s,
-                chanL - bleed, chanR + bleed, StandardPopupWidth(s), hang.x);
+                0f, PhoneArea.W, StandardPopupWidth(s), hang.x);
             float x = fit.InnerX;
             float innerW = fit.InnerW;
             float y = top + Mathf.Max(0f, (room - innerH) * 0.22f);
@@ -1808,7 +1813,7 @@ namespace FlockFive
                 var fly = AdoptGreetBirdRect(s);
                 if (fly.width > 2f)
                 {
-                    CoachTapAt(fly, default, dt, null);
+                    CoachTapAt(HomeBirdPokeTarget(fly, PhoneArea.W, PhoneArea.H), default, dt, null);
                     return;
                 }
             }
@@ -1818,7 +1823,41 @@ namespace FlockFive
                 return;
             }
             // Fingertip on the bird, off the name tag. Already seated.
-            CoachTapAt(bird, plate, dt, FnAdoptTap());
+            CoachTapAt(HomeBirdPokeTarget(bird, PhoneArea.W, PhoneArea.H), plate, dt, FnAdoptTap());
+        }
+
+        // b125 (Brandon, build 124 live iPhone): "the glove on the cake misses the bird".
+        // CoachTapAt seats the glove so its deepest dip touches the target edge, from outside.
+        // The home bird target was the drawn sprite square, so the fingertip stopped the
+        // glove's reach past the fingertip plus the clear margin of the bird art away from
+        // the body. Same fix as the first garden (GardenPokeTarget): tuck the target in by
+        // that reach plus a chest overlap, so the fingertip lands on the bird.
+        // Round 2 (after-stills at 1206x2622): the 20% tuck, and then the 8 px center band, still
+        // left the fingertip on or short of the beak. CoachTapAt seats the glove so its quad
+        // touches the target edge from outside, and the painted fingertip is the glove's reach
+        // back from that edge. The target is now a 2 px band one reach right of the bird's
+        // center: from the left the fingertip lands on the center (head and chest); from the
+        // right it lands two reaches right of center, on the back and wing.
+        public const float HomeBirdChestFrac = 0.50f;
+
+        // How far the pressed glove sprite reaches past its fingertip, either side.
+        public static float CoachTapReach(float playW, float playH)
+        {
+            float s = DeviceFit.Ui(playW, playH);
+            MeasureTap(false, s, 1f, out float pastRight, out _, out _, out _);
+            MeasureTap(true, s, 1f, out float pastLeft, out _, out _, out _);
+            return Mathf.Max(pastRight, pastLeft);
+        }
+
+        public static Rect HomeBirdPokeTarget(Rect drawn, float playW, float playH)
+        {
+            if (drawn.width < 8f || drawn.height < 4f) return drawn;
+            float reach = CoachTapReach(playW, playH);
+            float cx = drawn.center.x;
+            float cy = drawn.center.y;
+            float x = cx + reach - 1f;
+            if (x + 2f > drawn.xMax) x = drawn.xMax - 2f;
+            return new Rect(x, cy - 4f, 2f, 8f);
         }
 
         // The greet bird, flying or already on the twig. The glove points here.

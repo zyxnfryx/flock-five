@@ -30,6 +30,10 @@ namespace FlockFive
         // DEV-ONLY. Inspect-only. Not a shipping-path proof.
         // ?forceDaily=1 opens the streak reminder (Yes please / Not now) after the skip loads.
         public const string ForceDailyKey = "forceDaily";
+        // DEV-ONLY. Inspect-only. Not a shipping-path proof.
+        // ?forceWelcome=1 forgets the $1,000 welcome bonus once at boot and offers it through
+        // the real OfferWelcome path, so the Welcome card can be checked from a fresh state.
+        public const string ForceWelcomeKey = "forceWelcome";
         // DEV-ONLY. Inspect-only. ?forcePoker=draw deals one hand and leaves the hold tip up.
         // ?forcePoker=bet leaves the table idle so the bet tip is the plate.
         public const string ForcePokerKey = "forcePoker";
@@ -197,6 +201,11 @@ namespace FlockFive
         public static bool ForceDailyFromUrl(string url)
         {
             return QueryInt(url, ForceDailyKey) == 1;
+        }
+
+        public static bool ForceWelcomeFromUrl(string url)
+        {
+            return QueryInt(url, ForceWelcomeKey) == 1;
         }
 
         // DEV-ONLY. Inspect-only. Not a shipping-path proof.
