@@ -61,10 +61,12 @@ namespace FlockFive.Editor
                 var plate = new Rect(w * 0.08f, h * 0.70f, w * 0.84f, w > 1000 ? 200f : 88f);
                 var text = new Rect(plate.x + 20f, plate.y + 16f, plate.width - 40f, plate.height * 0.48f);
                 var slot = DismissBird.IconRect(plate, text, px);
+                var fitted = DismissBird.FitText(text, slot, px);
                 bool ok = slot.width >= DismissBird.SizeMinPx - 0.5f
                     && slot.x >= plate.x - 0.5f && slot.y >= plate.y - 0.5f
                     && slot.xMax <= plate.xMax + 0.5f && slot.yMax <= plate.yMax + 0.5f
-                    && !slot.Overlaps(text)
+                    && !slot.Overlaps(fitted)
+                    && fitted.width >= 48f && fitted.height >= 8f
                     && slot.center.x > plate.center.x
                     && slot.center.y > plate.center.y;
                 if (!ok)
@@ -82,9 +84,11 @@ namespace FlockFive.Editor
             var plate = new Rect(16f, 700f, 370f, 88f);
             var text = new Rect(plate.x + 24f, plate.y + 18f, plate.width - 48f, 48f);
             var bird = DismissBird.IconRect(plate, text, 28);
+            var fitted = DismissBird.FitText(text, bird, 28);
             bool birdOk = DismissBird.Shows(RuleTips.FeederLine) && bird.width >= DismissBird.SizeMinPx - 0.5f
                 && bird.width <= DismissBird.SizeMaxPx + 1f
-                && !bird.Overlaps(text)
+                && !bird.Overlaps(fitted)
+                && fitted.width >= 48f
                 && bird.xMax <= plate.xMax + 0.5f && bird.yMax <= plate.yMax + 0.5f;
             Check("dismiss-bird-present-on-feeder-plate", birdOk, bird.ToString());
             string coach = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
@@ -109,8 +113,9 @@ namespace FlockFive.Editor
 
         static void CheckGardenPlaceWideTarget(System.Action<string, bool, string> Check)
         {
-            // Build 125 no-op'd GardenPlaceOnBird when the poke strip was wider
-            // than 16 px, leaving the fingertip on the near edge out in the gap.
+            // A wide tip-run must not slide to the run's center (that left the
+            // fingertip one seat short of the tip bird). GardenPokeTarget aims
+            // the pose; this nudge only applies to a narrow poke strip.
             var target = new Rect(80f, 200f, 48f, 8f);
             var pose = new FlockFiveApp.CoachTapPose
             {
@@ -120,8 +125,8 @@ namespace FlockFive.Editor
                 FromLeft = false,
             };
             var moved = FlockFiveApp.GardenPlaceOnBird(pose, target, 402f, 874f);
-            bool slid = moved.End.x < pose.End.x - 0.5f && Mathf.Abs(moved.End.x - target.center.x) < 20f;
-            Check("garden-place-on-bird-wide-strip", slid,
+            bool held = Mathf.Abs(moved.End.x - pose.End.x) < 0.5f;
+            Check("garden-place-on-bird-wide-strip", held,
                 "end " + moved.End + " from " + pose.End + " mid " + target.center);
         }
 

@@ -2566,7 +2566,7 @@ namespace FlockFive
 
         public static CoachTapPose GardenPlaceOnBird(CoachTapPose pose, Rect target, float playW, float playH)
         {
-            if (target.width < 2f || target.height < 2f) return pose;
+            if (target.width < 2f || target.width > 16f) return pose;
             if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
             float ppu = PlayPixelsPerWorld(playW, playH);
             float inset = GardenPlaceTipInset * ppu;
@@ -3962,19 +3962,38 @@ namespace FlockFive
             var point = Vector2.Lerp(pose.Rest, pose.End, dip);
             float ui = DeviceFit.Ui();
             // A long hop fades out where the hand is, then fades in on the new seat.
-            if (_gloveAct == TutorGloveAct.FadeOutOnTap)
+            // A fresh poke cycle (phase already back at rest, as the dip-frame
+            // harness resets it) hides first and reseats; TickGloveAct does not
+            // run on a direct CoachTapAt call, so FadeOutOnTap must not stick.
+            bool freshPoke = prev <= 0.001f;
+            if (_gloveAct == TutorGloveAct.FadeOutOnTap && !freshPoke)
             {
                 _coachTapOn = true;
                 _coachTapFrame = Time.frameCount;
                 return false;
             }
+            if (_gloveAct == TutorGloveAct.FadeOutOnTap && freshPoke)
+            {
+                _gloveAct = TutorGloveAct.Hidden;
+                _gloveVis = false;
+                _gloveAlpha = 0f;
+            }
             // Compare seats, not the poke travel from rest to the landed tip.
             if (_gloveLockOn && GloveShouldFadeMove(_gloveLockAim, pose.End, _gloveVis, _gloveAlpha, ui))
             {
-                GloveStartFadeOut();
-                _coachTapOn = true;
-                _coachTapFrame = Time.frameCount;
-                return false;
+                if (freshPoke)
+                {
+                    _gloveAct = TutorGloveAct.Hidden;
+                    _gloveVis = false;
+                    _gloveAlpha = 0f;
+                }
+                else
+                {
+                    GloveStartFadeOut();
+                    _coachTapOn = true;
+                    _coachTapFrame = Time.frameCount;
+                    return false;
+                }
             }
             bool fadingIn = _gloveAct == TutorGloveAct.Hidden
                 || (_gloveAct == TutorGloveAct.Reappear && _gloveAlpha < 0.99f);
@@ -7214,6 +7233,8 @@ namespace FlockFive
                 var words = spot == "poker.hold"
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                if (DismissBird.Shows(shown))
+                    words = DismissBird.FitText(words, DismissBird.IconRect(plate, words, drawPx), drawPx);
                 var prevC = GUI.color;
                 GUI.color = Color.white;
                 StampBannerText(words, shown, st, fade, true, ring, true);

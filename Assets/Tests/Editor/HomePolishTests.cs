@@ -5698,14 +5698,16 @@ namespace FlockFive.Editor
                 var plate = new Rect(w[i] * 0.08f, h[i] * 0.72f, w[i] * 0.84f, 80f);
                 var text = new Rect(plate.x + 16f, plate.y + 16f, plate.width - 32f, 44f);
                 var slot = DismissBird.IconRect(plate, text, 28);
-                if (slot.width < DismissBird.SizeMinPx - 0.5f || slot.Overlaps(text)
+                var fitted = DismissBird.FitText(text, slot, 28);
+                if (slot.width < DismissBird.SizeMinPx - 0.5f || slot.Overlaps(fitted)
+                    || fitted.width < 48f
                     || slot.x < plate.x - 0.5f || slot.y < plate.y - 0.5f
                     || slot.xMax > plate.xMax + 0.5f || slot.yMax > plate.yMax + 0.5f)
                     laid = false;
                 var a = DismissBird.Frame(slot, 0f);
                 var b = DismissBird.Frame(slot, DismissBird.BobSeconds * 0.25f);
                 if (a.width < 2f || b.width < 2f || Mathf.Abs(a.y - b.y) < 0.2f
-                    || a.Overlaps(text) || b.Overlaps(text))
+                    || a.Overlaps(fitted) || b.Overlaps(fitted))
                     loop = false;
             }
             try { Check("tap-wait-glove-shows-then-hides", onlyWait && hid && laid && loop,

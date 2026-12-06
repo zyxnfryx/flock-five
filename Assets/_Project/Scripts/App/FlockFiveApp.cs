@@ -16316,7 +16316,7 @@ namespace FlockFive
             var deal = PokerDealButtonRect();
             var plus = _pokerPlusR;
             _pokerTutorAim = PokerBetGloveAim(plus, deal);
-            _pokerTutorTap = PokerBetGloveTap(plus, deal);
+            _pokerTutorTap = deal.width >= 8f ? deal : plus;
             _pokerTutorAimOk = deal.width >= 8f || plus.width >= 8f;
         }
 
@@ -16578,7 +16578,7 @@ namespace FlockFive
             var deal = PokerDealButtonRect();
             var plus = _pokerPlusR.width > 2f ? _pokerPlusR : default;
             _pokerDealAim = PokerBetGloveAim(plus, deal);
-            _pokerDealTap = PokerBetGloveTap(plus, deal);
+            _pokerDealTap = deal.width >= 8f ? deal : plus;
             _pokerDealAimOk = deal.width >= 8f || plus.width >= 8f;
             DrawPokerStandardLine(PokerBetLine, s);
             DrawTutorOverlay(s);

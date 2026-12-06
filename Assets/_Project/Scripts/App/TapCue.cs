@@ -244,36 +244,56 @@ namespace FlockFive
             return new Rect(text.x, text.center.y - inkH * 0.5f, text.width, inkH);
         }
 
-        // Bottom-right inside the plate, clear of the words. Never hangs off the plate.
+        // Bottom-right inside the plate. Shrinks toward SizeMin to stay on the
+        // plate; never returns an empty slot when the plate can hold SizeMin.
+        // FitText then insets the words so the corner is not cramped.
         public static Rect IconRect(Rect plate, Rect text, int px)
         {
             if (plate.width < 16f || plate.height < 16f) return default;
+            float inset = 2f;
             float size = Size(px);
-            float gap = Mathf.Max(4f, px * GapEm);
-            if (size + gap * 2f > plate.width || size + gap * 2f > plate.height)
+            float room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+            if (room < SizeMinPx - 0.5f)
             {
-                size = Mathf.Max(SizeMinPx, Mathf.Min(size, plate.width - gap * 2f, plate.height - gap * 2f));
-                if (size < SizeMinPx - 0.5f) return default;
+                inset = 1f;
+                room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+                if (room < SizeMinPx - 0.5f) return default;
             }
+            if (size > room) size = room;
             var ink = InkBox(text, px);
-            var r = new Rect(plate.xMax - gap - size, plate.yMax - gap - size, size, size);
-            if (ink.width > 2f && ink.height > 2f && r.Overlaps(ink))
+            // Prefer the existing bottom or right pad when that already clears the ink.
+            float gap = Mathf.Max(4f, px * GapEm);
+            if (ink.width > 2f && ink.height > 2f)
             {
-                float beside = ink.xMax + gap;
-                if (beside + size <= plate.xMax - 2f)
-                    r.x = beside;
-                if (ink.yMax + gap + size <= plate.yMax - 2f)
-                    r.y = ink.yMax + gap;
-                else
-                    r.y = plate.yMax - gap - size;
+                float below = plate.yMax - inset - ink.yMax;
+                float beside = plate.xMax - inset - ink.xMax;
+                float fit = size;
+                if (below >= SizeMinPx && below < fit) fit = below;
+                else if (beside >= SizeMinPx && beside < fit) fit = beside;
+                if (fit >= SizeMinPx - 0.5f) size = fit;
             }
-            if (r.x < plate.x + 2f) r.x = plate.x + 2f;
-            if (r.y < plate.y + 2f) r.y = plate.y + 2f;
-            if (r.xMax > plate.xMax - 2f) r.x = plate.xMax - 2f - r.width;
-            if (r.yMax > plate.yMax - 2f) r.y = plate.yMax - 2f - r.height;
-            if (r.width < SizeMinPx - 0.5f || r.x < plate.x - 0.5f || r.y < plate.y - 0.5f) return default;
-            if (ink.width > 2f && ink.height > 2f && r.Overlaps(ink)) return default;
+            var r = new Rect(plate.xMax - inset - size, plate.yMax - inset - size, size, size);
             return r;
+        }
+
+        // Inset the words so they stay clear of the corner icon.
+        public static Rect FitText(Rect text, Rect slot, int px)
+        {
+            if (text.width < 2f || slot.width < 2f) return text;
+            float gap = Mathf.Max(4f, px * GapEm);
+            if (!text.Overlaps(new Rect(slot.x - gap, slot.y - gap, slot.width + gap, slot.height + gap)))
+                return text;
+            float newW = slot.x - gap - text.x;
+            if (newW >= 48f && newW < text.width)
+                return new Rect(text.x, text.y, newW, text.height);
+            float newH = slot.y - gap - text.y;
+            if (newH >= 16f && newH < text.height)
+                return new Rect(text.x, text.y, text.width, newH);
+            if (newW > 8f && newW < text.width)
+                return new Rect(text.x, text.y, newW, text.height);
+            if (newH > 8f && newH < text.height)
+                return new Rect(text.x, text.y, text.width, newH);
+            return text;
         }
 
         public static Rect Frame(Rect slot, float time)
