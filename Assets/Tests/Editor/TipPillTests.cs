@@ -703,6 +703,8 @@ namespace FlockFive.Editor
             bool birdInCorner = slot.width >= DismissBird.SizeMinPx - 0.5f
                 && slot.x >= plate.x - 0.5f && slot.y >= plate.y - 0.5f
                 && slot.xMax <= plate.xMax + 0.5f && slot.yMax <= plate.yMax + 0.5f
+                && (plate.xMax - slot.xMax) <= 8f && (plate.yMax - slot.yMax) <= 8f
+                && slot.center.x > plate.center.x && slot.center.y > plate.center.y
                 && !slot.Overlaps(fitted)
                 && fitted.width >= 48f && fitted.height >= 8f;
             Check("glove-not-bottom-right", birdInCorner, slot.ToString() + " plate " + plate + " words " + fitted);

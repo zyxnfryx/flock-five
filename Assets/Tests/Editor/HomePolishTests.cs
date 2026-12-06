@@ -5699,10 +5699,13 @@ namespace FlockFive.Editor
                 var text = new Rect(plate.x + 16f, plate.y + 16f, plate.width - 32f, 44f);
                 var slot = DismissBird.IconRect(plate, text, 28);
                 var fitted = DismissBird.FitText(text, slot, 28);
+                bool corner = (plate.xMax - slot.xMax) <= 8f && (plate.yMax - slot.yMax) <= 8f
+                    && slot.center.x > plate.center.x && slot.center.y > plate.center.y;
                 if (slot.width < DismissBird.SizeMinPx - 0.5f || slot.Overlaps(fitted)
                     || fitted.width < 48f
                     || slot.x < plate.x - 0.5f || slot.y < plate.y - 0.5f
-                    || slot.xMax > plate.xMax + 0.5f || slot.yMax > plate.yMax + 0.5f)
+                    || slot.xMax > plate.xMax + 0.5f || slot.yMax > plate.yMax + 0.5f
+                    || !corner)
                     laid = false;
                 var a = DismissBird.Frame(slot, 0f);
                 var b = DismissBird.Frame(slot, DismissBird.BobSeconds * 0.25f);

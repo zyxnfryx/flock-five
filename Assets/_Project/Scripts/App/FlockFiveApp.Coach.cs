@@ -3876,27 +3876,22 @@ namespace FlockFive
         // Back medal press for the next CoachTapAt only: the fingertip lands on the button's middle.
         bool _pressCenter;
 
-        // b126 (Brandon t488): a visible glove may ease toward a nearby seat, or
-        // fade out and back in for a long move. It must not teleport in one or
-        // two frames. Hidden or nearly hidden hands may appear at a new seat.
-        public const float GloveTweenPxPerSec = 1600f;
-        public const float GloveFadeMovePx = 96f;
+        // b126 (Brandon t490): the glove never travels on screen. A new seat
+        // hides the hand (or fades it out), relocates it while alpha is near 0,
+        // then shows it and pokes in place. The only visible motion is the poke
+        // offset from that seat. Nearby seats use the same hide-then-show path.
+        public const float GloveAnchorEps = 4f;
 
-        public static bool VisibleGloveJumped(Vector2 prev, Vector2 next, float alphaPrev, float alphaNext, float dt, float s)
+        public static bool VisibleGloveJumped(Vector2 prevAnchor, Vector2 nextAnchor, float alphaPrev, float alphaNext, float s)
         {
             if (alphaPrev < 0.03f || alphaNext < 0.03f) return false;
-            float dist = Vector2.Distance(prev, next);
-            if (dist <= 8f * Mathf.Max(0.5f, s)) return false;
-            float span = Mathf.Max(dt, 1f / 120f);
-            float max = Mathf.Max(48f * Mathf.Max(0.5f, s), GloveTweenPxPerSec * span);
-            return dist > max;
+            return Vector2.Distance(prevAnchor, nextAnchor) > GloveAnchorEps * Mathf.Max(0.5f, s);
         }
 
         static bool GloveShouldFadeMove(Vector2 shown, Vector2 dest, bool vis, float alpha, float s)
         {
             if (!vis || alpha < 0.03f) return false;
-            float lim = Mathf.Max(GloveFadeMovePx, GloveSize(s) * 1.25f);
-            return Vector2.Distance(shown, dest) > lim;
+            return Vector2.Distance(shown, dest) > GloveAnchorEps * Mathf.Max(0.5f, s);
         }
 
         bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)

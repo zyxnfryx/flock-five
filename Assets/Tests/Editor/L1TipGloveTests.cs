@@ -26,7 +26,6 @@ namespace FlockFive.Editor
             CheckNoGloveInPlate(Check);
             CheckGloveJump(Check);
             CheckGardenPlaceWideTarget(Check);
-            CheckPokerDealAim(Check);
 
             if (fail == 0) Debug.Log("[l1-tip-glove] all passed");
             else Debug.LogError("[l1-tip-glove] " + fail + " failed");
@@ -62,13 +61,14 @@ namespace FlockFive.Editor
                 var text = new Rect(plate.x + 20f, plate.y + 16f, plate.width - 40f, plate.height * 0.48f);
                 var slot = DismissBird.IconRect(plate, text, px);
                 var fitted = DismissBird.FitText(text, slot, px);
+                bool corner = (plate.xMax - slot.xMax) <= 8f && (plate.yMax - slot.yMax) <= 8f
+                    && slot.center.x > plate.center.x && slot.center.y > plate.center.y;
                 bool ok = slot.width >= DismissBird.SizeMinPx - 0.5f
                     && slot.x >= plate.x - 0.5f && slot.y >= plate.y - 0.5f
                     && slot.xMax <= plate.xMax + 0.5f && slot.yMax <= plate.yMax + 0.5f
                     && !slot.Overlaps(fitted)
                     && fitted.width >= 48f && fitted.height >= 8f
-                    && slot.center.x > plate.center.x
-                    && slot.center.y > plate.center.y;
+                    && corner;
                 if (!ok)
                 {
                     laid = false;
@@ -85,11 +85,14 @@ namespace FlockFive.Editor
             var text = new Rect(plate.x + 24f, plate.y + 18f, plate.width - 48f, 48f);
             var bird = DismissBird.IconRect(plate, text, 28);
             var fitted = DismissBird.FitText(text, bird, 28);
+            bool corner = (plate.xMax - bird.xMax) <= 8f && (plate.yMax - bird.yMax) <= 8f
+                && bird.center.x > plate.center.x && bird.center.y > plate.center.y;
             bool birdOk = DismissBird.Shows(RuleTips.FeederLine) && bird.width >= DismissBird.SizeMinPx - 0.5f
                 && bird.width <= DismissBird.SizeMaxPx + 1f
                 && !bird.Overlaps(fitted)
                 && fitted.width >= 48f
-                && bird.xMax <= plate.xMax + 0.5f && bird.yMax <= plate.yMax + 0.5f;
+                && bird.xMax <= plate.xMax + 0.5f && bird.yMax <= plate.yMax + 0.5f
+                && corner;
             Check("dismiss-bird-present-on-feeder-plate", birdOk, bird.ToString());
             string coach = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
             bool hooked = coach.IndexOf("DismissBird.DrawAt(") >= 0
@@ -100,15 +103,21 @@ namespace FlockFive.Editor
 
         static void CheckGloveJump(System.Action<string, bool, string> Check)
         {
+            // b126 (Brandon t490): while visible, the anchor stays put except for
+            // the poke offset. A 20 px glide or a mid-screen hop while alpha is
+            // up is a jump. Hidden or faded hands may change seats.
             float s = 1f;
-            bool bobOk = !FlockFiveApp.VisibleGloveJumped(new Vector2(100f, 200f), new Vector2(104f, 203f), 1f, 1f, 1f / 60f, s);
-            bool hiddenOk = !FlockFiveApp.VisibleGloveJumped(new Vector2(100f, 800f), new Vector2(200f, 400f), 0.02f, 1f, 1f / 60f, s);
-            bool fadeOk = !FlockFiveApp.VisibleGloveJumped(new Vector2(100f, 800f), new Vector2(200f, 400f), 1f, 0.02f, 1f / 60f, s);
-            bool snap = FlockFiveApp.VisibleGloveJumped(new Vector2(200f, 800f), new Vector2(220f, 420f), 1f, 1f, 1f / 60f, s);
-            bool glideOk = !FlockFiveApp.VisibleGloveJumped(new Vector2(200f, 800f), new Vector2(200f, 800f - 20f), 1f, 1f, 1f / 60f, s);
-            Check("glove-jump-allows-bob-and-fade", bobOk && hiddenOk && fadeOk && glideOk,
-                "bob " + bobOk + " hid " + hiddenOk + " fade " + fadeOk + " glide " + glideOk);
-            Check("glove-jump-flags-teleport", snap, "mid-screen snap should fail");
+            var hold = new Vector2(200f, 800f);
+            var poke = new Vector2(200f, 800f - 3f);
+            bool held = !FlockFiveApp.VisibleGloveJumped(hold, poke, 1f, 1f, s);
+            bool hiddenOk = !FlockFiveApp.VisibleGloveJumped(hold, new Vector2(200f, 400f), 0.02f, 1f, s);
+            bool fadeOk = !FlockFiveApp.VisibleGloveJumped(hold, new Vector2(200f, 400f), 1f, 0.02f, s);
+            bool snap = FlockFiveApp.VisibleGloveJumped(hold, new Vector2(220f, 420f), 1f, 1f, s);
+            bool glide = FlockFiveApp.VisibleGloveJumped(hold, new Vector2(200f, 780f), 1f, 1f, s);
+            Check("glove-anchor-holds-while-visible", held && hiddenOk && fadeOk,
+                "held " + held + " hid " + hiddenOk + " fade " + fadeOk);
+            Check("glove-visible-travel-is-a-jump", snap && glide,
+                "snap " + snap + " glide " + glide);
         }
 
         static void CheckGardenPlaceWideTarget(System.Action<string, bool, string> Check)
@@ -130,24 +139,6 @@ namespace FlockFive.Editor
                 "end " + moved.End + " from " + pose.End + " mid " + target.center);
         }
 
-        static void CheckPokerDealAim(System.Action<string, bool, string> Check)
-        {
-            for (int i = 0; i < Sizes.Length; i++)
-            {
-                float w = Sizes[i].x, h = Sizes[i].y;
-                var safe = new Rect(0f, 34f, w, h - 34f - 20f);
-                var deal = FlockFiveApp.PokerDealRect(w, h, safe);
-                var plus = new Rect(deal.x - 80f, deal.y + 8f, 36f, 36f);
-                if (plus.x < 4f) plus.x = 4f;
-                float top = 20f, bot = 34f;
-                float s = DeviceFit.Ui(w, h);
-                var aim = FlockFiveApp.PokerBetGloveAim(plus, deal, w, h, top, bot, s);
-                bool onDeal = deal.width > 8f && FlockFiveApp.PokerDealPainted(deal, aim);
-                bool offCards = aim.y > h * 0.52f;
-                Check("poker-bet-aim-on-deal-" + (int)w, onDeal && offCards,
-                    "aim " + aim + " deal " + deal + " on " + onDeal + " offCards " + offCards);
-            }
-        }
     }
 }
 #endif

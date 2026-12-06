@@ -16310,14 +16310,11 @@ namespace FlockFive
                 _pokerTutorAimOk = false;
                 return;
             }
-            // b126 (Brandon t488): DealPlatformAim(actR) parked the hand on
-            // cards 4 and 5. The bet glove always aims at DEAL (or + if DEAL
-            // is not laid out yet).
-            var deal = PokerDealButtonRect();
-            var plus = _pokerPlusR;
-            _pokerTutorAim = PokerBetGloveAim(plus, deal);
-            _pokerTutorTap = deal.width >= 8f ? deal : plus;
-            _pokerTutorAimOk = deal.width >= 8f || plus.width >= 8f;
+            // b126 (Brandon t490): the glove's seat is already correct. Do not
+            // retarget it; DealPlatformAim is the authored aim.
+            _pokerTutorAim = DealPlatformAim(actR);
+            _pokerTutorTap = actR;
+            _pokerTutorAimOk = true;
         }
 
         // ---- Poker page lesson captions ----
@@ -16575,11 +16572,10 @@ namespace FlockFive
                 _pokerDealAimOk = false;
                 return;
             }
-            var deal = PokerDealButtonRect();
-            var plus = _pokerPlusR.width > 2f ? _pokerPlusR : default;
-            _pokerDealAim = PokerBetGloveAim(plus, deal);
-            _pokerDealTap = deal.width >= 8f ? deal : plus;
-            _pokerDealAimOk = deal.width >= 8f || plus.width >= 8f;
+            var disc = FlowerDisc(actR, 0f);
+            _pokerDealAim = DealPlatformAim(actR);
+            _pokerDealTap = actR;
+            _pokerDealAimOk = disc.width > 2f;
             DrawPokerStandardLine(PokerBetLine, s);
             DrawTutorOverlay(s);
         }
