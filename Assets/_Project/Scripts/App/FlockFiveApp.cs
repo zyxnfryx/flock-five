@@ -16253,8 +16253,15 @@ namespace FlockFive
             bool hand = phase != BirdPoker.Phase.Idle || PokerMotionBusy() || _pokerMotion == PokerMotion.Deal;
             if (PokerPageTutorBlocked() || hand || _pokerPageStep >= 3 || !_pokerTutorAimOk)
             {
-                _gloveVis = false;
-                _gloveReady = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                {
+                    _gloveVis = false;
+                    _gloveReady = false;
+                }
                 _glovePhase = 0f;
                 _tapSent = false;
                 _pokerPageAge = 0f;
@@ -16303,9 +16310,14 @@ namespace FlockFive
                 _pokerTutorAimOk = false;
                 return;
             }
-            _pokerTutorAim = DealPlatformAim(actR);
-            _pokerTutorTap = actR;
-            _pokerTutorAimOk = true;
+            // b126 (Brandon t488): DealPlatformAim(actR) parked the hand on
+            // cards 4 and 5. The bet glove always aims at DEAL (or + if DEAL
+            // is not laid out yet).
+            var deal = PokerDealButtonRect();
+            var plus = _pokerPlusR;
+            _pokerTutorAim = PokerBetGloveAim(plus, deal);
+            _pokerTutorTap = PokerBetGloveTap(plus, deal);
+            _pokerTutorAimOk = deal.width >= 8f || plus.width >= 8f;
         }
 
         // ---- Poker page lesson captions ----
@@ -16532,7 +16544,12 @@ namespace FlockFive
                 return false;
             if (PokerPageTutorBlocked() || PokerMotionBusy() || BirdPoker.PhaseNow == BirdPoker.Phase.Dealt || !_pokerDealAimOk)
             {
-                _gloveVis = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                    _gloveVis = false;
                 _glovePhase = 0f;
                 _tapSent = false;
                 return true;
@@ -16558,10 +16575,11 @@ namespace FlockFive
                 _pokerDealAimOk = false;
                 return;
             }
-            var disc = FlowerDisc(actR, 0f);
-            _pokerDealAim = DealPlatformAim(actR);
-            _pokerDealTap = actR;
-            _pokerDealAimOk = disc.width > 2f;
+            var deal = PokerDealButtonRect();
+            var plus = _pokerPlusR.width > 2f ? _pokerPlusR : default;
+            _pokerDealAim = PokerBetGloveAim(plus, deal);
+            _pokerDealTap = PokerBetGloveTap(plus, deal);
+            _pokerDealAimOk = deal.width >= 8f || plus.width >= 8f;
             DrawPokerStandardLine(PokerBetLine, s);
             DrawTutorOverlay(s);
         }

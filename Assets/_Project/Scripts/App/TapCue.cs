@@ -200,4 +200,106 @@ namespace FlockFive
             return 0.12f + 0.2f * Mathf.Sin(u * Mathf.PI);
         }
     }
+
+    // b126 (Brandon t489): tap-to-dismiss plates show a small hummingbird in the
+    // plate's bottom-right corner, not a tiny glove. Required-action tips (a glove
+    // on a target) do not draw this icon.
+    public static class DismissBird
+    {
+        public const float SizeEm = 0.90f;
+        public const float SizeMinPx = 22f;
+        public const float SizeMaxPx = 36f;
+        public const float GapEm = 0.22f;
+        public const float BobPx = 1.6f;
+        public const float BobSeconds = 1.5f;
+
+        public static bool Shows(string shown)
+        {
+            if (string.IsNullOrEmpty(shown)) return false;
+            foreach (CoachStep step in System.Enum.GetValues(typeof(CoachStep)))
+            {
+                if (!CoachTap.AnyTap(step)) continue;
+                string cap = CoachTap.Caption(step);
+                if (string.IsNullOrEmpty(cap)) continue;
+                if (shown == cap || shown == cap.Replace("\n", " ")) return true;
+                if (shown == CaptionLayout.HeadlineGap(cap)) return true;
+            }
+            return false;
+        }
+
+        public static float Size(int px)
+        {
+            float s = Mathf.Clamp(px * SizeEm, SizeMinPx, SizeMaxPx);
+            return s;
+        }
+
+        // Production word boxes often fill the plate's height. The ink is
+        // centered, so this tightens a tall box to the written lines.
+        public static Rect InkBox(Rect text, int px)
+        {
+            if (text.width < 2f || text.height < 2f) return text;
+            float line = Mathf.Max(12f, px * 1.2f);
+            if (text.height <= line * 2.6f) return text;
+            float inkH = Mathf.Min(text.height, Mathf.Max(line * 1.8f, text.height * 0.52f));
+            return new Rect(text.x, text.center.y - inkH * 0.5f, text.width, inkH);
+        }
+
+        // Bottom-right inside the plate, clear of the words. Never hangs off the plate.
+        public static Rect IconRect(Rect plate, Rect text, int px)
+        {
+            if (plate.width < 16f || plate.height < 16f) return default;
+            float size = Size(px);
+            float gap = Mathf.Max(4f, px * GapEm);
+            if (size + gap * 2f > plate.width || size + gap * 2f > plate.height)
+            {
+                size = Mathf.Max(SizeMinPx, Mathf.Min(size, plate.width - gap * 2f, plate.height - gap * 2f));
+                if (size < SizeMinPx - 0.5f) return default;
+            }
+            var ink = InkBox(text, px);
+            var r = new Rect(plate.xMax - gap - size, plate.yMax - gap - size, size, size);
+            if (ink.width > 2f && ink.height > 2f && r.Overlaps(ink))
+            {
+                float beside = ink.xMax + gap;
+                if (beside + size <= plate.xMax - 2f)
+                    r.x = beside;
+                if (ink.yMax + gap + size <= plate.yMax - 2f)
+                    r.y = ink.yMax + gap;
+                else
+                    r.y = plate.yMax - gap - size;
+            }
+            if (r.x < plate.x + 2f) r.x = plate.x + 2f;
+            if (r.y < plate.y + 2f) r.y = plate.y + 2f;
+            if (r.xMax > plate.xMax - 2f) r.x = plate.xMax - 2f - r.width;
+            if (r.yMax > plate.yMax - 2f) r.y = plate.yMax - 2f - r.height;
+            if (r.width < SizeMinPx - 0.5f || r.x < plate.x - 0.5f || r.y < plate.y - 0.5f) return default;
+            if (ink.width > 2f && ink.height > 2f && r.Overlaps(ink)) return default;
+            return r;
+        }
+
+        public static Rect Frame(Rect slot, float time)
+        {
+            if (slot.width < 2f) return default;
+            float bob = Mathf.Sin(time / BobSeconds * Mathf.PI * 2f) * BobPx;
+            float y = slot.y + bob;
+            if (y < slot.y - BobPx) y = slot.y - BobPx;
+            if (y + slot.height > slot.yMax + BobPx) y = slot.yMax + BobPx - slot.height;
+            return new Rect(slot.x, y, slot.width, slot.height);
+        }
+
+        public static Sprite Sprite() => SpriteCatalog.Bird(BirdColor.Ruby);
+
+        public static void DrawAt(string shown, Rect text, Rect plate, int px, float fade, float time)
+        {
+            if (fade < 0.04f || !Shows(shown)) return;
+            var slot = IconRect(plate, text, px);
+            var frame = Frame(slot, time);
+            if (frame.width < 2f) return;
+            var spr = Sprite();
+            if (spr == null || spr.texture == null) return;
+            var prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, fade);
+            GUI.DrawTexture(frame, spr.texture, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+        }
+    }
 }

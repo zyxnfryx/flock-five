@@ -5671,12 +5671,14 @@ namespace FlockFive.Editor
 
         static void CheckTapWaitGlove(System.Action<string, bool, string> Check)
         {
+            // b126 (Brandon t489): the tap-to-dismiss cue is a small hummingbird
+            // in the plate corner, not a tiny glove. Required-action captions hide it.
             bool onlyWait = true;
             string miss = "";
             foreach (CoachStep step in System.Enum.GetValues(typeof(CoachStep)))
             {
                 string cap = CoachTap.Caption(step);
-                bool show = TapWaitGlove.Shows(cap);
+                bool show = DismissBird.Shows(cap);
                 if (show != CoachTap.AnyTap(step))
                 {
                     onlyWait = false;
@@ -5684,24 +5686,26 @@ namespace FlockFive.Editor
                     break;
                 }
             }
-            bool hid = !TapWaitGlove.Shows(CoachTap.Caption(CoachStep.DailyRail))
-                && !TapWaitGlove.Shows("");
-            int[] w = { 820, 402, 412 };
-            int[] h = { 1180, 874, 915 };
+            bool hid = !DismissBird.Shows(CoachTap.Caption(CoachStep.DailyRail))
+                && !DismissBird.Shows("")
+                && !DismissBird.Shows(CoachTap.Caption(CoachStep.CoachPickup));
+            int[] w = { 820, 402, 412, 360 };
+            int[] h = { 1180, 874, 915, 780 };
             bool laid = true;
             bool loop = true;
             for (int i = 0; i < w.Length; i++)
             {
-                var text = new Rect(w[i] * 0.14f, h[i] * 0.40f, w[i] * 0.72f, 64f);
-                var stepGlove = new Rect(text.xMax - 30f, text.yMax - 8f, 100f, 130f);
-                var slot = TapWaitGlove.CueSlot(text, text, stepGlove, w[i], h[i]);
-                if (slot.width < 2f || slot.Overlaps(text) || slot.Overlaps(stepGlove)
-                    || slot.x < 0f || slot.y < 0f || slot.xMax > w[i] || slot.yMax > h[i])
+                var plate = new Rect(w[i] * 0.08f, h[i] * 0.72f, w[i] * 0.84f, 80f);
+                var text = new Rect(plate.x + 16f, plate.y + 16f, plate.width - 32f, 44f);
+                var slot = DismissBird.IconRect(plate, text, 28);
+                if (slot.width < DismissBird.SizeMinPx - 0.5f || slot.Overlaps(text)
+                    || slot.x < plate.x - 0.5f || slot.y < plate.y - 0.5f
+                    || slot.xMax > plate.xMax + 0.5f || slot.yMax > plate.yMax + 0.5f)
                     laid = false;
-                var a = TapWaitGlove.Frame(slot, 0f);
-                var b = TapWaitGlove.Frame(slot, TapWaitGlove.LoopSeconds * 0.25f);
-                if (a.width < 2f || b.width < 2f || Mathf.Abs(a.y - b.y) < 0.5f
-                    || a.Overlaps(text) || b.Overlaps(text) || a.Overlaps(stepGlove) || b.Overlaps(stepGlove))
+                var a = DismissBird.Frame(slot, 0f);
+                var b = DismissBird.Frame(slot, DismissBird.BobSeconds * 0.25f);
+                if (a.width < 2f || b.width < 2f || Mathf.Abs(a.y - b.y) < 0.2f
+                    || a.Overlaps(text) || b.Overlaps(text))
                     loop = false;
             }
             try { Check("tap-wait-glove-shows-then-hides", onlyWait && hid && laid && loop,
