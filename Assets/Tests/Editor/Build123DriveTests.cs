@@ -119,38 +119,38 @@ namespace FlockFive.Editor
             PlayerPrefs.DeleteKey("flockfive.welcome.pending");
         }
 
-        // Point windows Brandon named. Safe top / bottom match the device table.
-        // Phone seats are 44 pt. 820 keeps its previous size. Padding matches the hive.
-        // b125 (build 124, live iPhone 1206x2622): the Restart word read 10 px on a 135 px seat.
-        // The seat sides are the 44 pt phone seats times 3 (1206x2622, 1179x2556, 1080x2400 at k 3),
-        // plus the point seats. The word fits the plate and grows with it.
+        // Point windows Brandon named. Captions under the tiles use the 15 pt scale
+        // (CornerLabelPt), so a 1206x2622 iPhone draws a 46 px word, not a 10 px one
+        // on the swirl. The word sits below the seat and stays on the screen.
         static void NativeRestartWord(System.Action<string, bool, string> Check)
         {
-            var points = new[] { 45.14f, 47.25f, 44.00f, 84.44f };
-            var tags = new[] { "402", "412", "360", "820" };
+            var windows = new[]
+            {
+                new[] { 402f, 874f },
+                new[] { 412f, 915f },
+                new[] { 360f, 780f },
+                new[] { 820f, 1180f },
+                new[] { 1206f, 2622f },
+            };
+            var tags = new[] { "402", "412", "360", "820", "1206" };
+            int oldPx = Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(DeviceFit.Ui(402f, 874f), 1.15f)));
             bool ok = true;
             string why = "";
-            for (int i = 0; i < points.Length; i++)
+            for (int i = 0; i < windows.Length; i++)
             {
-                float side = points[i];
-                int px = CornerAnchor.RestartWordPx(side);
-                int old = Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(DeviceFit.Ui(402f, 874f), 1.15f)));
-                bool fits = px * CornerAnchor.RestartWordEm + 2f <= side * 0.94f + 0.01f;
-                bool grows = px >= old;
-                why += tags[i] + " " + px + (fits ? "" : " WIDE") + (grows ? "" : " SMALL") + "; ";
-                ok &= fits && grows;
-                if (i < 3)
-                {
-                    float nat = side * 3f;
-                    int npx = CornerAnchor.RestartWordPx(nat);
-                    bool nfits = npx * CornerAnchor.RestartWordEm + 2f <= nat * 0.94f + 0.01f;
-                    bool nbig = npx >= px * 2;
-                    var seat = new Rect(0f, 0f, nat, nat);
-                    var word = CornerAnchor.RestartWordRect(seat);
-                    bool onSeat = seat.Contains(word.center) && Mathf.Abs(word.height - npx) <= 0.05f;
-                    why += "x3 " + npx + (nfits ? "" : " WIDE") + (nbig ? "" : " SMALL") + (onSeat ? "" : " OFFSEAT") + "; ";
-                    ok &= nfits && nbig && onSeat;
-                }
+                float w = windows[i][0], h = windows[i][1];
+                int px = CornerAnchor.CornerLabelFontPx(h);
+                int want = Mathf.Max(1, Mathf.RoundToInt(CornerAnchor.CornerLabelPt * Mathf.Max(1f, h / 852f)));
+                bool scale = px == want;
+                bool grows = px >= oldPx;
+                var seat = new Rect(40f, 80f, 80f, 80f);
+                var word = CornerAnchor.RestartWordRect(seat, w, h);
+                bool below = word.yMin >= seat.yMax + 2f - 0.05f;
+                bool onScreen = word.xMin >= -0.5f && word.xMax <= w + 0.5f
+                    && word.yMin >= 0f && word.yMax <= h;
+                why += tags[i] + " " + px + (scale ? "" : " SCALE") + (grows ? "" : " SMALL")
+                    + (below ? "" : " ONSEAT") + (onScreen ? "" : " OFFSCREEN") + "; ";
+                ok &= scale && grows && below && onScreen;
             }
             Check("restart-word-native-iphone", ok, why);
             Check("restart-word-ring-scales", CornerAnchor.RestartWordRing(11) == 1 && CornerAnchor.RestartWordRing(27) == 2,
@@ -164,6 +164,7 @@ namespace FlockFive.Editor
                 new[] { 402f, 874f, 62f, 34f, 45.14f },
                 new[] { 412f, 915f, 59f, 34f, 47.25f },
                 new[] { 360f, 780f, 32f, 16f, 44.00f },
+                new[] { 1206f, 2622f, 186f, 102f, 135.41f },
                 new[] { 820f, 1180f, 24f, 20f, 84.44f },
             };
             var prev = DeviceFit.TestWindow;
@@ -214,24 +215,27 @@ namespace FlockFive.Editor
 
                     var homeOld = CornerAnchor.HomeIconAt28(home);
                     var restartOld = CornerAnchor.RestartIconAt28(restart);
-                    CornerAnchor.HomeMark(home, out var homeIcon, out var homeWord);
+                    CornerAnchor.HomeMark(home, w, h, out var homeIcon, out var homeWord);
                     var restartIcon = CornerAnchor.RestartIcon(restart);
-                    var restartWord = CornerAnchor.RestartWordRect(restart);
-                    int homePx = Mathf.Clamp(Mathf.RoundToInt(home.height * 0.30f), 13, 28);
-                    if (homePx > 12) homePx -= 1;
-                    // b125: sized from the button like Home (Brandon, build 124: "restart button is not
-                    // readable, looks clipped"), no wider than the plate.
-                    int restartPx = Mathf.Min(homePx, Mathf.FloorToInt((restart.height * 0.94f - 2f) / CornerAnchor.RestartWordEm));
-                    restartPx = Mathf.Max(8, restartPx);
-                    bool bigger = homeIcon.width > homeOld.width + 0.5f
-                        && homeIcon.height > homeOld.height + 0.5f
-                        && restartIcon.width > restartOld.width + 0.5f
-                        && restartIcon.height > restartOld.height + 0.5f;
-                    bool sameText = CornerAnchor.HomeWordPx(home.height) == homePx
-                        && CornerAnchor.RestartWordPx(restart.height) == restartPx
-                        && Mathf.Abs(homeWord.height - homePx) <= 0.05f
-                        && Mathf.Abs(restartWord.height - restartPx) <= 0.05f;
-                    bool onPlate = home.Contains(homeWord.center) && restart.Contains(restartWord.center)
+                    var restartWord = CornerAnchor.RestartWordRect(restart, w, h);
+                    int labelPx = CornerAnchor.CornerLabelFontPx(h);
+                    float labelH = CornerAnchor.CornerLabelHeight(labelPx);
+                    // House still fills more of the plate than the old word-sized mark.
+                    // The swirl must sit fully inside the seat (the old cover*1.08 overflow
+                    // was clipped). It is therefore no longer required to be larger than
+                    // RestartIconAt28.
+                    bool houseBigger = homeIcon.width > homeOld.width + 0.5f
+                        && homeIcon.height > homeOld.height + 0.5f;
+                    bool iconInside = CornerAnchor.IconFitsSeat(restartIcon, restart)
+                        && CornerAnchor.IconFitsSeat(homeIcon, home);
+                    bool sameTiles = Mathf.Abs(home.width - restart.width) <= 0.05f
+                        && Mathf.Abs(home.height - restart.height) <= 0.05f;
+                    bool sameText = Mathf.Abs(homeWord.height - labelH) <= 0.05f
+                        && Mathf.Abs(restartWord.height - labelH) <= 0.05f;
+                    bool below = homeWord.yMin >= home.yMax + 2f - 0.05f
+                        && restartWord.yMin >= restart.yMax + 2f - 0.05f
+                        && !homeWord.Overlaps(home)
+                        && !restartWord.Overlaps(restart)
                         && !homeWord.Overlaps(homeIcon);
                     bool onScreen = homeWord.xMin >= -0.5f && homeWord.xMax <= w + 0.5f
                         && restartWord.xMin >= -0.5f && restartWord.xMax <= w + 0.5f
@@ -247,11 +251,18 @@ namespace FlockFive.Editor
                             var bulb = Rect.MinMaxRect(a.x, a.y, b.x, b.y);
                             if (bulb.Overlaps(homeWord) || bulb.Overlaps(restartWord)) labelClear = false;
                         }
-                    Check("corner-mark-" + tag, bigger && sameText && onPlate && onScreen && labelClear,
+                    var homeHit = CornerAnchor.CornerHit(home, w, h, "Home");
+                    var restartHit = CornerAnchor.CornerHit(restart, w, h, "Restart");
+                    bool hitCovers = homeHit.Contains(homeWord.center) && restartHit.Contains(restartWord.center)
+                        && homeHit.Contains(home.center) && restartHit.Contains(restart.center);
+                    Check("corner-mark-" + tag, houseBigger && iconInside && sameTiles && sameText
+                        && below && onScreen && labelClear && hitCovers,
                         "homeIcon " + homeOld.width.ToString("0.00") + "->" + homeIcon.width.ToString("0.00")
                         + " restartIcon " + restartOld.width.ToString("0.00") + "x" + restartOld.height.ToString("0.00")
                         + "->" + restartIcon.width.ToString("0.00") + "x" + restartIcon.height.ToString("0.00")
-                        + " text " + homePx + "/" + restartPx
+                        + " text " + labelPx
+                        + " inside " + iconInside
+                        + " below " + below
                         + " clear " + labelClear);
                 }
             }
@@ -271,11 +282,11 @@ namespace FlockFive.Editor
             bool plate = hud.IndexOf("DrawCornerButtons(") >= 0
                 && hud.IndexOf("GUI.DrawTexture(home, Texture2D.whiteTexture)") < 0
                 && app.IndexOf("DrawGardenHome(") >= 0
-                && app.IndexOf("StampOutlined(restart, \"Restart\"") >= 0
+                && app.IndexOf("DrawRoundedFace(restart,") >= 0
                 && app.IndexOf("DrawRoundedFace(home,") >= 0
                 && app.IndexOf("DrawHomeGlyph(") >= 0
-                && app.IndexOf("StampOutlined(word, \"Home\"") >= 0
-                && app.IndexOf("home.height * 0.30f") >= 0;
+                && app.IndexOf("DrawCornerCaption(") >= 0
+                && app.IndexOf("GUI.BeginGroup(restart)") < 0;
             int reward = app.IndexOf("void DrawRewardStamp(");
             bool rewardKept = reward >= 0 && app.IndexOf("DrawRewardStamp(", reward + 10) >= 0;
             Check("play-hud-has-no-garden-stamp", noChip && rewardKept, "hud " + hud.Length + " chip " + !noChip);
