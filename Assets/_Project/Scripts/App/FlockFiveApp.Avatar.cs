@@ -820,9 +820,10 @@ namespace FlockFive
             int pk = _adoptPick < 0 || _adoptPick > 4 ? 1 : _adoptPick;
             float ic = HomeAvatarIcon(s);
             var bc = AdoptBirdCenter(pk, ic, s, out _);
-            // The arriving bird is the subject (its flight is kept under the band, see HomeWanderBounds).
+            // The arriving bird is the subject. She flies beside the right-hand
+            // twig (HomeWanderBounds). The greet tip sits in the bottom band.
             Rect subj = new Rect(bc.x - ic * 0.7f, bc.y - ic * 0.7f, ic * 1.4f, ic * 1.4f);
-            // b86: the bird moves under the band (AdoptBirdCenter), so the band need not dodge it.
+            // The band is below her perch, so it need not dodge the bird.
             CapSpot("adopt.greet"); PaintCoachCaption(line, bubble, s, 12, LessonFontHi(s), default, false, StandardCaptionSlack);
         }
 
@@ -868,12 +869,22 @@ namespace FlockFive
         {
             onPerch = AvatarPoseOnWood() && _adoptHop[i] <= 0.05f;
             var c = PerchAnchor(_adoptShown[i], icon, onPerch, _adoptHop[i], 14f * s);
-            // Build 86 (Brandon): the arriving bird hovers BELOW the high banner, on screen,
-            // as in earlier builds; the band stays put under the title.
+            // Build 86 (Brandon): the arriving bird hovered BELOW the high banner
+            // under the title, on screen, as in earlier builds.
+            // d5d6ee30 moved the painted pill over the LEVEL words, and this push
+            // then parked Goldie at the bottom over the hibiscus (TF125).
+            // Brandon 2026-12-05: the tip lives in the bottom band and Goldie
+            // stays at her right-hand perch. Only push under a tip that actually
+            // sits above or on her natural seat.
             if (_adoptLive && _bannerLastFrame >= Time.frameCount - 2 && _bannerLast.width > 2f)
             {
-                float under = _bannerLast.yMax + icon * 0.62f + 6f * s;
-                if (c.y < under) { c.y = Mathf.Min(under, PhoneArea.H - icon); onPerch = false; }
+                float bodyTop = c.y - icon * 0.7f;
+                bool tipHitsBird = _bannerLast.yMin < c.y + icon * 0.55f && _bannerLast.yMax > bodyTop;
+                if (tipHitsBird)
+                {
+                    float under = _bannerLast.yMax + icon * 0.62f + 6f * s;
+                    if (c.y < under) { c.y = Mathf.Min(under, PhoneArea.H - icon); onPerch = false; }
+                }
             }
             return c;
         }
@@ -2180,9 +2191,15 @@ namespace FlockFive
             if (_adoptLive)
             {
                 float under = AdoptCaptionRect(s).yMax + CaptionLayout.BoxPad(PhoneArea.H).y + half;
-                // b86: the banner is taller than the old plate; fly under its real band.
+                // b86: fly under a high banner. A bottom-seated tip (Brandon
+                // 2026-12-05) must not drive this box under itself, or Goldie
+                // parks over the hibiscus instead of beside her twig.
                 if (_bannerLastFrame >= Time.frameCount - 2 && _bannerLast.width > 2f)
-                    under = Mathf.Max(under, _bannerLast.yMax + half);
+                {
+                    float flowerY = FlowerPlayRect().yMin - reach;
+                    if (_bannerLast.yMin < flowerY)
+                        under = Mathf.Max(under, _bannerLast.yMax + half);
+                }
                 if (under > top) top = under;
             }
             float minX = reach;

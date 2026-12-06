@@ -92,7 +92,7 @@ namespace FlockFive.Editor
             {
                 var phones = new[] { new Vector4(402, 874, 62, 34), new Vector4(360, 780, 40, 24), new Vector4(412, 915, 40, 24),
                     new Vector4(1206, 2622, 186, 102), new Vector4(1179, 2556, 177, 102), new Vector4(1080, 2400, 120, 72) };
-                string[] spots = { "home.daily", "home.poker", "home.anchored" };
+                string[] spots = { "home.daily", "home.poker", "home.anchored", "adopt.greet", "home.intro" };
                 foreach (var f in phones)
                 {
                     DeviceFit.TestWindow = f.x / f.y;

@@ -239,7 +239,7 @@ namespace FlockFive.Editor
                 var vip = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
                 var noAds = FlockFiveApp.SplashNoAdsRibbon(vip);
                 CornerAnchor.Garden(fieldW, fieldH, safe, out _, out _, out _, out _, out var hiveArt);
-                string[] spots = { "coach.line", "coach.rule", "gift.yours", "home.intro", "home.daily", "home.poker", "poker.table", "album.coach" };
+                string[] spots = { "coach.line", "coach.rule", "gift.yours", "home.intro", "home.daily", "home.poker", "home.anchored", "adopt.greet", "poker.table", "album.coach" };
                 for (int p = 0; p < spots.Length; p++)
                 {
                     var bandR = FlockFiveApp.TipFrame(fieldW, fieldH, safe, spots[p]);
@@ -254,9 +254,10 @@ namespace FlockFive.Editor
                         Hit("railR" + rail, FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, rail));
                     }
                     Hit("noads", noAds);
-                    // Brandon 2026-11-29: home, poker, and album may cover the LEVEL words.
-                    bool levelOk = spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker"
-                        || spots[p] == "poker.table" || spots[p] == "album.coach";
+                    // Brandon 2026-12-05: home tips must miss the LEVEL words and
+                    // difficulty labels. poker.table and album may still cover them
+                    // (2026-11-29 exception, those are not home-screen tips).
+                    bool levelOk = spots[p] == "poker.table" || spots[p] == "album.coach";
                     if (!levelOk)
                         Hit("level", levelWords);
                     if (spots[p] == "poker.table" || spots[p] == "poker.back" || spots[p] == "home.poker")
@@ -272,7 +273,8 @@ namespace FlockFive.Editor
                             Hit("art" + a, art[a]);
                         }
                     }
-                    if (spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker")
+                    if (spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker"
+                        || spots[p] == "home.anchored" || spots[p] == "adopt.greet")
                     {
                         Hit("hive", hiveArt);
                         Hit("goldie", FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe));
@@ -288,6 +290,65 @@ namespace FlockFive.Editor
             }
             DeviceFit.TestWindow = keepFit;
             Check("phone-band-clears", phoneBand.Length == 0, phoneBand.ToString());
+            // Brandon 2026-12-05: every home tip sits in the bottom band, below
+            // the LEVEL words and the difficulty labels, and misses Goldie, Daily,
+            // and VIP. The lower rim of the cake may pass behind the plate.
+            var homeFloor = new StringBuilder();
+            string[] homeSpots = { "adopt.greet", "home.intro", "home.daily", "home.poker", "home.anchored" };
+            var homeWins = new[]
+            {
+                new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915),
+                new Vector2Int(1206, 2622), new Vector2Int(820, 1180),
+            };
+            try
+            {
+                for (int d = 0; d < homeWins.Length; d++)
+                {
+                    int winW = homeWins[d].x, winH = homeWins[d].y;
+                    PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    int safes = winW == 820 ? 2 : 1;
+                    for (int si = 0; si < safes; si++)
+                    {
+                        float safeBot = si == 0 ? 0f : 34f;
+                        float safeTop = si == 0 ? 0f : 59f;
+                        if (winW == 1206) { safeBot = 102f; safeTop = 186f; safes = 1; }
+                        var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                        float floorY = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
+                        var words = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
+                        var goldie = FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe);
+                        var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
+                        var vip = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
+                        var ribbon = FlockFiveApp.SplashNoAdsRibbon(vip);
+                        for (int p = 0; p < homeSpots.Length; p++)
+                        {
+                            var plate = FlockFiveApp.TipPlate(fieldW, fieldH, safe, homeSpots[p],
+                                homeSpots[p] == "home.daily" ? "Tap Daily for a bonus!"
+                                : homeSpots[p] == "home.poker" ? "You earned coins! Tap poker to bet them."
+                                : "Look, a bird followed you home!");
+                            string tag = winW + (si == 0 ? " " : "+safe ") + homeSpots[p] + " " + plate;
+                            if (Mathf.Abs(plate.yMax - floorY) > 2.5f)
+                                homeFloor.Append(tag).Append(" not on the floor ").Append(floorY.ToString("0")).Append("; ");
+                            if (words.width > 2f && plate.Overlaps(words))
+                                homeFloor.Append(tag).Append(" covers level words ").Append(words).Append("; ");
+                            if (goldie.width > 2f && plate.Overlaps(goldie))
+                                homeFloor.Append(tag).Append(" covers goldie ").Append(goldie).Append("; ");
+                            if (daily.width > 2f && plate.Overlaps(daily))
+                                homeFloor.Append(tag).Append(" covers daily; ");
+                            if (vip.width > 2f && plate.Overlaps(vip))
+                                homeFloor.Append(tag).Append(" covers vip; ");
+                            if (ribbon.width > 2f && plate.Overlaps(ribbon))
+                                homeFloor.Append(tag).Append(" covers noads; ");
+                            if (plate.yMax > fieldH - safeBot + 0.5f)
+                                homeFloor.Append(tag).Append(" past the safe floor; ");
+                            if (plate.height < 47f)
+                                homeFloor.Append(tag).Append(" too short; ");
+                        }
+                    }
+                }
+            }
+            finally { DeviceFit.TestWindow = keepFit; }
+            Check("home-tips-sit-in-the-bottom-band", homeFloor.Length == 0, homeFloor.ToString());
             var lineBad = new StringBuilder();
             var styleFit = FlockFiveApp.CoachCaptionStyle();
             for (int d = 0; d < windows.Length; d++)
@@ -320,13 +381,15 @@ namespace FlockFive.Editor
                         bool wideOk = wide <= content + 0.5f;
                         bool sized = drawPx == cap;
                         // Phones: at most three rows in the fixed band. iPad: at most two in the pill.
-                        // b125 (changed): the phone home.poker plate is the 2-row class height (Goldie perches
-                        // in the poker home lesson), so its lines must fit two rows in that height.
-                        bool pokerHome = phone && spot == "home.poker";
-                        if (pokerHome) rowCap = 2;
+                        // Brandon 2026-12-05: phone home tips (including home.poker and adopt.greet)
+                        // sit in the bottom band at HomeFloorPlateHeight, so their lines must fit
+                        // that height (two rows, or a shrink to clear the LEVEL words).
+                        bool homeFloor = phone && FlockFiveApp.HomePageTip(spot) && spot != "daily.claim";
+                        if (homeFloor) rowCap = 2;
+                        float wantHome = homeFloor ? FlockFiveApp.HomeFloorPlateHeight(fieldW, fieldH, safe) : 0f;
                         bool tall = phone
                             ? rows >= 1 && rows <= rowCap
-                                && Mathf.Abs(pill.height - (pokerHome ? TipPill.Height(fieldH) : TipPill.PhoneBandHeight(fieldH))) < 0.6f
+                                && Mathf.Abs(pill.height - (homeFloor ? wantHome : TipPill.PhoneBandHeight(fieldH))) < 0.6f
                             : rows >= 1 && rows <= rowCap && pill.height + 0.5f >= (rows <= 2 ? klass.height : need);
                         bool orphan = TipPill.OrphanLine(shown);
                         if (wideOk && wholeWords && sized && tall && !orphan) continue;
@@ -452,9 +515,16 @@ namespace FlockFive.Editor
                             if (name.width > 2f && painted.Overlaps(name))
                                 same.Append(winW).Append(" ").Append(id).Append(" hits goldie-name; ");
                         }
+                        var wordsPad = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
+                        if (wordsPad.width > 2f && painted.Overlaps(wordsPad))
+                            same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
+                                .Append(" hits level-words; ");
                         for (int k = 0; k < forbid.Length; k++)
                         {
                             if (flushHome && k == 2) continue;
+                            // k 5 is the Level cake. The lower rim may pass behind a
+                            // floor-seated home plate; the words are checked above.
+                            if (k == 5) continue;
                             if (forbid[k].width > 2f && painted.Overlaps(forbid[k]))
                                 same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                                     .Append(" hits ").Append(k).Append("; ");
@@ -478,7 +548,9 @@ namespace FlockFive.Editor
                         string id = FlockFiveApp.TipSpots[p];
                         bool ipadHome = winW == 820 && FlockFiveApp.IpadHomeTip(id);
                         float need = TipPill.PhoneField(fieldW)
-                            ? TipPill.PhoneBandHeight(fieldH)
+                            ? (FlockFiveApp.HomePageTip(id) && id != "daily.claim"
+                                ? FlockFiveApp.HomeFloorPlateHeight(fieldW, fieldH, safe)
+                                : TipPill.PhoneBandHeight(fieldH))
                             : FlockFiveApp.GardenTip(id)
                                 ? TipPill.MinBandHeight(fieldH)
                                 : ipadHome
@@ -490,10 +562,6 @@ namespace FlockFive.Editor
                         // band does not fit between PAY TABLE and the cards. poker-hold-tip owns
                         // its size there (readable cap, the line fits the plate).
                         if (id == "poker.hold" && !FlockFiveApp.PokerHoldBandFits(fieldW, fieldH, safe, need)) continue;
-                        // b125 (changed): on phones the home.poker plate is the 2-row class height, trimmed from
-                        // the top with its bottom kept above DEAL, so Goldie's perched body and nameplate stay clear
-                        // (Brandon 2026-11-29: the band stays off Goldie). Was: the 3-row band height.
-                        if (id == "home.poker" && TipPill.PhoneField(fieldW)) need = TipPill.Height(fieldH);
                         if (tall.height + 0.5f >= need) continue;
                         same.Append(winW).Append(s == 0 ? " " : "+safe ").Append(id)
                             .Append(" short ").Append(tall.height.ToString("0"))
@@ -538,15 +606,13 @@ namespace FlockFive.Editor
                         var wrapPlate = FlockFiveApp.TipFrame(fieldW, fieldH, safe, wrapSpot[w]);
                         bool ipadWrap = winW == 820 && FlockFiveApp.IpadHomeTip(wrapSpot[w]);
                         bool phoneWrap = TipPill.PhoneField(fieldW);
-                        // b125 (changed): home.poker is the 2-row class height on phones (see "short" above).
+                        // Brandon 2026-12-05: all phone home tips use the floor plate height.
                         int wrapH = phoneWrap
-                            ? (wrapSpot[w] == "home.poker" ? TipPill.Height(fieldH) : TipPill.PhoneBandHeight(fieldH))
+                            ? FlockFiveApp.HomeFloorPlateHeight(fieldW, fieldH, safe)
                             : ipadWrap
                                 ? FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe)
                                 : TipPill.Height(fieldH);
-                        int wrapCap = ipadWrap
-                            ? FlockFiveApp.HomeTipCap(fieldH, wrapH)
-                            : TipPill.Cap(fieldH);
+                        int wrapCap = FlockFiveApp.TipCap(fieldW, fieldH, safe, wrapSpot[w]);
                         float wrapInner = TipPill.InnerWidth(wrapPlate, wrapCap, fieldW);
                         bool whole = TipPill.WordsFit(wrapText[w], wrapInner, wrapCap)
                             && Mathf.Abs(wrapPlate.height - wrapH) < 0.6f;
@@ -557,8 +623,8 @@ namespace FlockFive.Editor
                     {
                         int hh = FlockFiveApp.HomeTipHeight(fieldW, fieldH, safe);
                         int hc = FlockFiveApp.HomeTipCap(fieldH, hh);
-                        int wantH = s == 0 ? 108 : 76;
-                        int wantC = s == 0 ? 33 : 22;
+                        int wantH = FlockFiveApp.HomeFloorPlateHeight(fieldW, fieldH, safe);
+                        int wantC = FlockFiveApp.HomeTipCap(fieldH, wantH);
                         var intro = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "home.intro");
                         var greet = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "adopt.greet");
                         var albumStay = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "album.coach");
