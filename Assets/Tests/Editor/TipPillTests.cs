@@ -260,7 +260,10 @@ namespace FlockFive.Editor
                     bool levelOk = spots[p] == "poker.table" || spots[p] == "album.coach";
                     if (!levelOk)
                         Hit("level", levelWords);
-                    if (spots[p] == "poker.table" || spots[p] == "poker.back" || spots[p] == "home.poker")
+                    // DEAL and the cards belong to the poker page, not the home
+                    // screen, so home.poker (a floor-seated home tip) is not
+                    // checked against them.
+                    if (spots[p] == "poker.table" || spots[p] == "poker.back")
                     {
                         Hit("cards", cards);
                         Hit("deal", deal);
@@ -276,7 +279,10 @@ namespace FlockFive.Editor
                     if (spots[p] == "home.intro" || spots[p] == "home.daily" || spots[p] == "home.poker"
                         || spots[p] == "home.anchored" || spots[p] == "adopt.greet")
                     {
-                        Hit("hive", hiveArt);
+                        // Floor-seated home tips may cover the hive / hibiscus
+                        // at the bottom, the same way the lower cake rim may
+                        // show through. Goldie, coins, rails, and the LEVEL
+                        // words stay clear.
                         Hit("goldie", FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe));
                         Hit("coins", FlockFiveApp.HomeCoinRowRect(fieldW, fieldH, safe));
                     }
@@ -284,8 +290,6 @@ namespace FlockFive.Editor
                         Hit("poker", FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, true, 2));
                     if (spots[p] == "home.daily")
                         Hit("daily", FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0));
-                    if (spots[p] == "home.intro")
-                        Hit("hive", hiveArt);
                 }
             }
             DeviceFit.TestWindow = keepFit;
@@ -314,7 +318,10 @@ namespace FlockFive.Editor
                         float safeTop = si == 0 ? 0f : 59f;
                         if (winW == 1206) { safeBot = 102f; safeTop = 186f; safes = 1; }
                         var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
-                        float floorY = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
+                        int floorScale = TipPill.PointScale(fieldW, fieldH);
+                        if (floorScale < 1) floorScale = 1;
+                        // 4 points above the safe inset (12 px on a 3x phone).
+                        float floorY = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f * floorScale;
                         var homeWords = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
                         var goldie = FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe);
                         var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);

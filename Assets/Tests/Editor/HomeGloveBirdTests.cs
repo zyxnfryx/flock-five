@@ -137,10 +137,11 @@ namespace FlockFive.Editor
             finally { DeviceFit.TestWindow = keep3; }
             Check("circling-goldie-stays-off-the-balance", coinBad.Length == 0
                 && app.Contains("lap = AvatarUnderCoins(lap, reach, s, maxY);"), coinBad.ToString());
-            // b125 (Brandon, build 124 live iPhone: "the bird does not perch"): in the poker home lesson
-            // her perched body (bird, pad and nameplate, the rect the yield tests) clears the painted
-            // home.poker plate, and "You earned coins! / Tap poker to bet them." still fits that plate in
-            // two rows at the class cap (at least the 18 pt lesson floor). The plate ends above DEAL.
+            // Brandon 2026-12-05: the home.poker plate sits in the bottom band,
+            // so it no longer ends above DEAL (DEAL is a poker-page control).
+            // Goldie's perched body still clears the plate, and
+            // "You earned coins! / Tap poker to bet them." still fits in two
+            // rows at the class cap (at least the 18 pt lesson floor).
             var seatBad = new System.Text.StringBuilder();
             var seatInfo = new System.Text.StringBuilder();
             var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public
@@ -192,7 +193,6 @@ namespace FlockFive.Editor
                     var body = (Rect)bodyOf.Invoke(seatApp, new object[] { perch, icon, 6f * s });
                     var safe = PhoneArea.Safe;
                     var plate = FlockFiveApp.TipFrame(PhoneArea.W, PhoneArea.H, safe, "home.poker");
-                    var deal = FlockFiveApp.PokerDealRect(PhoneArea.W, PhoneArea.H, safe);
                     int k = TipPill.PointScale(PhoneArea.W, PhoneArea.H);
                     int cap = FlockFiveApp.TipCap(PhoneArea.W, PhoneArea.H, safe, "home.poker");
                     float inner = TipPill.InnerWidth(plate, FlockFiveApp.TipTextPad(PhoneArea.W, PhoneArea.H, safe, "home.poker"));
@@ -203,7 +203,6 @@ namespace FlockFive.Editor
                         .Append(" gap ").Append((plate.yMin - body.yMax).ToString("0.00")).Append(" cap ").Append(cap / k).Append("pt; ");
                     if (body.Overlaps(plate)) seatBad.Append(tag).Append(" body ").Append(body).Append(" plate ").Append(plate).Append("; ");
                     if (cap < 18 * k || !rowsFit) seatBad.Append(tag).Append(" copy cap ").Append(cap).Append(" inner ").Append(inner.ToString("0")).Append(" plate ").Append(plate).Append("; ");
-                    if (deal.width > 2f && plate.yMax > deal.yMin - 4f + 0.6f) seatBad.Append(tag).Append(" plate past DEAL ").Append(plate).Append(" deal ").Append(deal).Append("; ");
                 }
             }
             finally
