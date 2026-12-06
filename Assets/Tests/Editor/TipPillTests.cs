@@ -293,7 +293,7 @@ namespace FlockFive.Editor
             // Brandon 2026-12-05: every home tip sits in the bottom band, below
             // the LEVEL words and the difficulty labels, and misses Goldie, Daily,
             // and VIP. The lower rim of the cake may pass behind the plate.
-            var homeFloor = new StringBuilder();
+            var homeFloorBad = new StringBuilder();
             string[] homeSpots = { "adopt.greet", "home.intro", "home.daily", "home.poker", "home.anchored" };
             var homeWins = new[]
             {
@@ -328,27 +328,27 @@ namespace FlockFive.Editor
                                 : "Look, a bird followed you home!");
                             string tag = winW + (si == 0 ? " " : "+safe ") + homeSpots[p] + " " + plate;
                             if (Mathf.Abs(plate.yMax - floorY) > 2.5f)
-                                homeFloor.Append(tag).Append(" not on the floor ").Append(floorY.ToString("0")).Append("; ");
+                                homeFloorBad.Append(tag).Append(" not on the floor ").Append(floorY.ToString("0")).Append("; ");
                             if (words.width > 2f && plate.Overlaps(words))
-                                homeFloor.Append(tag).Append(" covers level words ").Append(words).Append("; ");
+                                homeFloorBad.Append(tag).Append(" covers level words ").Append(words).Append("; ");
                             if (goldie.width > 2f && plate.Overlaps(goldie))
-                                homeFloor.Append(tag).Append(" covers goldie ").Append(goldie).Append("; ");
+                                homeFloorBad.Append(tag).Append(" covers goldie ").Append(goldie).Append("; ");
                             if (daily.width > 2f && plate.Overlaps(daily))
-                                homeFloor.Append(tag).Append(" covers daily; ");
+                                homeFloorBad.Append(tag).Append(" covers daily; ");
                             if (vip.width > 2f && plate.Overlaps(vip))
-                                homeFloor.Append(tag).Append(" covers vip; ");
+                                homeFloorBad.Append(tag).Append(" covers vip; ");
                             if (ribbon.width > 2f && plate.Overlaps(ribbon))
-                                homeFloor.Append(tag).Append(" covers noads; ");
+                                homeFloorBad.Append(tag).Append(" covers noads; ");
                             if (plate.yMax > fieldH - safeBot + 0.5f)
-                                homeFloor.Append(tag).Append(" past the safe floor; ");
+                                homeFloorBad.Append(tag).Append(" past the safe floor; ");
                             if (plate.height < 47f)
-                                homeFloor.Append(tag).Append(" too short; ");
+                                homeFloorBad.Append(tag).Append(" too short; ");
                         }
                     }
                 }
             }
             finally { DeviceFit.TestWindow = keepFit; }
-            Check("home-tips-sit-in-the-bottom-band", homeFloor.Length == 0, homeFloor.ToString());
+            Check("home-tips-sit-in-the-bottom-band", homeFloorBad.Length == 0, homeFloorBad.ToString());
             var lineBad = new StringBuilder();
             var styleFit = FlockFiveApp.CoachCaptionStyle();
             for (int d = 0; d < windows.Length; d++)
