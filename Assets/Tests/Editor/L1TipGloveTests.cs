@@ -34,6 +34,7 @@ namespace FlockFive.Editor
         static readonly Vector2Int[] Sizes =
         {
             new Vector2Int(402, 874), new Vector2Int(360, 780),
+            new Vector2Int(375, 812), new Vector2Int(377, 816), new Vector2Int(1125, 2436),
             new Vector2Int(1206, 2622), new Vector2Int(820, 1180),
         };
 
@@ -94,6 +95,10 @@ namespace FlockFive.Editor
                 && bird.xMax <= plate.xMax + 0.5f && bird.yMax <= plate.yMax + 0.5f
                 && corner;
             Check("dismiss-bird-present-on-feeder-plate", birdOk, bird.ToString());
+            // b126: readable size, about 28 to 32 pt, gold art (not the dark ruby).
+            bool readable = bird.width >= 28f - 0.5f && bird.width <= 32f + 0.5f
+                && DismissBird.Sprite() == SpriteCatalog.Bird(BirdColor.Gold);
+            Check("dismiss-bird-readable-28-32pt-gold", readable, bird.ToString());
             string coach = System.IO.File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.Coach.cs");
             bool hooked = coach.IndexOf("DismissBird.DrawAt(") >= 0
                 && coach.IndexOf("DrawTapWaitGlove(shown") < 0;

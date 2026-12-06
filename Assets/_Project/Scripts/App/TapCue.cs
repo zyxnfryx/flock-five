@@ -206,9 +206,12 @@ namespace FlockFive
     // on a target) do not draw this icon.
     public static class DismissBird
     {
-        public const float SizeEm = 0.90f;
-        public const float SizeMinPx = 22f;
-        public const float SizeMaxPx = 36f;
+        // b126 (Brandon, TF125 review): the first ruby bird was too small and dark on the
+        // black plate to notice. About 30 pt, gold art, and a soft cream halo behind it.
+        public const float SizeEm = 1.00f;
+        public const float SizeMinPx = 28f;
+        public const float SizeMaxPx = 32f;
+        public const float HaloGrow = 0.32f;
         public const float GapEm = 0.22f;
         public const float BobPx = 1.6f;
         public const float BobSeconds = 1.5f;
@@ -306,7 +309,7 @@ namespace FlockFive
             return new Rect(slot.x, y, slot.width, slot.height);
         }
 
-        public static Sprite Sprite() => SpriteCatalog.Bird(BirdColor.Ruby);
+        public static Sprite Sprite() => SpriteCatalog.Bird(BirdColor.Gold);
 
         public static void DrawAt(string shown, Rect text, Rect plate, int px, float fade, float time)
         {
@@ -317,6 +320,20 @@ namespace FlockFive
             var spr = Sprite();
             if (spr == null || spr.texture == null) return;
             var prev = GUI.color;
+            // Soft cream halo first, kept inside the plate so it never spills onto the art.
+            var glow = CardArt.GlowTex();
+            if (glow != null)
+            {
+                float g = frame.width * HaloGrow;
+                var halo = new Rect(frame.x - g, frame.y - g, frame.width + g * 2f, frame.height + g * 2f);
+                float x0 = Mathf.Max(halo.x, plate.x + 1f), y0 = Mathf.Max(halo.y, plate.y + 1f);
+                float x1 = Mathf.Min(halo.xMax, plate.xMax - 1f), y1 = Mathf.Min(halo.yMax, plate.yMax - 1f);
+                if (x1 > x0 && y1 > y0)
+                {
+                    GUI.color = new Color(1f, 0.93f, 0.62f, 0.85f * fade);
+                    GUI.DrawTexture(Rect.MinMaxRect(x0, y0, x1, y1), glow, ScaleMode.StretchToFill, true);
+                }
+            }
             GUI.color = new Color(1f, 1f, 1f, fade);
             GUI.DrawTexture(frame, spr.texture, ScaleMode.ScaleToFit, true);
             GUI.color = prev;

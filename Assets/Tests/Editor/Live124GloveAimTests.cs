@@ -67,6 +67,23 @@ namespace FlockFive.Editor
                     CheckBack(Check, tag);
                     CheckGardenPickup(Check, tag);
                 }
+                // b126: Brandon's phone is a 375x812-pt class (377 px wide screenshots), the
+                // garden lesson with the dynamic-island and inspection insets, @1x and @3x.
+                var brandon = new[]
+                {
+                    new Vector4(375f, 812f, 50f, 34f), new Vector4(375f, 812f, 59f, 34f),
+                    new Vector4(377f, 816f, 59f, 34f), new Vector4(1125f, 2436f, 150f, 102f),
+                };
+                foreach (var f in brandon)
+                {
+                    winOn.SetValue(null, true);
+                    winW.SetValue(null, (int)f.x);
+                    winH.SetValue(null, (int)f.y);
+                    safeTop.SetValue(null, f.z);
+                    safeBot.SetValue(null, f.w);
+                    DeviceFit.TestWindow = PhoneArea.W / Mathf.Max(1f, PhoneArea.H);
+                    CheckGardenPickup(Check, ((int)f.x) + "x" + ((int)f.y) + "+safe" + ((int)f.z));
+                }
                 foreach (var f in pokeOnly)
                 {
                     winOn.SetValue(null, true);
