@@ -699,11 +699,11 @@ namespace FlockFive.Editor
             var plate = TipPill.Place(664f, 1180f, 34f, TipPill.Band.Floor);
             var words = new Rect(plate.x + 36f, plate.y + 24f, plate.width - 72f, plate.height - 48f);
             var slot = DismissBird.IconRect(plate, words, 34);
-            bool inside = slot.width >= DismissBird.SizeMinPx - 0.5f
+            bool birdInCorner = slot.width >= DismissBird.SizeMinPx - 0.5f
                 && slot.x >= plate.x - 0.5f && slot.y >= plate.y - 0.5f
                 && slot.xMax <= plate.xMax + 0.5f && slot.yMax <= plate.yMax + 0.5f
                 && !slot.Overlaps(words);
-            Check("glove-not-bottom-right", inside, slot.ToString() + " plate " + plate);
+            Check("glove-not-bottom-right", birdInCorner, slot.ToString() + " plate " + plate);
 
             float? keepWindow = DeviceFit.TestWindow;
             try
