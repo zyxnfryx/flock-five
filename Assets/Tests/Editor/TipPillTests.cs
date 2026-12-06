@@ -315,33 +315,33 @@ namespace FlockFive.Editor
                         if (winW == 1206) { safeBot = 102f; safeTop = 186f; safes = 1; }
                         var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
                         float floorY = fieldH - TipPill.SafeBottom(fieldH, safe) - 4f;
-                        var words = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
+                        var homeWords = FlockFiveApp.LevelWordRect(fieldW, fieldH, safe);
                         var goldie = FlockFiveApp.HomeGoldieRect(fieldW, fieldH, safe);
                         var daily = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 0);
                         var vip = FlockFiveApp.SettledRailIcon(fieldW, fieldH, safe, false, 1);
                         var ribbon = FlockFiveApp.SplashNoAdsRibbon(vip);
                         for (int p = 0; p < homeSpots.Length; p++)
                         {
-                            var plate = FlockFiveApp.TipPlate(fieldW, fieldH, safe, homeSpots[p],
+                            var homePlate = FlockFiveApp.TipPlate(fieldW, fieldH, safe, homeSpots[p],
                                 homeSpots[p] == "home.daily" ? "Tap Daily for a bonus!"
                                 : homeSpots[p] == "home.poker" ? "You earned coins! Tap poker to bet them."
                                 : "Look, a bird followed you home!");
-                            string tag = winW + (si == 0 ? " " : "+safe ") + homeSpots[p] + " " + plate;
-                            if (Mathf.Abs(plate.yMax - floorY) > 2.5f)
+                            string tag = winW + (si == 0 ? " " : "+safe ") + homeSpots[p] + " " + homePlate;
+                            if (Mathf.Abs(homePlate.yMax - floorY) > 2.5f)
                                 homeFloorBad.Append(tag).Append(" not on the floor ").Append(floorY.ToString("0")).Append("; ");
-                            if (words.width > 2f && plate.Overlaps(words))
-                                homeFloorBad.Append(tag).Append(" covers level words ").Append(words).Append("; ");
-                            if (goldie.width > 2f && plate.Overlaps(goldie))
+                            if (homeWords.width > 2f && homePlate.Overlaps(homeWords))
+                                homeFloorBad.Append(tag).Append(" covers level words ").Append(homeWords).Append("; ");
+                            if (goldie.width > 2f && homePlate.Overlaps(goldie))
                                 homeFloorBad.Append(tag).Append(" covers goldie ").Append(goldie).Append("; ");
-                            if (daily.width > 2f && plate.Overlaps(daily))
+                            if (daily.width > 2f && homePlate.Overlaps(daily))
                                 homeFloorBad.Append(tag).Append(" covers daily; ");
-                            if (vip.width > 2f && plate.Overlaps(vip))
+                            if (vip.width > 2f && homePlate.Overlaps(vip))
                                 homeFloorBad.Append(tag).Append(" covers vip; ");
-                            if (ribbon.width > 2f && plate.Overlaps(ribbon))
+                            if (ribbon.width > 2f && homePlate.Overlaps(ribbon))
                                 homeFloorBad.Append(tag).Append(" covers noads; ");
-                            if (plate.yMax > fieldH - safeBot + 0.5f)
+                            if (homePlate.yMax > fieldH - safeBot + 0.5f)
                                 homeFloorBad.Append(tag).Append(" past the safe floor; ");
-                            if (plate.height < 47f)
+                            if (homePlate.height < 47f)
                                 homeFloorBad.Append(tag).Append(" too short; ");
                         }
                     }
