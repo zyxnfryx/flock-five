@@ -2188,18 +2188,16 @@ namespace FlockFive
             if (_adoptLive) bot += AvatarPlateDrop(s);
             left += extra;
             right -= extra;
+            float flowerY = FlowerPlayRect().yMin - reach;
             if (_adoptLive)
             {
                 float under = AdoptCaptionRect(s).yMax + CaptionLayout.BoxPad(PhoneArea.H).y + half;
                 // b86: fly under a high banner. A bottom-seated tip (Brandon
                 // 2026-12-05) must not drive this box under itself, or Goldie
                 // parks over the hibiscus instead of beside her twig.
-                if (_bannerLastFrame >= Time.frameCount - 2 && _bannerLast.width > 2f)
-                {
-                    float flowerY = FlowerPlayRect().yMin - reach;
-                    if (_bannerLast.yMin < flowerY)
-                        under = Mathf.Max(under, _bannerLast.yMax + half);
-                }
+                if (_bannerLastFrame >= Time.frameCount - 2 && _bannerLast.width > 2f
+                    && _bannerLast.yMin < flowerY)
+                    under = Mathf.Max(under, _bannerLast.yMax + half);
                 if (under > top) top = under;
             }
             float minX = reach;
@@ -2222,7 +2220,6 @@ namespace FlockFive
             if (right > maxX) right = maxX;
             if (top < minY) top = minY;
             if (bot > maxY) bot = maxY;
-            float flowerY = FlowerPlayRect().yMin - reach;
             if (bot > flowerY) bot = flowerY;
             if (right < left)
             {
