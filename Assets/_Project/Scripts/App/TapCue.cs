@@ -185,29 +185,6 @@ namespace FlockFive
         }
 
         // One gentle bob inside the slot. The fingertip never leaves the keep-out.
-        // b126: the broken words are single lines; narrowing their box clips letters
-        // ("ows with bows"). When the widest written line would touch the corner bird,
-        // slide the box left (never narrower) so every letter stays on the plate.
-        // Returns false when the plate has no room, so the caller can fall back to FitText.
-        public static bool Nudge(Rect words, Rect slot, Rect plate, int px, float inkW, int lines, out Rect fitted, out float deficit)
-        {
-            fitted = words;
-            deficit = 0f;
-            if (words.width < 2f || slot.width < 2f || inkW < 2f) return false;
-            float gap = Mathf.Max(4f, px * GapEm);
-            float lineH = px * 1.2f;
-            float inkBottom = words.center.y + lineH * Mathf.Max(1, lines) * 0.5f;
-            if (inkBottom <= slot.y - gap * 0.5f) return true;
-            float inkRight = words.center.x + inkW * 0.5f;
-            float limit = slot.x - gap;
-            if (inkRight <= limit) return true;
-            float shift = inkRight - limit;
-            float inkLeft = words.center.x - inkW * 0.5f - shift;
-            if (inkLeft < plate.x + 6f) { deficit = plate.x + 6f - inkLeft; return false; }
-            fitted = new Rect(words.x - shift, words.y, words.width, words.height);
-            return true;
-        }
-
         public static Rect Frame(Rect slot, float time)
         {
             if (slot.width < 2f) return default;
