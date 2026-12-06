@@ -7229,7 +7229,30 @@ namespace FlockFive
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
                 if (DismissBird.Shows(shown))
-                    words = DismissBird.FitText(words, DismissBird.IconRect(plate, words, drawPx), drawPx);
+                {
+                    // b126: keep every letter on the plate. Slide the words clear of the corner bird,
+                    // and when that is not enough re-fit them one notch narrower (never clip a letter).
+                    bool fit = false;
+                    for (int attempt = 0; attempt < 4 && !fit; attempt++)
+                    {
+                        var slot = DismissBird.IconRect(plate, words, drawPx);
+                        float inkW = 0f;
+                        var shownLines = shown.Split('\n');
+                        foreach (var ln in shownLines) inkW = Mathf.Max(inkW, st.CalcSize(new GUIContent(ln)).x);
+                        if (DismissBird.Nudge(words, slot, plate, drawPx, inkW, shownLines.Length, out var nudged, out float deficit))
+                        {
+                            words = nudged;
+                            fit = true;
+                            break;
+                        }
+                        colW = Mathf.Max(48f, colW - (deficit * 2f + 4f));
+                        drawPx = TipPill.PaintSize(st, text, colW, cap, out shown);
+                        st.fontSize = drawPx;
+                        ring = TipPill.Outline(drawPx);
+                        words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                    }
+                    if (!fit) words = DismissBird.FitText(words, DismissBird.IconRect(plate, words, drawPx), drawPx);
+                }
                 var prevC = GUI.color;
                 GUI.color = Color.white;
                 StampBannerText(words, shown, st, fade, true, ring, true);

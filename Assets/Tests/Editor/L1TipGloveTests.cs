@@ -24,6 +24,7 @@ namespace FlockFive.Editor
 
             CheckDismissBird(Check);
             CheckNoGloveInPlate(Check);
+            CheckDismissWordsNotClipped(Check);
             CheckGloveJump(Check);
             CheckGardenPlaceWideTarget(Check);
 
@@ -78,6 +79,35 @@ namespace FlockFive.Editor
                 }
             }
             Check("dismiss-bird-corner-clear-of-text", laid, detail);
+        }
+
+        // b126: words beside the corner bird are slid or re-fit, never clipped by a narrower box.
+        static void CheckDismissWordsNotClipped(System.Action<string, bool, string> Check)
+        {
+            bool ok = true; string detail = "";
+            float[] widths = { 300f, 315f, 345f, 360f, 700f };
+            foreach (float pw in widths)
+            {
+                var plate = new Rect(10f, 700f, pw, 100f);
+                var words = new Rect(plate.x + 12f, plate.y, pw - 24f, plate.height);
+                for (float frac = 0.50f; frac <= 0.96f; frac += 0.06f)
+                {
+                    float inkW = words.width * frac;
+                    var slot = DismissBird.IconRect(plate, words, 28);
+                    bool fits = DismissBird.Nudge(words, slot, plate, 28, inkW, 2, out var nudged, out float deficit);
+                    float gap = Mathf.Max(4f, 28 * DismissBird.GapEm);
+                    float left = nudged.center.x - inkW * 0.5f, right = nudged.center.x + inkW * 0.5f;
+                    bool good = fits
+                        ? left >= plate.x + 5.5f && (right <= slot.x - gap + 0.5f || nudged.center.y + 28 * 1.2f <= slot.y - gap * 0.5f + 0.5f)
+                        : deficit > 0f;
+                    if (!good)
+                    {
+                        ok = false;
+                        detail = "plate " + pw + " ink " + inkW + " fits " + fits + " deficit " + deficit + " nudged " + nudged + " slot " + slot;
+                    }
+                }
+            }
+            Check("dismiss-words-never-clipped-by-bird", ok, detail);
         }
 
         static void CheckNoGloveInPlate(System.Action<string, bool, string> Check)
