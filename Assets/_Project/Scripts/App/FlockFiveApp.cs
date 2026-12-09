@@ -1074,6 +1074,7 @@ namespace FlockFive
                 SettleUnshownStreakPay();
             Invite.Warm();
             BirdPoker.Boot();
+            PokerUnlock.Boot();
             ArmStreakSlide();
             CloseAvatarRename();
             ArmAdopt();
@@ -9604,6 +9605,8 @@ namespace FlockFive
         float SplashPokerGoal()
         {
             if (LevelData.NextPlay < 1) return 0f;
+            // Reward: the button stays out of the rail until the first honey badger win.
+            if (!PokerUnlock.Unlocked) return 0f;
             if (_pokerIntro && !_pokerIntroLive) return 0f;
             return 1f;
         }

@@ -55,6 +55,9 @@ namespace FlockFive
         const string HiveHomeLine = "Tap the hive to see your bee collection.";
         // Two lines, snug. The break is the wrap; the plate is measured to these lines.
         const string PokerIntroLine = "You earned coins!\nTap poker to bet them.";
+        // The first time after the badger win the line also says poker is unlocked.
+        static string PokerIntroNow => PokerUnlock.Fresh ? PokerUnlock.UnlockLine : PokerIntroLine;
+        float _pokerMomentT0 = -1f;
         // Break is the two-line wrap. The plate is measured to these lines.
         const string DailyIntroLine = "Tap Daily\nfor a bonus!";
         const string DailyClaimLine = "Tap to claim!";
@@ -2886,8 +2889,12 @@ namespace FlockFive
                 // for the shared rail gate (as hive and daily do), then aims at the settled
                 // hit rect (the same SplashPokerRect the tap tests).
                 var box = SplashPokerRect();
-                LessonLine(PokerIntroLine);
+                LessonLine(PokerIntroNow);
                 _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
+                // Unlock moment: the icon grows in, the chime plays and the line shows
+                // before the glove comes in with the nudge.
+                if (PokerUnlock.Fresh && _pokerMomentT0 >= 0f
+                    && AdPause.Unscaled - _pokerMomentT0 < PokerUnlock.MomentSeconds) return;
                 if (!RailGloveSettled(RailPoker, box)) return;
                 // Note the painted banner, not the snug text box. The glove locks to this
                 // plate, and the coins line is the full-width band under the path.
@@ -8988,7 +8995,7 @@ namespace FlockFive
 
         bool SplashPokerTurn()
         {
-            if (!SplashLessonRoom() || !_pokerIntro || LevelData.NextPlay < 1) return false;
+            if (!SplashLessonRoom() || !_pokerIntro || LevelData.NextPlay < 1 || !PokerUnlock.Unlocked) return false;
             if (_dailyIntro || _hiveIntro || AdoptHoldsQueue() || WelcomeOwnsTurn()) return false;
             return true;
         }
@@ -10303,6 +10310,8 @@ namespace FlockFive
             {
                 _gloveReady = false;
                 _coachFade = 0f;
+                _pokerMomentT0 = AdPause.Unscaled;
+                if (PokerUnlock.Fresh) Sfx.BeeFound();
             }
             _pokerIntroLive = true;
             _pokerIntroSaw = true;
@@ -10314,6 +10323,7 @@ namespace FlockFive
             if (PlayerPrefs.GetInt(CoachPokerKey, 0) != 0) return;
             PlayerPrefs.SetInt(CoachPokerKey, 1);
             PlayerPrefs.Save();
+            PokerUnlock.EndFresh();
         }
 
         void ArmPokerIntro()
@@ -10322,6 +10332,7 @@ namespace FlockFive
             _pokerIntroLive = false;
             _pokerIntroSaw = false;
             if (LevelData.NextPlay < 1) return;
+            if (!PokerUnlock.Unlocked) return;
             if (PlayerPrefs.GetInt(CoachPokerKey, 0) != 0) return;
             _pokerIntro = true;
             if (_dailyIntro || _hiveIntro) return;
@@ -10361,14 +10372,14 @@ namespace FlockFive
             // (PokerCoinsBand). This box is only the measure seat the banner replaces.
             var pr = PokerIntroBox(s);
             CapSpot("home.poker");
-            DrawSplashIntroLine(PokerIntroLine, pr, s, PokerIntroFontHi(s), true, default, true);
+            DrawSplashIntroLine(PokerIntroNow, pr, s, PokerIntroFontHi(s), true, default, true);
             DrawTutorOverlay(s);
         }
 
         // The rect DrawSplashIntroLine will paint for the coins line: same band PokerCoinsBand seats.
         Rect PokerIntroTipBand(float s, Rect seat)
         {
-            var band = BannerRect("home.poker", PokerIntroLine, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, seat, _pokerTitleBottom, false, s, out _, false);
+            var band = BannerRect("home.poker", PokerIntroNow, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, seat, _pokerTitleBottom, false, s, out _, false);
             return PokerCoinsBand(band, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s);
         }
 
@@ -10394,7 +10405,7 @@ namespace FlockFive
 
         Rect PokerIntroBox(float s)
         {
-            var r = AnchoredCaptionBox(PokerIntroLine, s, CaptionAnchor.CoverDiscLettering, out _);
+            var r = AnchoredCaptionBox(PokerIntroNow, s, CaptionAnchor.CoverDiscLettering, out _);
             var disc = FlowerPlayRect();
             float railW = PhoneArea.W * 0.17f;
             float maxW = PhoneArea.W - railW * 2f;
@@ -10552,7 +10563,7 @@ namespace FlockFive
         void DrawAnchoredIntroLine(string line, float s, CaptionAnchor anchor, bool opaque = false)
         {
             var r = AnchoredCaptionBox(line, s, anchor, out var pad);
-            CapSpot(line == PokerIntroLine ? "home.poker" : "home.anchored");
+            CapSpot(line == PokerIntroLine || line == PokerUnlock.UnlockLine ? "home.poker" : "home.anchored");
             DrawSplashIntroLine(line, r, s, PokerIntroFontHi(s), true, pad, opaque);
         }
 
