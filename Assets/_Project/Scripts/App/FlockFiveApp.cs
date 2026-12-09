@@ -11344,6 +11344,9 @@ namespace FlockFive
             _rewardChoice = 0;
             _rewardRepeatAmt = 0;
             _rewardHasAd = -1;
+            _rewardAdMiss = false;
+            _rewardWatchBusy = false;
+            _rewardWatchGen++;
         }
 
         void StepStreakReward()
@@ -23646,7 +23649,7 @@ namespace FlockFive
             if (!_freezeOffer) DrawGiftCloseX(xBtn, xHeld, s);
             if (_adHand)
             {
-                // b111: the unlock banner must not stay up while the card says "Ad not ready".
+                // b111: the unlock banner must not stay up while the card says "Ad not available".
                 // Same snapped TipPill as the garden tips. A leftover scale (pillar pivot,
                 // label rim) was baking a tighter corner on the 820 column.
                 if (!(AdRetry.Active && !AdRetry.Skipped))

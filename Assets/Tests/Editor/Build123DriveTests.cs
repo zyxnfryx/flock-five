@@ -442,7 +442,7 @@ namespace FlockFive.Editor
         {
             bool second = FlockFiveApp.AdFailDecision(false, false, false, false) == FlockFiveApp.AdFailAction.Close;
             bool holds = FlockFiveApp.AdNotReadyHoldSeconds >= 1f && FlockFiveApp.AdNotReadyHoldSeconds < 3f;
-            bool copy = AdRetry.Line.IndexOf("Ad not ready") >= 0;
+            bool copy = AdRetry.Line == "Ad not available";
             string app = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.cs"));
             int body = app.IndexOf("IEnumerator WatchGiftBody()");
             int end = body < 0 ? -1 : app.IndexOf("IEnumerator GiftPopBursts", body);
@@ -451,7 +451,7 @@ namespace FlockFive.Editor
                 && chunk.Contains("WaitForSecondsRealtime(AdNotReadyHoldSeconds)")
                 && chunk.IndexOf("UNITY_IOS") < 0
                 && chunk.IndexOf("UNITY_ANDROID") < 0;
-            Check("second-gift-shows-ad-not-ready", second && holds && copy && shipping,
+            Check("second-gift-shows-ad-not-available", second && holds && copy && shipping,
                 "close " + second + " hold " + FlockFiveApp.AdNotReadyHoldSeconds + " line " + AdRetry.Line);
         }
     }
