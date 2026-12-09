@@ -499,8 +499,9 @@ namespace FlockFive
         {
             if (pose.FromLeft || guiTop > 1f || !IpadHomeField(playW, playH)) return pose;
             if (Mathf.Abs(Mathf.Abs(pose.Angle) - 90f) > 1.5f) return pose;
-            float seat = HomeOpenY(playW, playH, safe, HomeTipHeight(playW, playH, safe), out _);
-            float limit = Mathf.Round(seat) - 4f;
+            // Use the painted home plate, now on the floor under the LEVEL words.
+            var plate = TipFrame(playW, playH, safe, "home.daily");
+            float limit = Mathf.Round(plate.y) - 4f;
             float dh = GloveDh(ui);
             float low = 0f;
             for (int dip = 0; dip <= 1; dip++)
@@ -6419,8 +6420,10 @@ namespace FlockFive
             {
                 var plate = floor;
                 if (IpadHomeField(fieldW, fieldH) && IpadHomeTip(spot))
-                    plate.height = HomeTipHeight(fieldW, fieldH, safe);
-                var seat = HomePageSeat(fieldW, fieldH, safe, plate);
+                    plate.height = spot == "daily.claim"
+                        ? HomeMidGapHeight(fieldW, fieldH, safe)
+                        : HomeTipHeight(fieldW, fieldH, safe);
+                var seat = HomePageSeat(fieldW, fieldH, safe, plate, spot != "daily.claim");
                 if (spot == "daily.claim")
                     return IpadDailyClaimPlate(fieldW, fieldH, seat, floor, bot);
                 return seat;
@@ -6442,10 +6445,14 @@ namespace FlockFive
                 || spot == "home.anchored" || spot == "adopt.greet" || spot == "daily.claim";
         }
 
-        // One full-width 3-row band on every phone tip. Brandon, 2026-11-29:
-        // it may cover the LEVEL words (home, poker, album) and the garden hive.
-        // It stays off the cards, the bet row, Upgrade, the logo, the rails,
-        // No Ads, the coins, and Goldie, and off the birds and branches.
+        // One full-width 3-row band on most phone tips. Brandon, 2026-11-29:
+        // garden tips may cover the hive, and the poker-table and album bands may
+        // cover the LEVEL words. They stay off the cards, the bet row, Upgrade,
+        // the logo, the rails, No Ads, the coins, and Goldie, and off the birds
+        // and branches.
+        // Brandon 2026-12-05 (TF125): home tips no longer use that LEVEL-words
+        // exception. They sit in the bottom band, below the LEVEL 2 / Easy labels,
+        // so they never partly cover the play disc.
         static Rect PhoneTipBand(float fieldW, float fieldH, Rect safe, string spot)
         {
             float bot = TipPill.SafeBottom(fieldH, safe);
@@ -6458,18 +6465,14 @@ namespace FlockFive
                 y = PhonePokerBandY(fieldW, fieldH, safe, band.height, floor);
             else if (spot == "album.coach")
                 y = PhoneAlbumBandY(fieldW, fieldH, safe, band.height, floor);
-            else if (spot == "home.poker")
-                y = PhoneHomePokerBandY(fieldW, fieldH, safe, band.height, floor);
             else if (spot == "daily.claim")
                 return TipPill.Snap(PhoneDailyClaimPlate(fieldW, fieldH, safe, band, floor));
             else if (HomePageTip(spot))
-                y = PhoneHomeBandY(fieldW, fieldH, safe, band.height, floor);
+                return TipPill.Snap(PhoneHomeFloorPlate(fieldW, fieldH, safe, band, floor, spot));
             else
                 y = PhoneGardenBandY(fieldW, fieldH, safe, band.height, floor);
             if (y < 4f) y = 4f;
             if (y + band.height > floor) y = Mathf.Max(4f, floor - band.height);
-            if (spot == "home.poker")
-                return TipPill.Snap(PhoneHomePokerPlate(band, y, fieldH));
             return TipPill.Snap(new Rect(band.x, y, band.width, band.height));
         }
 
@@ -6515,7 +6518,107 @@ namespace FlockFive
                 && Mathf.Abs(a.width - b.width) < 2f && Mathf.Abs(a.height - b.height) < 2f;
         }
 
-        // Goldie to the hive. The LEVEL words sit in that seat and may show through.
+        // Brandon 2026-12-05 (TF125): home tips sit in the bottom band, never
+        // covering the LEVEL words or the difficulty labels. This supersedes the
+        // 2026-11-29 exception (d5d6ee30) that seated the 3-row band over those
+        // words and then pushed Goldie under the plate (AdoptBirdCenter).
+        // The plate is the 2-row class height, trimmed from the top, with its
+        // bottom on the floor (4 px above the safe inset). When the gap under
+        // the words is shorter than the class height, the plate shrinks to that
+        // gap so the words stay clear. The lower rim of the cake may pass
+        // behind the plate. Goldie stays on her right-hand perch.
+        public static int HomeFloorPlateHeight(float fieldW, float fieldH, Rect safe)
+        {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try { return HomeFloorPlateHeight(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)) * k; }
+                finally { TipPill.Evaluating = was; }
+            }
+            int klass = TipPill.Height(fieldH);
+            // iPad: keep the mid-gap plate height (and its cap) so two rows of
+            // home copy still fit. The plate itself sits on the floor.
+            if (IpadHomeField(fieldW, fieldH))
+            {
+                int mid = HomeMidGapHeight(fieldW, fieldH, safe);
+                if (klass > mid) klass = mid;
+            }
+            float room = HomeFloorRoom(fieldW, fieldH, safe, out _);
+            int h = Mathf.FloorToInt(room + 0.001f);
+            if (h > klass) h = klass;
+            if (h < 48)
+                h = room >= 48f ? 48 : Mathf.Max(8, h);
+            return h;
+        }
+
+        // Vertical room from just under the LEVEL words (and any keep-out that
+        // reaches the floor) down to 4 px above the safe inset.
+        public static float HomeFloorRoom(float fieldW, float fieldH, Rect safe, out float floor)
+        {
+            float botSafe = TipPill.SafeBottom(fieldH, safe);
+            floor = fieldH - botSafe - 4f;
+            float keep = 4f;
+            var words = LevelWordRect(fieldW, fieldH, safe);
+            if (words.width > 2f) keep = Mathf.Max(keep, words.yMax + 4f);
+            var goldie = HomeGoldieRect(fieldW, fieldH, safe);
+            if (goldie.width > 2f) keep = Mathf.Max(keep, goldie.yMax + 4f);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            if (logo.width > 2f) keep = Mathf.Max(keep, logo.yMax + 4f);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            if (coins.width > 2f) keep = Mathf.Max(keep, coins.yMax + 4f);
+            for (int slot = 0; slot < 3; slot++)
+            {
+                var left = SettledRailIcon(fieldW, fieldH, safe, false, slot);
+                var right = SettledRailIcon(fieldW, fieldH, safe, true, slot);
+                if (left.width > 2f) keep = Mathf.Max(keep, left.yMax + 4f);
+                if (right.width > 2f) keep = Mathf.Max(keep, right.yMax + 4f);
+            }
+            var vip = SettledRailIcon(fieldW, fieldH, safe, false, 1);
+            var ribbon = SplashNoAdsRibbon(vip);
+            if (ribbon.width > 2f) keep = Mathf.Max(keep, ribbon.yMax + 4f);
+            if (keep > floor) keep = floor;
+            return floor - keep;
+        }
+
+        static Rect PhoneHomeFloorPlate(float fieldW, float fieldH, Rect safe, Rect band, float floor, string spot)
+        {
+            float keep = 4f;
+            var words = LevelWordRect(fieldW, fieldH, safe);
+            if (words.width > 2f) keep = Mathf.Max(keep, words.yMax + 4f);
+            var goldie = HomeGoldieRect(fieldW, fieldH, safe);
+            if (goldie.width > 2f) keep = Mathf.Max(keep, goldie.yMax + 4f);
+            var logo = HomeLogoRect(fieldW, fieldH, safe);
+            if (logo.width > 2f) keep = Mathf.Max(keep, logo.yMax + 4f);
+            var coins = HomeCoinRowRect(fieldW, fieldH, safe);
+            if (coins.width > 2f) keep = Mathf.Max(keep, coins.yMax + 4f);
+            for (int slot = 0; slot < 3; slot++)
+            {
+                var left = SettledRailIcon(fieldW, fieldH, safe, false, slot);
+                var right = SettledRailIcon(fieldW, fieldH, safe, true, slot);
+                if (left.width > 2f) keep = Mathf.Max(keep, left.yMax + 4f);
+                if (right.width > 2f) keep = Mathf.Max(keep, right.yMax + 4f);
+            }
+            var vip = SettledRailIcon(fieldW, fieldH, safe, false, 1);
+            var ribbon = SplashNoAdsRibbon(vip);
+            if (ribbon.width > 2f) keep = Mathf.Max(keep, ribbon.yMax + 4f);
+            // home.poker is a home-screen tip ("Tap poker to bet them."). DEAL is
+            // a poker-page control and must not shrink or lift this floor plate.
+            int h = HomeFloorPlateHeight(fieldW, fieldH, safe);
+            float avail = floor - keep;
+            if (avail >= 8f && h > avail) h = Mathf.Max(8, Mathf.FloorToInt(avail + 0.001f));
+            float y = floor - h;
+            if (y < keep) y = keep;
+            if (y + h > floor)
+            {
+                y = floor - h;
+                if (y < 4f) y = 4f;
+            }
+            return new Rect(band.x, y, band.width, h);
+        }
+
+        // Goldie to the hive. Used only as the Daily-claim fallback seat.
         // Logo, rails, No Ads, coins, and Goldie stay above the band.
         static float PhoneHomeBandY(float fieldW, float fieldH, Rect safe, float height, float floor)
         {
@@ -6663,16 +6766,17 @@ namespace FlockFive
             return fieldH >= 1100f && fieldH <= 1400f && fieldW > 0f && fieldW <= 720f;
         }
 
-        // Tallest plate that sits under the coin row, above the perch and the
-        // Level cake, at the full height of this class. 820 is 108, 820+safe is 76.
-        public static int HomeTipHeight(float fieldW, float fieldH, Rect safe)
+        // Old iPad mid-gap height (under the coins, above the cake / perch).
+        // daily.claim still uses this seat. Other iPad home tips use the same
+        // height on the floor so the cap and two-row fit stay.
+        public static int HomeMidGapHeight(float fieldW, float fieldH, Rect safe)
         {
             int k = TipPill.PointScale(fieldW, fieldH);
             if (k > 1)
             {
                 int was = TipPill.Evaluating;
                 TipPill.Evaluating = k;
-                try { return HomeTipHeight(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)) * k; }
+                try { return HomeMidGapHeight(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)) * k; }
                 finally { TipPill.Evaluating = was; }
             }
             int klass = TipPill.Height(fieldH);
@@ -6690,6 +6794,26 @@ namespace FlockFive
             if (h > klass) h = klass;
             if (h < 48) h = 48;
             return h;
+        }
+
+        // Tallest plate that sits under the coin row, above the perch and the
+        // Level cake, at the full height of this class. 820 is 108, 820+safe is 76.
+        // Brandon 2026-12-05: iPad home tips (except daily.claim) use this value
+        // as the floor-plate height, not the mid-gap seat.
+        public static int HomeTipHeight(float fieldW, float fieldH, Rect safe)
+        {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try { return HomeTipHeight(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)) * k; }
+                finally { TipPill.Evaluating = was; }
+            }
+            // Brandon 2026-12-05: the iPad home plate uses the same floor seat
+            // as the phones, under the LEVEL words, not the mid gap above the cake.
+            if (!IpadHomeField(fieldW, fieldH)) return TipPill.Height(fieldH);
+            return HomeFloorPlateHeight(fieldW, fieldH, safe);
         }
 
         public static int HomeTipCap(float fieldH, int plateH) => TipPill.CapForHome(fieldH, plateH);
@@ -6937,24 +7061,31 @@ namespace FlockFive
         // Full class height in the open gap under the coins, above the Level cake,
         // between the rails. A perch that sticks into that gap narrows the plate.
         // It is never squashed: a short band picks this gap instead of shrinking.
-        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor)
+        static Rect HomePageSeat(float fieldW, float fieldH, Rect safe, Rect floor, bool floorSeat = true)
         {
-            var perch = HomePerchRect(fieldW, fieldH, safe);
             var left = HomeRailColumn(fieldW, fieldH, safe, false);
             var right = HomeRailColumn(fieldW, fieldH, safe, true);
             float x0 = left.width > 2f ? left.xMax + 4f : floor.x;
             float x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
-            float y = HomeOpenY(fieldW, fieldH, safe, floor.height, out bool above);
-            if (!above && perch.width > 2f)
-                x1 = Mathf.Min(x1, perch.xMin - 4f);
+            if (!floorSeat)
+            {
+                // daily.claim keeps the mid-gap seat so IpadDailyClaimPlate
+                // still starts from the pre-TF125 home gap.
+                var perch = HomePerchRect(fieldW, fieldH, safe);
+                HomeOpenY(fieldW, fieldH, safe, floor.height, out bool above);
+                if (!above && perch.width > 2f)
+                    x1 = Mathf.Min(x1, perch.xMin - 4f);
+            }
+            // Floor seat (Brandon 2026-12-05): below the LEVEL words. A mid-gap
+            // perch no longer cuts the right edge.
             if (x1 - x0 < 48f)
             {
                 x0 = left.width > 2f ? left.xMax + 4f : floor.x;
                 x1 = right.width > 2f ? right.xMin - 4f : floor.xMax;
             }
-            // Notched 820. The Daily hand stays beside the icon, so the plate
-            // starts 4 px past that hand and keeps the same right edge.
-            if (fieldH - safe.yMax > 1f)
+            // Notched 820 only for the mid-gap daily.claim seat, where the Daily
+            // hand sits beside the plate. A floor plate is below that hand.
+            if (!floorSeat && fieldH - safe.yMax > 1f)
             {
                 var daily = SettledRailIcon(fieldW, fieldH, safe, false, 0);
                 if (daily.width > 2f)
@@ -6978,9 +7109,27 @@ namespace FlockFive
                         x0 = edge;
                 }
             }
-            var seat = new Rect(x0, y, Mathf.Max(8f, x1 - x0), floor.height);
-            // Flush 820. Goldie's nameplate hangs into this gap. Shift the plate,
-            // same width, so the text box stays wide enough for cap 33.
+            float y;
+            float h = floor.height;
+            if (floorSeat)
+            {
+                float botSafe = TipPill.SafeBottom(fieldH, safe);
+                float floorY = fieldH - botSafe - 4f;
+                float keep = 4f;
+                var words = LevelWordRect(fieldW, fieldH, safe);
+                if (words.width > 2f) keep = Mathf.Max(keep, words.yMax + 4f);
+                var goldie = HomeGoldieRect(fieldW, fieldH, safe);
+                if (goldie.width > 2f) keep = Mathf.Max(keep, goldie.yMax + 4f);
+                h = HomeFloorPlateHeight(fieldW, fieldH, safe);
+                float avail = floorY - keep;
+                if (avail >= 8f && h > avail) h = Mathf.Max(8f, Mathf.Floor(avail + 0.001f));
+                y = floorY - h;
+                if (y < keep) y = keep;
+            }
+            else
+                y = HomeOpenY(fieldW, fieldH, safe, h, out _);
+            var seat = new Rect(x0, y, Mathf.Max(8f, x1 - x0), h);
+            // Safety: if a hover nameplate still overlaps, try the usual shift.
             if (fieldH - safe.yMax <= 1f)
                 seat = ClearHomeName(seat, fieldW, fieldH, safe);
             return seat;
@@ -8121,7 +8270,15 @@ namespace FlockFive
                 if (safeFloor > bot) bot = safeFloor;
                 return;
             }
-            if (HomePageTip(spot))
+            if (HomePageTip(spot) && spot != "daily.claim")
+            {
+                float room = HomeFloorRoom(fieldW, fieldH, safe, out float floorY);
+                float bandTop = floorY - room;
+                if (bandTop < top) top = bandTop;
+                if (floorY > bot) bot = floorY;
+                return;
+            }
+            if (spot == "daily.claim")
             {
                 var logo = HomeLogoRect(fieldW, fieldH, safe);
                 var coins = HomeCoinRowRect(fieldW, fieldH, safe);

@@ -91,18 +91,27 @@ namespace FlockFive.Editor
                         if (Mathf.Abs(native.x - pt.x * k) > 0.5f || Mathf.Abs(native.y - pt.y * k) > 0.5f
                             || Mathf.Abs(native.width - pt.width * k) > 0.5f || Mathf.Abs(native.height - pt.height * k) > 0.5f)
                             bad.Append(tag).Append(" native ").Append(native).Append(" != 3x points ").Append(pt).Append("; ");
-                        // Full-width phone band: x 14 pt, width W - 28 pt, 3 rows high.
-                        // b125 (changed): home.poker is the 2-row class height (trimmed from the top, bottom kept)
-                        // so Goldie can perch in the poker home lesson. Was: band.height for every spot.
-                        float wantH = spot == "home.poker" ? TipPill.Height(hPt) : band.height;
+                        // Full-width phone band: x 14 pt, width W - 28 pt.
+                        // Brandon 2026-12-05: home tips (except daily.claim) use the
+                        // floor plate height, below the LEVEL words. Was: 3-row band
+                        // (home.poker was already the 2-row class height).
+                        bool homeFloor = FlockFiveApp.HomePageTip(spot) && spot != "daily.claim";
+                        float wantH = homeFloor
+                            ? FlockFiveApp.HomeFloorPlateHeight(wPt, hPt, safePt)
+                            : band.height;
                         if (Mathf.Abs(native.x - band.x * k) > 0.5f || Mathf.Abs(native.width - band.width * k) > 0.5f
                             || Mathf.Abs(native.height - wantH * k) > 0.5f)
                             bad.Append(tag).Append(" not the phone band ").Append(native).Append(" band ").Append(band).Append(" x").Append(k).Append("; ");
                         if (native.xMin < -0.5f || native.xMax > f.W + 0.5f || native.yMin < -0.5f || native.yMax > f.H + 0.5f)
                             bad.Append(tag).Append(" off screen ").Append(native).Append("; ");
                         int cap = FlockFiveApp.TipCap(f.W, f.H, safe, spot);
-                        if (cap != TipPill.Cap(hPt) * k)
-                            bad.Append(tag).Append(" cap ").Append(cap).Append(" want ").Append(TipPill.Cap(hPt) * k).Append("; ");
+                        DeviceFit.TestWindow = wPt / hPt;
+                        int wantCap = homeFloor
+                            ? FlockFiveApp.TipCap(wPt, hPt, safePt, spot) * k
+                            : TipPill.Cap(hPt) * k;
+                        DeviceFit.TestWindow = f.W / (float)f.H;
+                        if (cap != wantCap)
+                            bad.Append(tag).Append(" cap ").Append(cap).Append(" want ").Append(wantCap).Append("; ");
                         var grown = FlockFiveApp.GrowTipPlate(native, f.W, f.H, safe, spot, "Tap your bird for a closer look.");
                         if (Mathf.Abs(grown.width - native.width) > 0.5f || Mathf.Abs(grown.height - native.height) > 0.5f)
                             bad.Append(tag).Append(" phone band grew ").Append(grown).Append("; ");
