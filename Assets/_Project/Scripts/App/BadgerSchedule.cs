@@ -33,17 +33,18 @@ namespace FlockFive
         // tests use the setter.
         public static bool Enabled { get; set; } = true;
 
-        // b123: the badger's tiles use real honey values only, 2 / 3 / 5 (the finish values), sixteen tiles.
-        // Counts of 2, 3, 5 per visit. Each visit shifts one step hotter (fewer 2s, more 5s); later visits stay on the last row.
+        // b123/b128: the badger's tiles use real honey values only, 2 / 3 / 5 (the finish values), sixteen tiles.
+        // Counts of 2, 3, 5 per visit. Visit 1 (L15) is a first-boss gate (15/16 tiles are 2-3, one 5);
+        // each later visit climbs smoothly (+3..+5 honey sum, more 5s) with no spike; visits 7+ stay on the last row.
         static readonly int[,] Mix =
         {
-            { 6, 6, 4 },
-            { 5, 6, 5 },
-            { 4, 6, 6 },
-            { 3, 6, 7 },
-            { 2, 6, 8 },
-            { 1, 6, 9 },
-            { 0, 6, 10 },
+            { 10, 5, 1 },
+            { 8, 6, 2 },
+            { 6, 7, 3 },
+            { 5, 7, 4 },
+            { 3, 8, 5 },
+            { 2, 8, 6 },
+            { 1, 7, 8 },
         };
         static readonly int[] MixFaces = { 2, 3, 5 };
 
@@ -119,18 +120,34 @@ namespace FlockFive
             return Money.Format(PowerUpPrice(power, appearance));
         }
 
-        // Sixteen honey values, 2 / 3 / 5 only. Same appearance and seed always return the same order.
-        public static int[] BossTileMix(int appearance, int seed)
+        // Shared pure lookup for the counts of 2, 3, 5 tiles on a visit (clamped to the table).
+        public static void BossMixCounts(int appearance, out int twos, out int threes, out int fives)
         {
             int row = appearance - 1;
             int last = Mix.GetLength(0) - 1;
             if (row < 0) row = 0;
             if (row > last) row = last;
+            twos = Mix[row, 0];
+            threes = Mix[row, 1];
+            fives = Mix[row, 2];
+        }
 
+        // Total honey sum of the badger's base mix for a visit (before any visit twist).
+        public static int BossTileSum(int appearance)
+        {
+            BossMixCounts(appearance, out int twos, out int threes, out int fives);
+            return twos * MixFaces[0] + threes * MixFaces[1] + fives * MixFaces[2];
+        }
+
+        // Sixteen honey values, 2 / 3 / 5 only. Same appearance and seed always return the same order.
+        public static int[] BossTileMix(int appearance, int seed)
+        {
+            BossMixCounts(appearance, out int twos, out int threes, out int fives);
+            int[] counts = { twos, threes, fives };
             var tiles = new int[Tiles];
             int wrote = 0;
             for (int col = 0; col < MixFaces.Length; col++)
-                for (int k = 0; k < Mix[row, col]; k++)
+                for (int k = 0; k < counts[col]; k++)
                     tiles[wrote++] = MixFaces[col];
             Shuffle(tiles, seed);
             return tiles;

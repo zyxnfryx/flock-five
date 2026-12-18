@@ -87,8 +87,11 @@ namespace FlockFive
         bool _dontCareHit;
         // First-fight tutorial force (spec 2b): the coach fight only, appearance 1.
         public const int DontCareForcedMove = 3;
+        // Forced tutorial slam lands as chip damage only so an unavoidable scripted turn never snowballs.
+        public const int ForcedSlamChipCap = 1;
         readonly bool _coachFight;
         bool _dontCareForceSpent;
+        bool _dontCareForced;
         // Coach fight only: scripted picks for moves 1-3 (BadgerSchedule.cs).
         readonly BadgerTutorialScript _script;
         int _tutorialCaps;
@@ -371,6 +374,8 @@ namespace FlockFive
             _armed = BadgerPower.None;
             bool slam = _dontCareHit;
             BadgerPower destroyed = _dontCareDestroyed;
+            // Forced tutorial slam (coach move 3): cap boss gain to chip damage only.
+            if (_dontCareForced && bossGain > ForcedSlamChipCap) bossGain = ForcedSlamChipCap;
             // Coach moves 1-3: neither column may reach its target (spec 2b guidance).
             if (TutorialMove > 0)
             {
@@ -386,6 +391,7 @@ namespace FlockFive
             _dontCareLastHit = slam;
             _dontCareRolled = false;
             _dontCareHit = false;
+            _dontCareForced = false;
             _dontCareHalve = false;
             _dontCareDestroyed = BadgerPower.None;
 
@@ -469,6 +475,7 @@ namespace FlockFive
             // Any hit in the coach fight means the player has seen the slam: no force after it.
             _dontCareForceSpent = true;
             _dontCareHit = true;
+            _dontCareForced = slam.Forced;
             if (_armed != BadgerPower.None)
             {
                 _dontCareDestroyed = _armed;
