@@ -30,6 +30,7 @@ namespace FlockFive.Editor
             Reminder(Check);
             Corners(Check);
             NativeRestartWord(Check);
+            CornerButtonLayoutTests.CheckLeafRestartLabelHit(Check);
             Hud(Check);
             Pig(Check);
             HiveGround(Check);

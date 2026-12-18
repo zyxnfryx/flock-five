@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -107,8 +108,93 @@ namespace FlockFive.Editor
 
             Check("label-is-15pt-at-852", CornerAnchor.CornerLabelFontPx(852f) == 15, "px " + CornerAnchor.CornerLabelFontPx(852f));
             Check("label-is-46px-at-2622", CornerAnchor.CornerLabelFontPx(2622f) == 46, "px " + CornerAnchor.CornerLabelFontPx(2622f));
+            CheckLeafRestartLabelHit(Check);
 
             Debug.Log("[corner-buttons] " + (fail == 0 ? "ALL OK " + pass : "FAILED " + fail + " passed " + pass));
+        }
+
+        // Regression test (PR #280): RestartGui and GardenHudGui must use the same
+        // caption-inclusive hit rect as the corner buttons so tapping the "Restart"
+        // label during the leaf/pest intro does not dismiss the lesson caption.
+        public static void CheckLeafRestartLabelHit(System.Action<string, bool, string> Check)
+        {
+            var devs = new[]
+            {
+                new[] { 402f, 874f, 62f, 34f },
+                new[] { 360f, 780f, 32f, 16f },
+                new[] { 1206f, 2622f, 186f, 102f },
+                new[] { 820f, 1180f, 24f, 20f },
+            };
+            var tags = new[] { "402", "360", "1206", "820" };
+
+            bool prevOn = PhoneArea.EditorWindowOn;
+            int prevW = PhoneArea.EditorWindowW;
+            int prevH = PhoneArea.EditorWindowH;
+            float prevTop = PhoneArea.EditorSafeTop;
+            float prevBot = PhoneArea.EditorSafeBottom;
+            float prevFit = DeviceFit.TestWindow;
+
+            var go = new GameObject("CornerRestartLabelTest");
+            try
+            {
+                var app = go.AddComponent<FlockFiveApp>();
+                var t = typeof(FlockFiveApp);
+                var inst = BindingFlags.NonPublic | BindingFlags.Instance;
+                var stat = BindingFlags.NonPublic | BindingFlags.Static;
+                var hudShaken = t.GetMethod("HudShaken", stat);
+                var restartGui = t.GetMethod("RestartGui", inst);
+                var gardenHudGui = t.GetMethod("GardenHudGui", inst);
+                var noteLeafTap = t.GetMethod("NoteLeafTap", inst);
+
+                for (int i = 0; i < devs.Length; i++)
+                {
+                    int w = (int)devs[i][0], h = (int)devs[i][1];
+                    float top = devs[i][2], bot = devs[i][3];
+                    PhoneArea.EditorWindowOn = true;
+                    PhoneArea.EditorWindowW = w;
+                    PhoneArea.EditorWindowH = h;
+                    PhoneArea.EditorSafeTop = top;
+                    PhoneArea.EditorSafeBottom = bot;
+                    DeviceFit.TestWindow = (float)PhoneArea.W / PhoneArea.H;
+
+                    t.GetField("_leafIntro", inst).SetValue(app, true);
+                    t.GetField("_restarting", inst).SetValue(app, false);
+                    t.GetField("_splash", inst).SetValue(app, false);
+                    t.GetField("_won", inst).SetValue(app, false);
+                    t.GetField("_cueLine", inst).SetValue(app, CaptionLayout.LeafLine);
+
+                    object[] hud = { default(Rect), default(Rect) };
+                    hudShaken.Invoke(null, hud);
+                    var restart = (Rect)hud[0];
+                    var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+                    CornerAnchor.HomeMark(home, PhoneArea.W, PhoneArea.H, out _, out var homeWord);
+                    var restartWord = CornerAnchor.RestartWordRect(restart, PhoneArea.W, PhoneArea.H);
+
+                    bool hitRestart = (bool)restartGui.Invoke(app, new object[] { restartWord.center });
+                    bool missCenter = !(bool)restartGui.Invoke(app, new object[] { new Vector2(PhoneArea.W * 0.5f, PhoneArea.H * 0.5f) });
+                    bool hudRestart = (bool)gardenHudGui.Invoke(app, new object[] { restartWord.center });
+                    bool hudHome = (bool)gardenHudGui.Invoke(app, new object[] { homeWord.center });
+                    var restartBottom = new Vector2(restartWord.center.x, PhoneArea.H - restartWord.center.y);
+                    bool leafAte = (bool)noteLeafTap.Invoke(app, new object[] { restartBottom });
+                    bool leafStillLive = (bool)t.GetField("_leafIntro", inst).GetValue(app);
+
+                    Check("leaf-restart-label-hit-" + tags[i],
+                        hitRestart && missCenter && hudRestart && hudHome && !leafAte && leafStillLive,
+                        "restartGui=" + hitRestart + " missCenter=" + missCenter
+                        + " hudR=" + hudRestart + " hudH=" + hudHome
+                        + " leafAte=" + leafAte + " leafLive=" + leafStillLive);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                PhoneArea.EditorWindowOn = prevOn;
+                PhoneArea.EditorWindowW = prevW;
+                PhoneArea.EditorWindowH = prevH;
+                PhoneArea.EditorSafeTop = prevTop;
+                PhoneArea.EditorSafeBottom = prevBot;
+                DeviceFit.TestWindow = prevFit;
+            }
         }
     }
 }
