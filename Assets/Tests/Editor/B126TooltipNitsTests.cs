@@ -115,7 +115,7 @@ namespace FlockFive.Editor
             float rad = ang * Mathf.Deg2Rad;
             float c = Mathf.Cos(rad), sn = Mathf.Sin(rad);
             // Finger direction: texture up (0,-1) rotated by ang.
-            var dir = new Vector2(-sn, -c);
+            var dir = new Vector2(sn, c); // fingertip side (verified: 1206 skin tip = leftmost skin)
             float best = float.MinValue;
             Vector2 tip = pivot;
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
