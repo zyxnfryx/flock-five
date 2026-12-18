@@ -96,6 +96,41 @@ namespace FlockFive.Editor
             if (fail != 0) throw new System.Exception("Tooltip failures: " + fail);
         }
 
+        // b126 (Inspector b16cdf09): the 1206 press was judged on the painted fingertip skin, not
+        // the pivot. Replay DrawGloveAt's transform (tip UV pivot, widen 1.07 / squash 0.88 at full
+        // press, mirror, rotation) over the pressed curl texture and return the skin pixel furthest
+        // along the finger direction, i.e. the painted fingertip.
+        static Vector2 PaintedFingertip(Vector2 pivot, float ang, float dh, bool mirror)
+        {
+            var m = typeof(FlockFiveApp).GetMethod("CoachGloveCurl", Stat);
+            var tex = (Texture2D)m.Invoke(null, new object[] { 1f });
+            var px = tex.GetPixels32();
+            int W = tex.width, H = tex.height;
+            float tipU = (float)typeof(FlockFiveApp).GetField("_gloveTipU", Stat).GetValue(null);
+            float tipV = (float)typeof(FlockFiveApp).GetField("_gloveTipV", Stat).GetValue(null);
+            float dw = dh * W / H;
+            float left = pivot.x - tipU * dw;
+            float top = pivot.y - (1f - tipV) * dh;
+            float sx = mirror ? -1.07f : 1.07f;
+            float rad = ang * Mathf.Deg2Rad;
+            float c = Mathf.Cos(rad), sn = Mathf.Sin(rad);
+            // Finger direction: texture up (0,-1) rotated by ang.
+            var dir = new Vector2(-sn, -c);
+            float best = float.MinValue;
+            Vector2 tip = pivot;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            {
+                if (px[y * W + x].a < 128) continue;
+                float gx = left + (x + 0.5f) / W * dw;
+                float gy = top + (1f - (y + 0.5f) / H) * dh;
+                float dx = (gx - pivot.x) * sx, dy = (gy - pivot.y) * 0.88f;
+                var p = new Vector2(pivot.x + dx * c - dy * sn, pivot.y + dx * sn + dy * c);
+                float proj = Vector2.Dot(p - pivot, dir);
+                if (proj > best) { best = proj; tip = p; }
+            }
+            return tip;
+        }
+
         static void CheckDaily(System.Action<string, bool, string> Check, string tag)
         {
             var go = new GameObject("b126-daily");
@@ -163,12 +198,17 @@ namespace FlockFive.Editor
                 // Build 125 sat at 12 px on 360 (0.40R painted) and passed the rail-based 0.35 check.
                 float disc = Mathf.Min(medal.width, medal.height) * 0.5f * FlockFiveApp.DailyPaintedRadius;
                 float off = (press - medal.center).magnitude;
+                var skinTip = PaintedFingertip(press, ang, dh, mirror);
+                float skinOff = (skinTip - medal.center).magnitude;
                 Check("full-press-" + tag, maxDip == 1f && off <= disc * 0.35f,
                     "tip " + press + " distance " + off + " radius " + disc + " angle " + ang);
                 Check("rest-" + tag, minDip == 0f && (restBox.xMin >= medal.xMax - 0.6f
                     || ((rest - medal.center).magnitude >= disc && restBox.xMin >= medal.center.x + disc * 0.5f)),
                     restBox + " medal " + medal);
                 Check("clear-" + tag, clear, restBox + " " + pressBox);
+                if (Mathf.RoundToInt(w) == 1206 && Mathf.RoundToInt(h) == 2622)
+                    Check("painted-tip-1206-" + tag, maxDip == 1f && skinOff <= disc * 0.15f,
+                        "painted tip " + skinTip + " distance " + skinOff + " = " + (skinOff / disc).ToString("0.00") + "R radius " + disc);
                 Check("visible-" + tag, maxAlpha >= 0.99f && paintedFrames >= 20
                     && minPaintedDip <= 0.05f && maxPaintedDip >= 0.95f,
                     "maxAlpha " + maxAlpha.ToString("0.00") + " painted " + paintedFrames
