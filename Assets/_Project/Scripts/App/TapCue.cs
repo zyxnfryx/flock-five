@@ -200,4 +200,168 @@ namespace FlockFive
             return 0.12f + 0.2f * Mathf.Sin(u * Mathf.PI);
         }
     }
+
+    // b126 (Brandon t489): tap-to-dismiss plates show a small hummingbird in the
+    // plate's bottom-right corner, not a tiny glove. Required-action tips (a glove
+    // on a target) do not draw this icon.
+    public static class DismissBird
+    {
+        // b126 (Brandon, TF125 review): the first ruby bird was too small and dark on the
+        // black plate to notice. About 30 pt, gold art, and a soft cream halo behind it.
+        public const float SizeEm = 1.15f;
+        public const float SizeMinPx = 28f;
+        public const float SizeMaxPx = 32f;
+        public const float HaloGrow = 0.45f;
+        public const float GapEm = 0.22f;
+        public const float BobPx = 1.6f;
+        public const float BobSeconds = 1.5f;
+
+        public static bool Shows(string shown)
+        {
+            if (string.IsNullOrEmpty(shown)) return false;
+            foreach (CoachStep step in System.Enum.GetValues(typeof(CoachStep)))
+            {
+                if (!CoachTap.AnyTap(step)) continue;
+                string cap = CoachTap.Caption(step);
+                if (string.IsNullOrEmpty(cap)) continue;
+                if (shown == cap || shown == cap.Replace("\n", " ")) return true;
+                if (shown == CaptionLayout.HeadlineGap(cap)) return true;
+            }
+            return false;
+        }
+
+        public static float Size(int px)
+        {
+            float s = Mathf.Clamp(px * SizeEm, SizeMinPx, SizeMaxPx);
+            return s;
+        }
+
+        // Production word boxes often fill the plate's height. The ink is
+        // centered, so this tightens a tall box to the written lines.
+        public static Rect InkBox(Rect text, int px)
+        {
+            if (text.width < 2f || text.height < 2f) return text;
+            float line = Mathf.Max(12f, px * 1.2f);
+            if (text.height <= line * 2.6f) return text;
+            float inkH = Mathf.Min(text.height, Mathf.Max(line * 1.8f, text.height * 0.52f));
+            return new Rect(text.x, text.center.y - inkH * 0.5f, text.width, inkH);
+        }
+
+        // Bottom-right inside the plate. Shrinks toward SizeMin to stay on the
+        // plate; never returns an empty slot when the plate can hold SizeMin.
+        // FitText then insets the words so the corner is not cramped.
+        public static Rect IconRect(Rect plate, Rect text, int px)
+        {
+            if (plate.width < 16f || plate.height < 16f) return default;
+            float inset = 2f;
+            float size = Size(px);
+            float room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+            if (room < SizeMinPx - 0.5f)
+            {
+                inset = 1f;
+                room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+                if (room < SizeMinPx - 0.5f) return default;
+            }
+            if (size > room) size = room;
+            var ink = InkBox(text, px);
+            // Prefer the existing bottom or right pad when that already clears the ink.
+            float gap = Mathf.Max(4f, px * GapEm);
+            if (ink.width > 2f && ink.height > 2f)
+            {
+                float below = plate.yMax - inset - ink.yMax;
+                float beside = plate.xMax - inset - ink.xMax;
+                float fit = size;
+                if (below >= SizeMinPx && below < fit) fit = below;
+                else if (beside >= SizeMinPx && beside < fit) fit = beside;
+                if (fit >= SizeMinPx - 0.5f) size = fit;
+            }
+            var r = new Rect(plate.xMax - inset - size, plate.yMax - inset - size, size, size);
+            return r;
+        }
+
+        // Inset the words so they stay clear of the corner icon.
+        public static Rect FitText(Rect text, Rect slot, int px)
+        {
+            if (text.width < 2f || slot.width < 2f) return text;
+            float gap = Mathf.Max(4f, px * GapEm);
+            if (!text.Overlaps(new Rect(slot.x - gap, slot.y - gap, slot.width + gap, slot.height + gap)))
+                return text;
+            float newW = slot.x - gap - text.x;
+            if (newW >= 48f && newW < text.width)
+                return new Rect(text.x, text.y, newW, text.height);
+            float newH = slot.y - gap - text.y;
+            if (newH >= 16f && newH < text.height)
+                return new Rect(text.x, text.y, text.width, newH);
+            if (newW > 8f && newW < text.width)
+                return new Rect(text.x, text.y, newW, text.height);
+            if (newH > 8f && newH < text.height)
+                return new Rect(text.x, text.y, text.width, newH);
+            return text;
+        }
+
+        // b126: the broken words are single lines; narrowing their box clips letters
+        // ("ows with bows"). When the widest written line would touch the corner bird,
+        // slide the box left (never narrower) so every letter stays on the plate.
+        // Returns false when the plate has no room, so the caller can fall back to FitText.
+        public static bool Nudge(Rect words, Rect slot, Rect plate, int px, float inkW, int lines, out Rect fitted, out float deficit)
+        {
+            fitted = words;
+            deficit = 0f;
+            if (words.width < 2f || slot.width < 2f || inkW < 2f) return false;
+            float gap = Mathf.Max(4f, px * GapEm);
+            float lineH = px * 1.2f;
+            float inkBottom = words.center.y + lineH * Mathf.Max(1, lines) * 0.5f;
+            if (inkBottom <= slot.y - gap * 0.5f) return true;
+            float inkRight = words.center.x + inkW * 0.5f;
+            float limit = slot.x - gap;
+            if (inkRight <= limit) return true;
+            float shift = inkRight - limit;
+            float inkLeft = words.center.x - inkW * 0.5f - shift;
+            if (inkLeft < plate.x + 6f) { deficit = plate.x + 6f - inkLeft; return false; }
+            fitted = new Rect(words.x - shift, words.y, words.width, words.height);
+            return true;
+        }
+
+        public static Rect Frame(Rect slot, float time)
+        {
+            if (slot.width < 2f) return default;
+            float bob = Mathf.Sin(time / BobSeconds * Mathf.PI * 2f) * BobPx;
+            float y = slot.y + bob;
+            if (y < slot.y - BobPx) y = slot.y - BobPx;
+            if (y + slot.height > slot.yMax + BobPx) y = slot.yMax + BobPx - slot.height;
+            return new Rect(slot.x, y, slot.width, slot.height);
+        }
+
+        public static Sprite Sprite() => SpriteCatalog.Bird(BirdColor.Gold);
+
+        public static void DrawAt(string shown, Rect text, Rect plate, int px, float fade, float time)
+        {
+            if (fade < 0.04f || !Shows(shown)) return;
+            var slot = IconRect(plate, text, px);
+            var frame = Frame(slot, time);
+            if (frame.width < 2f) return;
+            var spr = Sprite();
+            if (spr == null || spr.texture == null) return;
+            var prev = GUI.color;
+            // Soft cream halo first, kept inside the plate so it never spills onto the art.
+            var glow = CardArt.GlowTex();
+            if (glow != null)
+            {
+                float g = frame.width * HaloGrow;
+                var halo = new Rect(frame.x - g, frame.y - g, frame.width + g * 2f, frame.height + g * 2f);
+                float x0 = Mathf.Max(halo.x, plate.x + 1f), y0 = Mathf.Max(halo.y, plate.y + 1f);
+                float x1 = Mathf.Min(halo.xMax, plate.xMax - 1f), y1 = Mathf.Min(halo.yMax, plate.yMax - 1f);
+                if (x1 > x0 && y1 > y0)
+                {
+                    GUI.color = new Color(1f, 0.95f, 0.70f, fade);
+                    var hr = Rect.MinMaxRect(x0, y0, x1, y1);
+                    GUI.DrawTexture(hr, glow, ScaleMode.StretchToFill, true);
+                    GUI.DrawTexture(hr, glow, ScaleMode.StretchToFill, true);
+                }
+            }
+            GUI.color = new Color(1f, 1f, 1f, fade);
+            GUI.DrawTexture(frame, spr.texture, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+        }
+    }
 }
