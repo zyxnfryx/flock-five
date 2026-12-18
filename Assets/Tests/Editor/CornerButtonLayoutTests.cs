@@ -127,12 +127,20 @@ namespace FlockFive.Editor
             };
             var tags = new[] { "402", "360", "1206", "820" };
 
-            bool prevOn = PhoneArea.EditorWindowOn;
-            int prevW = PhoneArea.EditorWindowW;
-            int prevH = PhoneArea.EditorWindowH;
-            float prevTop = PhoneArea.EditorSafeTop;
-            float prevBot = PhoneArea.EditorSafeBottom;
-            float prevFit = DeviceFit.TestWindow;
+            var stat = BindingFlags.NonPublic | BindingFlags.Static;
+            var pa = typeof(PhoneArea);
+            var fWinOn = pa.GetField("EditorWindowOn", stat);
+            var fWinW = pa.GetField("EditorWindowW", stat);
+            var fWinH = pa.GetField("EditorWindowH", stat);
+            var fSafeTop = pa.GetField("EditorSafeTop", stat);
+            var fSafeBot = pa.GetField("EditorSafeBottom", stat);
+
+            bool prevOn = (bool)fWinOn.GetValue(null);
+            int prevW = (int)fWinW.GetValue(null);
+            int prevH = (int)fWinH.GetValue(null);
+            float prevTop = (float)fSafeTop.GetValue(null);
+            float prevBot = (float)fSafeBot.GetValue(null);
+            var prevFit = DeviceFit.TestWindow;
 
             var go = new GameObject("CornerRestartLabelTest");
             try
@@ -140,7 +148,6 @@ namespace FlockFive.Editor
                 var app = go.AddComponent<FlockFiveApp>();
                 var t = typeof(FlockFiveApp);
                 var inst = BindingFlags.NonPublic | BindingFlags.Instance;
-                var stat = BindingFlags.NonPublic | BindingFlags.Static;
                 var hudShaken = t.GetMethod("HudShaken", stat);
                 var restartGui = t.GetMethod("RestartGui", inst);
                 var gardenHudGui = t.GetMethod("GardenHudGui", inst);
@@ -150,11 +157,11 @@ namespace FlockFive.Editor
                 {
                     int w = (int)devs[i][0], h = (int)devs[i][1];
                     float top = devs[i][2], bot = devs[i][3];
-                    PhoneArea.EditorWindowOn = true;
-                    PhoneArea.EditorWindowW = w;
-                    PhoneArea.EditorWindowH = h;
-                    PhoneArea.EditorSafeTop = top;
-                    PhoneArea.EditorSafeBottom = bot;
+                    fWinOn.SetValue(null, true);
+                    fWinW.SetValue(null, w);
+                    fWinH.SetValue(null, h);
+                    fSafeTop.SetValue(null, top);
+                    fSafeBot.SetValue(null, bot);
                     DeviceFit.TestWindow = (float)PhoneArea.W / PhoneArea.H;
 
                     t.GetField("_leafIntro", inst).SetValue(app, true);
@@ -188,11 +195,11 @@ namespace FlockFive.Editor
             finally
             {
                 Object.DestroyImmediate(go);
-                PhoneArea.EditorWindowOn = prevOn;
-                PhoneArea.EditorWindowW = prevW;
-                PhoneArea.EditorWindowH = prevH;
-                PhoneArea.EditorSafeTop = prevTop;
-                PhoneArea.EditorSafeBottom = prevBot;
+                fWinOn.SetValue(null, prevOn);
+                fWinW.SetValue(null, prevW);
+                fWinH.SetValue(null, prevH);
+                fSafeTop.SetValue(null, prevTop);
+                fSafeBot.SetValue(null, prevBot);
                 DeviceFit.TestWindow = prevFit;
             }
         }
