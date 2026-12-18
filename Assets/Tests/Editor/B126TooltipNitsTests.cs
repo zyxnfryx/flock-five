@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 using System.Reflection;
 using UnityEngine;
 
@@ -111,28 +111,51 @@ namespace FlockFive.Editor
                 var logo = FlockFiveApp.HomeLogoRect(w, h, safe);
                 var ink = FlockFiveApp.HomeCoinInk(w, h, safe);
                 var coach = t.GetMethod("CoachTapAt", Inst);
+                var tickAct = t.GetMethod("TickGloveAct", Inst);
                 var keepF = t.GetField("_dailyTapKeep", Inst);
+                var actF = t.GetField("_gloveAct", Inst);
+                var alphaF = t.GetField("_gloveAlpha", Inst);
+                var visF = t.GetField("_gloveVis", Inst);
+                var dismissedF = t.GetField("_gloveFadeDismissed", Inst);
                 t.GetField("_coachTapOn", Inst).SetValue(app, false);
                 t.GetField("_glovePhase", Inst).SetValue(app, 0f);
                 t.GetField("_coachFade", Inst).SetValue(app, 1f);
+                // Simulate arriving at Home Daily after a prior lesson dismissed the glove:
+                // TickGloveAct + CoachTapAt must fade the hand back in so DrawCoachGlove paints it.
+                dismissedF.SetValue(app, true);
+                actF.SetValue(app, System.Enum.Parse(actF.FieldType, "Hidden"));
+                alphaF.SetValue(app, 0f);
+                visF.SetValue(app, false);
                 float dh = FlockFiveApp.GloveDh(DeviceFit.Ui(w, h));
                 Vector2 press = default, rest = default;
                 bool clear = true;
                 float maxDip = -1f, minDip = 2f;
+                float maxAlpha = 0f, maxPaintedDip = -1f, minPaintedDip = 2f;
+                int paintedFrames = 0;
                 float ang = 0f;
                 bool mirror = false;
                 for (int i = 0; i < 40; i++)
                 {
+                    tickAct.Invoke(app, new object[] { 0.06f });
                     keepF.SetValue(app, ink);
                     coach.Invoke(app, new object[] { medal, logo, 0.06f, null });
                     var tip = (Vector2)t.GetField("_gloveShown", Inst).GetValue(app);
                     float dip = (float)t.GetField("_gloveHoldDip", Inst).GetValue(app);
+                    float alpha = (float)alphaF.GetValue(app);
+                    bool vis = (bool)visF.GetValue(app);
                     ang = (float)t.GetField("_gloveShownAng", Inst).GetValue(app);
                     mirror = (bool)t.GetField("_gloveMirror", Inst).GetValue(app);
                     var box = FlockFiveApp.GlovePaintedBox(tip, ang, dh, dip, mirror);
                     clear &= !box.Overlaps(ink) && !box.Overlaps(logo);
                     if (dip > maxDip) { maxDip = dip; press = tip; }
                     if (dip < minDip) { minDip = dip; rest = tip; }
+                    if (alpha > maxAlpha) maxAlpha = alpha;
+                    if (alpha >= 0.03f && vis)
+                    {
+                        paintedFrames++;
+                        if (dip > maxPaintedDip) maxPaintedDip = dip;
+                        if (dip < minPaintedDip) minPaintedDip = dip;
+                    }
                 }
                 var restBox = FlockFiveApp.GlovePaintedBox(rest, ang, dh, 0f, mirror);
                 var pressBox = FlockFiveApp.GlovePaintedBox(press, ang, dh, 1f, mirror);
@@ -146,6 +169,10 @@ namespace FlockFive.Editor
                     || ((rest - medal.center).magnitude >= disc && restBox.xMin >= medal.center.x + disc * 0.5f)),
                     restBox + " medal " + medal);
                 Check("clear-" + tag, clear, restBox + " " + pressBox);
+                Check("visible-" + tag, maxAlpha >= 0.99f && paintedFrames >= 20
+                    && minPaintedDip <= 0.05f && maxPaintedDip >= 0.95f,
+                    "maxAlpha " + maxAlpha.ToString("0.00") + " painted " + paintedFrames
+                    + " dip " + minPaintedDip.ToString("0.00") + ".." + maxPaintedDip.ToString("0.00"));
             }
             finally { Object.DestroyImmediate(go); }
         }

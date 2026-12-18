@@ -4056,6 +4056,10 @@ namespace FlockFive
             _gloveFaceAng = pose.Angle;
             _gloveApproach = float.NaN;
             _gloveStepLine = _cueLine;
+            // A new pose owns the hand. The previous lesson's dismiss no longer holds it
+            // (matches GloveLockPose; otherwise TickGloveAct drops Reappear back to Hidden
+            // every frame and leaves Daily/Poker/Claim gloves invisible).
+            _gloveFadeDismissed = false;
             if (fadingIn)
             {
                 if (_gloveAct != TutorGloveAct.Reappear)
