@@ -490,6 +490,45 @@ namespace FlockFive
             return false;
         }
 
+        // b126 (Inspector Dec 4, ff6278ce79): the pressed Daily fingertip sat ~0.40R below the
+        // gift's middle at 360x780 (59 pt inset) and ~0.43R off it at 402x874, past the 0.35R
+        // the near-middle check asks for. The earlier checks measure the rail rect's half width
+        // (36.5 at 360), but the Inspector's R is the painted gift medal, ~0.89 of that
+        // (~32-33 at 360). Moving the hand straight up runs into the logo above the gift on
+        // these phones, but raising the hand further toward finger-up lets PressAtCenter seat
+        // the pressed fingertip higher. On phone fields, try the raised angles from the current
+        // one toward finger-up, 5 degrees at a time; each candidate goes through PressAtCenter,
+        // so both painted frames keep the coin-ink and logo keep-outs and stay on the glass.
+        // The closest legal press wins, and only if it beats the current press. Tablets (iPad
+        // 820 and up) keep their pose.
+        public const float DailyPaintedRadius = 0.89f;
+        public const float DailyRaisePhoneMaxW = 500f;
+
+        static CoachTapPose NudgeDailyPressToMedal(CoachTapPose pose, Rect medal, Rect avoid, Rect keep, float playW, float playH)
+        {
+            if (medal.width < 4f || medal.height < 4f) return pose;
+            if (playW >= DailyRaisePhoneMaxW) return pose;
+            if (Mathf.Abs(pose.Angle) > 90.5f) return pose;
+            float bestOff = (medal.center - pose.End).magnitude;
+            float disc = Mathf.Min(medal.width, medal.height) * 0.5f;
+            if (bestOff <= disc * DailyPaintedRadius * DailyNearCenter * 0.5f) return pose;
+            var best = pose;
+            float sign = pose.Angle > 0f ? 1f : -1f;
+            for (float a = Mathf.Abs(pose.Angle) - 5f; a >= -0.01f; a -= 5f)
+            {
+                var tp = pose;
+                tp.Angle = ClampUpright(tp.Mirror);
+                if (!PressAtCenter(ref tp, medal, avoid, keep, playW, playH, PhoneArea.Safe, sign * Mathf.Max(0f, a))) continue;
+                float off = (medal.center - tp.End).magnitude;
+                if (off + 0.5f < bestOff)
+                {
+                    best = tp;
+                    bestOff = off;
+                }
+            }
+            return best;
+        }
+
         // Flush 820 only. The side poke centered on Daily hangs into the home
         // plate. Raise that hand until the rest and press frames end 4 px above
         // the plate. X stays, so the fingertip remains on the icon's right edge.
@@ -3920,6 +3959,8 @@ namespace FlockFive
                 if (PressAtCenter(ref centered, target, default, default, PhoneArea.W, PhoneArea.H, PhoneArea.Safe))
                     pose = centered;
             }
+            if (keep.width > 2f)
+                pose = NudgeDailyPressToMedal(pose, target, avoid, keep, PhoneArea.W, PhoneArea.H);
             // Phase survives the frame-start clear above. A real HideCoachTap
             // zeros it, so a new cue still starts at the rest pose.
             float prev = _glovePhase;
@@ -6378,6 +6419,25 @@ namespace FlockFive
             return cap;
         }
 
+        // b126 (Inspector Dec 4, ff6278ce79): on iPad 820 the painted card backs ran to ~y 612
+        // while the bet plate top sat at ~y 568. The painted backs end ~30 px below the
+        // PokerTableRow box (582 at 24/20), so the seat clears the row by this overhang too.
+        public const float PokerBetPaintedOverhang = 32f;
+
+        // Keep the usual glove clearance when possible. On tablets the two rows
+        // can extend into that space, especially with a bottom safe inset.
+        static Rect PokerBetSeat(float w, float h, Rect safe, Rect seat, float gap)
+        {
+            var cards = PokerTableRow(w, h, safe);
+            var hand = PokerHandRow(w, h, safe);
+            float below = Mathf.Ceil(Mathf.Max(cards.yMax, hand.yMax) + gap + PokerBetPaintedOverhang * h / 1180f);
+            float latest = Mathf.Floor(PokerButtonTop(w, h, safe) - gap - seat.height);
+            seat.y = below <= latest
+                ? Mathf.Clamp(seat.y, below, latest)
+                : Mathf.Floor(Mathf.Min(cards.yMin, hand.yMin) - gap - seat.height);
+            return seat;
+        }
+
         // The plate a tip paints. Screen size and safe area are the only inputs.
         public static Rect TipFrame(float fieldW, float fieldH, Rect safe, string spot)
         {
@@ -6396,6 +6456,8 @@ namespace FlockFive
                 // The hold plate is reseated against the cards painted at this size.
                 if (spot == "poker.hold")
                     scaled = TipPill.Snap(PokerHoldSeat(fieldW, fieldH, safe, scaled));
+                else if (spot == "poker.table" && !TipPill.PhoneField(fieldW / k))
+                    scaled = PokerBetSeat(fieldW, fieldH, safe, scaled, 4f * k);
                 return scaled;
             }
             if (TipPill.PhoneField(fieldW))
@@ -6406,7 +6468,10 @@ namespace FlockFive
             var floor = TipPill.Place(fieldW, fieldH, bot, TipPill.Band.Floor);
             if (spot == "poker.hold")
                 return PokerHoldSeat(fieldW, fieldH, safe, floor);
-            if (spot == "poker.table" || spot == "poker.back")
+            if (spot == "poker.table")
+                return PokerBetSeat(fieldW, fieldH, safe,
+                    TipPill.Above(floor, PokerCoachClear(fieldW, fieldH, safe), fieldH), 4f);
+            if (spot == "poker.back")
                 return TipPill.Above(floor, PokerCoachClear(fieldW, fieldH, safe), fieldH);
             if (spot == "ad.hand")
                 return GiftHandSeat(fieldW, fieldH, safe);
