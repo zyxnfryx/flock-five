@@ -34,7 +34,7 @@ public static class CaptionStyles
     public static readonly Dictionary<string, Spot> Banner = new Dictionary<string, Spot>
     {
         // spot id          banner   drop
-        { "adopt.greet",    new Spot(true, 8f, 1f) }, // 'Look, a bird followed you home!' — solid, down over VIP / No Ads
+        { "adopt.greet",    new Spot(true, 8f, 1f) }, // 'Look, a bird followed you home!' — solid. Painted seat is the bottom band (Brandon 2026-12-05).
         { "home.intro",     new Spot(true) },     // other home narration lines
         { "coach.line",     new Spot(true) },     // in-garden coach lines (level lessons)
         { "coach.rule",     new Spot(true, ink: 1f) }, // b120: first-time rule tips. Solid plate; 0.86 left 412's dark type on the garden.
