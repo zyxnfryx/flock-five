@@ -2728,15 +2728,16 @@ namespace FlockFive
             // step 2, branch 5) has no room on its right for the hand, so it is met from the left, pointing
             // right (the mirrored default side approach), still level with the target. Never from below.
             var avoid = known ? plate : default(Rect);
-            // First cue only: the three reds. The wood's near edge is the far end of
-            // the stick, out in the gap. Later hops, the leaf lesson, and pest gloves
-            // still aim at that wood rect.
-            bool firstBirds = _pestCue == 0 && !_leafIntro && _coachMoves == 0;
-            if (firstBirds && TryCueBirdTarget(out var liveBirds))
+            // The wood's near edge is the far end of the stick, out in the
+            // gap. Every garden hop (pickup, place, later hops) aims at the
+            // cued limb's tip birds when they are there. The first-garden
+            // authored seats are only a fallback for the opening pickup.
+            if (TryCueBirdTarget(out var liveBirds))
             {
                 _gardenPalmDown = true;
                 return CoachTapAt(liveBirds, avoid, dt, tapHit);
             }
+            bool firstBirds = _pestCue == 0 && !_leafIntro && _coachMoves == 0;
             if (firstBirds)
             {
                 _gardenPalmDown = true;
@@ -3876,6 +3877,24 @@ namespace FlockFive
         // Back medal press for the next CoachTapAt only: the fingertip lands on the button's middle.
         bool _pressCenter;
 
+        // b126 (Brandon t490): the glove never travels on screen. A new seat
+        // hides the hand (or fades it out), relocates it while alpha is near 0,
+        // then shows it and pokes in place. The only visible motion is the poke
+        // offset from that seat. Nearby seats use the same hide-then-show path.
+        public const float GloveAnchorEps = 4f;
+
+        public static bool VisibleGloveJumped(Vector2 prevAnchor, Vector2 nextAnchor, float alphaPrev, float alphaNext, float s)
+        {
+            if (alphaPrev < 0.03f || alphaNext < 0.03f) return false;
+            return Vector2.Distance(prevAnchor, nextAnchor) > GloveAnchorEps * Mathf.Max(0.5f, s);
+        }
+
+        static bool GloveShouldFadeMove(Vector2 shown, Vector2 dest, bool vis, float alpha, float s)
+        {
+            if (!vis || alpha < 0.03f) return false;
+            return Vector2.Distance(shown, dest) > GloveAnchorEps * Mathf.Max(0.5f, s);
+        }
+
         bool CoachTapAt(Rect target, Rect avoid, float dt, System.Func<Vector2, bool> tapHit = null)
         {
             var keep = _dailyTapKeep;
@@ -3937,6 +3956,43 @@ namespace FlockFive
             if (fire) _tapSent = true;
             float dip = TapDip(fire ? pressAt : _glovePhase);
             var point = Vector2.Lerp(pose.Rest, pose.End, dip);
+            float ui = DeviceFit.Ui();
+            // A long hop fades out where the hand is, then fades in on the new seat.
+            // A fresh poke cycle (phase already back at rest, as the dip-frame
+            // harness resets it) hides first and reseats; TickGloveAct does not
+            // run on a direct CoachTapAt call, so FadeOutOnTap must not stick.
+            bool freshPoke = prev <= 0.001f;
+            if (_gloveAct == TutorGloveAct.FadeOutOnTap && !freshPoke)
+            {
+                _coachTapOn = true;
+                _coachTapFrame = Time.frameCount;
+                return false;
+            }
+            if (_gloveAct == TutorGloveAct.FadeOutOnTap && freshPoke)
+            {
+                _gloveAct = TutorGloveAct.Hidden;
+                _gloveVis = false;
+                _gloveAlpha = 0f;
+            }
+            // Compare seats, not the poke travel from rest to the landed tip.
+            if (_gloveLockOn && GloveShouldFadeMove(_gloveLockAim, pose.End, _gloveVis, _gloveAlpha, ui))
+            {
+                if (freshPoke)
+                {
+                    _gloveAct = TutorGloveAct.Hidden;
+                    _gloveVis = false;
+                    _gloveAlpha = 0f;
+                }
+                else
+                {
+                    GloveStartFadeOut();
+                    _coachTapOn = true;
+                    _coachTapFrame = Time.frameCount;
+                    return false;
+                }
+            }
+            bool fadingIn = _gloveAct == TutorGloveAct.Hidden
+                || (_gloveAct == TutorGloveAct.Reappear && _gloveAlpha < 0.99f);
             _coachTapOn = true;
             _coachTapFrame = Time.frameCount;
             _coachTapSeat = pose.End;
@@ -3950,9 +4006,6 @@ namespace FlockFive
             _gloveHoldPose = true;
             _gloveHoldDip = dip;
             _gloveDip = dip;
-            _gloveAlpha = 1f;
-            _gloveAct = TutorGloveAct.Live;
-            _gloveVis = true;
             _gloveLockOn = true;
             _gloveSettled = true;
             _gloveFaceOn = true;
@@ -3962,8 +4015,24 @@ namespace FlockFive
             _gloveFaceAng = pose.Angle;
             _gloveApproach = float.NaN;
             _gloveStepLine = _cueLine;
+            if (fadingIn)
+            {
+                if (_gloveAct != TutorGloveAct.Reappear)
+                {
+                    _gloveAct = TutorGloveAct.Reappear;
+                    _gloveActT = 0f;
+                    _gloveAlpha = 0f;
+                }
+                _gloveVis = _gloveAlpha > 0.03f;
+            }
+            else
+            {
+                _gloveAlpha = 1f;
+                _gloveAct = TutorGloveAct.Live;
+                _gloveVis = true;
+            }
             GloveArmTap(target, tapHit);
-            return fire;
+            return fadingIn ? false : fire;
         }
 
         bool CoachGloveAt(Vector2 aimGui, float dt, float s, float perchLift = float.NaN, bool fromLeft = false, float approachDeg = float.NaN, Rect tapRect = default, System.Func<Vector2, bool> tapHit = null)
@@ -7308,7 +7377,31 @@ namespace FlockFive
                 var words = spot == "poker.hold"
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
-                DrawTapWaitGlove(shown, words, pill, fade);
+                if (DismissBird.Shows(shown))
+                {
+                    // b126: keep every letter on the plate. Slide the words clear of the corner bird,
+                    // and when that is not enough re-fit them one notch narrower (never clip a letter).
+                    bool fit = false;
+                    for (int attempt = 0; attempt < 4 && !fit; attempt++)
+                    {
+                        var slot = DismissBird.IconRect(plate, words, drawPx);
+                        float inkW = 0f;
+                        var shownLines = shown.Split('\n');
+                        foreach (var ln in shownLines) inkW = Mathf.Max(inkW, st.CalcSize(new GUIContent(ln)).x);
+                        if (DismissBird.Nudge(words, slot, plate, drawPx, inkW, shownLines.Length, out var nudged, out float deficit))
+                        {
+                            words = nudged;
+                            fit = true;
+                            break;
+                        }
+                        colW = Mathf.Max(48f, colW - (deficit * 2f + 4f));
+                        drawPx = TipPill.PaintSize(st, text, colW, cap, out shown);
+                        st.fontSize = drawPx;
+                        ring = TipPill.Outline(drawPx);
+                        words = new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
+                    }
+                    if (!fit) words = DismissBird.FitText(words, DismissBird.IconRect(plate, words, drawPx), drawPx);
+                }
                 var prevC = GUI.color;
                 GUI.color = Color.white;
                 StampBannerText(words, shown, st, fade, true, ring, true);
@@ -7363,29 +7456,12 @@ namespace FlockFive
         public static int CaptionRepaints;
         public static int CaptionGloveHit = -1;
 
-        // Under the words. The step glove is the lesson hand, and this cue stays off it.
-        void DrawTapWaitGlove(string shown, Rect text, Rect plate, float fade)
-        {
-            if (fade < 0.04f || !TapWaitGlove.Shows(shown)) return;
-            var step = _gloveVis ? OnScreenGlove() : default;
-            float w = PhoneArea.W > 2f ? PhoneArea.W : 820f;
-            float h = PhoneArea.H > 2f ? PhoneArea.H : 1180f;
-            var slot = TapWaitGlove.CueSlot(text, plate, step, w, h);
-            var frame = TapWaitGlove.Frame(slot, PlayClock.Now);
-            if (frame.width < 2f) return;
-            var tex = CoachGloveCurl(TapWaitGlove.Dip(PlayClock.Now));
-            if (tex == null) return;
-            var prev = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, fade);
-            GUI.DrawTexture(frame, tex, ScaleMode.ScaleToFit, true);
-            GUI.color = prev;
-        }
-
         void KeepCaptionOnTop(int kind, Rect plate, Rect text, string shown, int px, float fade, int ring)
         {
             if (_capRepainting) return;
             // b126: the one tap-to-continue cue. Drawn on top of the finished plate; the plate is never resized for it.
             if (TapCue.ForCaption(shown)) { TapCue.DrawAt(plate, px, fade, PlayClock.Now); TapCueFrame = Time.frameCount; }
+            DismissBird.DrawAt(shown, text, plate, px, fade, PlayClock.Now);
             _capTop = new CaptionPaint { Frame = Time.frameCount, Kind = kind, Plate = plate, Text = text, Shown = shown, Px = px, Ring = ring, Fade = fade };
         }
 

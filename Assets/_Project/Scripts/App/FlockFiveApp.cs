@@ -16253,8 +16253,15 @@ namespace FlockFive
             bool hand = phase != BirdPoker.Phase.Idle || PokerMotionBusy() || _pokerMotion == PokerMotion.Deal;
             if (PokerPageTutorBlocked() || hand || _pokerPageStep >= 3 || !_pokerTutorAimOk)
             {
-                _gloveVis = false;
-                _gloveReady = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                {
+                    _gloveVis = false;
+                    _gloveReady = false;
+                }
                 _glovePhase = 0f;
                 _tapSent = false;
                 _pokerPageAge = 0f;
@@ -16303,6 +16310,8 @@ namespace FlockFive
                 _pokerTutorAimOk = false;
                 return;
             }
+            // b126 (Brandon t490): the glove's seat is already correct. Do not
+            // retarget it; DealPlatformAim is the authored aim.
             _pokerTutorAim = DealPlatformAim(actR);
             _pokerTutorTap = actR;
             _pokerTutorAimOk = true;
@@ -16532,7 +16541,12 @@ namespace FlockFive
                 return false;
             if (PokerPageTutorBlocked() || PokerMotionBusy() || BirdPoker.PhaseNow == BirdPoker.Phase.Dealt || !_pokerDealAimOk)
             {
-                _gloveVis = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                    _gloveVis = false;
                 _glovePhase = 0f;
                 _tapSent = false;
                 return true;
