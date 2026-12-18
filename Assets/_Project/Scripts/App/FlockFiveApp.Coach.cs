@@ -9550,10 +9550,10 @@ namespace FlockFive
         bool GardenHudGui(Vector2 gui)
         {
             HudShaken(out var restart, out _);
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out _, out var homeHitRect, out var restartHitRect);
             bool homeHit, restartHit;
             var bottom = new Vector2(gui.x, PhoneArea.H - gui.y);
-            return GardenHudPoint(bottom, PhoneArea.H, home, restart, out homeHit, out restartHit);
+            return GardenHudPoint(bottom, PhoneArea.H, homeHitRect, restartHitRect, out homeHit, out restartHit);
         }
 
         bool GardenHudAct(Vector2 screen)
@@ -9561,9 +9561,9 @@ namespace FlockFive
             var canvas = new Vector2(screen.x, PhoneArea.H - screen.y);
             if (OverlayOwnsPress(canvas, false)) return true;
             HudShaken(out var restart, out _);
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out _, out var homeHitRect, out var restartHitRect);
             bool homeHit, restartHit;
-            if (!GardenHudPoint(screen, PhoneArea.H, home, restart, out homeHit, out restartHit)) return false;
+            if (!GardenHudPoint(screen, PhoneArea.H, homeHitRect, restartHitRect, out homeHit, out restartHit)) return false;
             // Home and Restart share HitHud's guard. A glove-owned press does not
             // open either, and Restart stays down for the resume window.
             if (homeHit)
@@ -11193,7 +11193,8 @@ namespace FlockFive
         bool RestartGui(Vector2 gui)
         {
             HudShaken(out var restart, out _);
-            return restart.width > 2f && restart.Contains(gui);
+            GardenCornerHits(restart, out _, out _, out var restartHit);
+            return restartHit.width > 2f && restartHit.Contains(gui);
         }
 
         // Input System press (board, hud, stamp, a frozen board). Same decision as

@@ -4847,12 +4847,12 @@ namespace FlockFive
         int HudControl(Vector2 play)
         {
             HudShaken(out var restart, out _);
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHit, out var restartHit);
             var gear = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             // In the garden the gear is not drawn and must not steal a tap.
             if (GearOwnsPoint(play, gear, home, HomeGear.Shown(HomeGearNow()))) return 3;
-            if (home.width > 2f && home.Contains(play)) return 1;
-            if (restart.width > 2f && restart.Contains(play)) return 2;
+            if (homeHit.width > 2f && homeHit.Contains(play)) return 1;
+            if (restartHit.width > 2f && restartHit.Contains(play)) return 2;
             return 0;
         }
 
@@ -5113,9 +5113,9 @@ namespace FlockFive
             if (onGlove || (releaseEdge && _glovePressLatched))
             {
                 HudShaken(out var restart, out _);
-                var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+                GardenCornerHits(restart, out var home, out var homeHit, out var restartHit);
                 var gear = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-                onHud = HudBeatsGlove(windowGui, home, restart, gear, HomeGear.Shown(HomeGearNow()));
+                onHud = HudBeatsGlove(windowGui, homeHit, restartHit, gear, HomeGear.Shown(HomeGearNow()));
             }
             if (!releaseEdge)
             {
@@ -8543,6 +8543,16 @@ namespace FlockFive
             CornerAnchor.Garden(PhoneArea.W, PhoneArea.H, safe, out scale, out top, out bot, out restart, out hive);
         }
 
+        // Seat plus the caption under it. Callers pass the shaken seat.
+        static void GardenCornerHits(Rect restartSeat, out Rect homeSeat, out Rect homeHit, out Rect restartHit)
+        {
+            homeSeat = CornerAnchor.TopBarHome(restartSeat, PhoneArea.W, PhoneArea.Safe);
+            float w = PhoneArea.W;
+            float h = PhoneArea.H;
+            homeHit = homeSeat.width > 2f ? CornerAnchor.CornerHit(homeSeat, w, h, "Home") : default;
+            restartHit = restartSeat.width > 2f ? CornerAnchor.CornerHit(restartSeat, w, h, "Restart") : default;
+        }
+
         // Hits and the world hive. The OnGUI buttons stay unshaken inside the
         // matrix; this applies that same offset once.
         static void HudShaken(out Rect restart, out Rect hive)
@@ -8814,14 +8824,14 @@ namespace FlockFive
             }
             // b131: Restart lives in the top bar (above top), so it is checked before the top-bar swallow.
             // A lesson caption must not swallow Home or Restart. The tap acts.
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHitRect, out var restartHitRect);
             var gearHit = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             // TakeGuiPointer already opened the gear. Do not also read this point as Home.
             // A point nearer the Home plate is Home, even when it sits inside the gear hit.
             if (GearOwnsPoint(gui, gearHit, home, HomeGear.Shown(HomeGearNow())))
                 return true;
             bool homeHit, restartHit;
-            if (GardenHudPoint(screen, PhoneArea.H, home, restart, out homeHit, out restartHit))
+            if (GardenHudPoint(screen, PhoneArea.H, homeHitRect, restartHitRect, out homeHit, out restartHit))
             {
                 if (homeHit)
                 {
@@ -8847,8 +8857,8 @@ namespace FlockFive
             }
             // b103: while a garden lesson glove is up, Hive only counts under the glove.
             if (CueGloveOwnsHud() && HiveReachable() && hive.Contains(gui))
-                return !GloveTapHits(screen) ? true : HudGloveTap(screen, restart, hive, gui);
-            var claim = HudClaim(gui, restart, hive, HiveReachable(), top);
+                return !GloveTapHits(screen) ? true : HudGloveTap(screen, restartHitRect, hive, gui);
+            var claim = HudClaim(gui, restartHitRect, hive, HiveReachable(), top);
             // b131: the top of a feeder bulb reaches into the top-bar band. Outside Restart, a feeder tap wins.
             if (claim == HudTap.TopBar && FeederUnder(screen)) return false;
             switch (claim)
@@ -9354,29 +9364,36 @@ namespace FlockFive
             HudLayout(out float s, out _, out _, out var restart, out _);
             var restartIcon = CornerAnchor.RestartIcon(restart);
             var arrow = SpriteCatalog.Restart;
-            GUI.BeginGroup(restart);
-            var restartLocal = new Rect(restartIcon.x - restart.x, restartIcon.y - restart.y, restartIcon.width, restartIcon.height);
-            if (arrow != null && arrow.texture != null)
-                GUI.DrawTexture(restartLocal, arrow.texture, ScaleMode.ScaleToFit, true);
-            else
-                GUI.Box(restartLocal, "↩");
-            GUI.EndGroup();
-            var restartLab = GuiPool.Label(GuiSlot.SettingsLink);
-            restartLab.fontStyle = FontStyle.Bold;
-            restartLab.alignment = TextAnchor.LowerCenter;
-            restartLab.wordWrap = false;
-            restartLab.clipping = TextClipping.Overflow;
-            restartLab.fontSize = CornerAnchor.RestartWordPx(restart.height);
-            StampOutlined(restart, "Restart", restartLab, new Color(1f, 0.96f, 0.86f, 1f), 1, CornerAnchor.RestartWordRing(restartLab.fontSize));
             var hudEv = Event.current;
             bool hudDown = hudEv != null && hudEv.type == EventType.MouseDown && hudEv.button == 0;
             bool hudUp = hudEv != null && hudEv.type == EventType.MouseUp && hudEv.button == 0;
             var hudAt = hudEv != null ? PlayPointer.Gui(hudEv) : restart.center;
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHit, out _);
             bool homeHeld = false;
             if (home.width > 2f)
-                FeedResumeHudButton(1, home, hudAt, hudDown, hudUp, out homeHeld);
+                FeedResumeHudButton(1, homeHit, hudAt, hudDown, hudUp, out homeHeld);
+            if (restart.width > 2f)
+                DrawRoundedFace(restart, false, PopupTint.Gold, true);
+            if (arrow != null && arrow.texture != null)
+                GUI.DrawTexture(restartIcon, arrow.texture, ScaleMode.ScaleToFit, true);
+            else
+                GUI.Box(restartIcon, "↩");
+            DrawCornerCaption(restart, "Restart", GuiPool.Label(GuiSlot.SettingsLink));
             DrawGardenHome(home, homeHeld);
+        }
+
+        // Cream word under the gold tile, dark outline, 15 pt scale.
+        void DrawCornerCaption(Rect button, string word, GUIStyle st)
+        {
+            if (button.width < 2f || string.IsNullOrEmpty(word) || st == null) return;
+            var label = CornerAnchor.CornerLabelRect(button, word, PhoneArea.W, PhoneArea.H);
+            int px = CornerAnchor.CornerLabelFontPx(PhoneArea.H);
+            st.fontStyle = FontStyle.Bold;
+            st.alignment = TextAnchor.MiddleCenter;
+            st.wordWrap = false;
+            st.clipping = TextClipping.Overflow;
+            st.fontSize = px;
+            StampOutlined(label, word, st, new Color(1f, 0.96f, 0.86f, 1f), 1, CornerAnchor.RestartWordRing(px));
         }
 
         void PaintAfterPointer()
@@ -13596,27 +13613,17 @@ namespace FlockFive
             return FlowerDisc(r, sink);
         }
 
-        // Garden Home. Gold plate, a house above the word. The word keeps the old
-        // size. It sits centered until the house would cover it, then steps to the
-        // bottom of the plate. Not a flat dark square.
+        // Garden Home. Gold plate, a house that fills it, and the word under the tile.
+        // Restart uses the same plate and the same caption under it.
         void DrawGardenHome(Rect home, bool held)
         {
             if (home.width < 2f || home.height < 2f) return;
             var prev = GUI.color;
             GUI.color = Color.white;
             DrawRoundedFace(home, held, PopupTint.Gold, true);
-            CornerAnchor.HomeMark(home, out var icon, out var word);
+            CornerAnchor.HomeMark(home, PhoneArea.W, PhoneArea.H, out var icon, out _);
             DrawHomeGlyph(icon);
-            var homeLab = GuiPool.Label(GuiSlot.InspectX);
-            homeLab.fontStyle = FontStyle.Bold;
-            homeLab.alignment = TextAnchor.MiddleCenter;
-            homeLab.wordWrap = false;
-            homeLab.clipping = TextClipping.Overflow;
-            int px = Mathf.Clamp(Mathf.RoundToInt(home.height * 0.30f), 13, 28);
-            if (px > 12) px -= 1;
-            homeLab.fontSize = px;
-            homeLab.normal.textColor = new Color(0.32f, 0.14f, 0.04f, 1f);
-            StampOutlined(word, "Home", homeLab, new Color(0.32f, 0.14f, 0.04f, 1f), 1, 1);
+            DrawCornerCaption(home, "Home", GuiPool.Label(GuiSlot.InspectX));
             GUI.color = prev;
         }
 
