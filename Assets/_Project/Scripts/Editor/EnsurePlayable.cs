@@ -230,6 +230,7 @@ namespace FlockFive.Editor
             Suite("home-glove-bird", HomeGloveBirdTests.Run);
             Suite("live124-glove-aim", Live124GloveAimTests.Run);
             Suite("l1-tip-glove", L1TipGloveTests.Run);
+            Suite("b126-tooltip-nits", B126TooltipNitsTests.Run);
             Suite("inspector-r2", InspectorRound2Tests.Run);
             Suite("poker-hold-tip", PokerHoldTipTests.Run);
             Suite("restart-hive-inset", RestartHiveInsetTests.Run);

@@ -11195,9 +11195,11 @@ namespace FlockFive
         {
             float size = 101.2f * Mathf.Clamp(s, 1f, 1.35f) * DeviceFit.ControlK();
             // iPad fix: cap the medal in points so it stops growing with the screen.
-            // Points from Screen.dpi: 1x point is ~163 dpi on iPhone, ~132 dpi on iPad (pillar mode).
-            // Falls back to s if dpi is unknown.
-            float ptPx = Screen.dpi > 1f ? Screen.dpi / (PhoneArea.Pillar ? 132f : 163f) : Mathf.Max(1f, s);
+            // b126 (Brandon, Option 1): points come from the field, not the host Screen.dpi.
+            // Raw dpi is the monitor's in the Mac editor (~254) and varies by browser, so the
+            // same field laid out differently per host. PointScale is the field's whole pixels
+            // per point: 1 at 402x874 / 360x780 / iPad 820, 3 at 1206x2622, 2 on a 2x iPad.
+            float ptPx = TipPill.PointScale(PhoneArea.W, PhoneArea.H);
             size = Mathf.Min(size, BackMedalMaxPt * ptPx);
             size = Mathf.Max(size, 44f * ptPx, 44f);
             float x = Mathf.Max(16f, safe.xMin + 10f);
