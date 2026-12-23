@@ -62,6 +62,7 @@ namespace FlockFive.Editor
             CheckCard("phone-412", 412f, 892f, Check);
             CheckWatchFail(Check);
             CheckSafeInsets(Check);
+            CheckMissType(Check);
             CheckNofillHook(Check);
 
             string choice = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.RewardChoice.cs"));
@@ -168,6 +169,70 @@ namespace FlockFive.Editor
             check("freeze-retry-line", AdRetry.Line == "Ad not available", AdRetry.Line);
         }
 
+        static void CheckMissType(System.Action<string, bool, string> check)
+        {
+            check("miss-canonical-copy",
+                RewardChoiceInput.AdUnavailableLine == "Ad not available, this one's on me",
+                RewardChoiceInput.AdUnavailableLine);
+            check("miss-phone-two-line",
+                RewardChoiceInput.AdUnavailablePaint(220f) == "Ad not available,\nthis one's on me"
+                && RewardChoiceInput.AdUnavailablePaint(250f).IndexOf('\n') >= 0,
+                RewardChoiceInput.AdUnavailablePaint(220f));
+            check("miss-ipad-one-line",
+                RewardChoiceInput.AdUnavailablePaint(380f) == RewardChoiceInput.AdUnavailableLine
+                && RewardChoiceInput.AdUnavailablePaint(380f).IndexOf('\n') < 0,
+                RewardChoiceInput.AdUnavailablePaint(380f));
+            string second = "this one's on me";
+            int spaces = 0;
+            for (int i = 0; i < second.Length; i++) if (second[i] == ' ') spaces++;
+            // Normal word space is about 0.35 em. 3-4 px on a 14-18 px face is the collapsed gap.
+            float space14 = 14f * 0.35f;
+            check("miss-phone-word-spaces",
+                spaces == 3 && space14 >= 4.8f && second.IndexOf("thisone", System.StringComparison.Ordinal) < 0,
+                "spaces " + spaces + " gap " + space14.ToString("0.0"));
+
+            var sizes = new[] { (820, 1180), (402, 874), (360, 780), (412, 915) };
+            float? prevWin = DeviceFit.TestWindow;
+            try
+            {
+                foreach (var inset in new[] { false, true })
+                {
+                    foreach (var (sw, sh) in sizes)
+                    {
+                        DeviceFit.TestWindow = (float)sw / sh;
+                        PhoneArea.PlayPixels(sw, sh, out int pw, out int ph);
+                        float top = inset ? 59f : 0f;
+                        float bot = inset ? 34f : 0f;
+                        var safe = new Rect(0f, bot, pw, Mathf.Max(8f, ph - top - bot));
+                        float s = DeviceFit.Ui(pw, ph);
+                        var flower = SplashPress.LevelRect(pw, ph, safe);
+                        var board = FlockFiveApp.LayoutRewardBoard(pw, ph, safe, flower, DeviceFit.Wide((float)sw / sh), s);
+                        var face = new Rect(board.RestX, board.RestY, board.RestW, board.RestH);
+                        var idle = FlockFiveApp.LayoutRewardCardBands(face, s, 1, false);
+                        var miss = FlockFiveApp.LayoutRewardCardBands(face, s, 1, true);
+                        string tag = (inset ? "safe-" : "open-") + sw;
+                        bool hidden = !miss.CardsShown;
+                        bool clear = !idle.CardsShown || !idle.Cards.Overlaps(miss.Miss);
+                        check(tag + "-miss-no-cards-overlap",
+                            hidden && miss.Miss.height >= 28f,
+                            "cardsShown " + miss.CardsShown + " miss " + miss.Miss);
+                        check(tag + "-idle-cards-or-clear",
+                            idle.CardsShown || clear,
+                            "idle cards " + idle.CardsShown);
+                        string paint = RewardChoiceInput.AdUnavailablePaint(face.width);
+                        bool phone = sw < 800;
+                        check(tag + "-miss-paint-wrap",
+                            phone ? paint.IndexOf('\n') >= 0 : paint == RewardChoiceInput.AdUnavailableLine,
+                            paint.Replace("\n", " / "));
+                    }
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = prevWin;
+            }
+        }
+
         static void CheckNofillHook(System.Action<string, bool, string> check)
         {
             check("force-rewards-1-still-earned-hook",
@@ -215,6 +280,14 @@ namespace FlockFive.Editor
                 && settings.Contains("if (_devForceRewardsNofill) Ads.ArmInspectRewardOfferNoFill();")
                 && settings.Contains("Ads.ArmInspectRewardOffer();"),
                 "stub stays off");
+            string choiceMiss = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.RewardChoice.cs"));
+            check("miss-paint-no-thick-outline",
+                choiceMiss.Contains("RewardChoiceInput.AdUnavailablePaint(")
+                && choiceMiss.Contains("StampOutlined(line, words, _rewardMissWord, ink, 0, 0)"),
+                "fill only");
+            check("miss-hides-cards-line",
+                app.Contains("cardsSeat.Shown && !_rewardAdMiss"),
+                "cards hidden while miss is up");
             check("reward-modal-hides-level-caption",
                 app.Contains("if (!RewardChoiceButtonsDue())")
                 && app.Contains("DrawFlowerCaption(disc, ease, number);"),

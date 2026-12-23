@@ -86,6 +86,18 @@ namespace FlockFive
 
         // One line on the reward card. Not a dialog, and not a tap-to-continue.
         public const string AdUnavailableLine = "Ad not available, this one's on me";
+        // Phones wrap the courtesy line. An explicit break keeps normal word
+        // spaces on "this one's on me" instead of a tight wrap that reads
+        // "thisone'sonme". iPad 820 still fits the single line.
+        public const string AdUnavailablePaintNarrow = "Ad not available,\nthis one's on me";
+        public const float AdUnavailableNarrowW = 300f;
+
+        public static string AdUnavailablePaint(float faceWidth)
+        {
+            return faceWidth > 0f && faceWidth < AdUnavailableNarrowW
+                ? AdUnavailablePaintNarrow
+                : AdUnavailableLine;
+        }
 
         // How long a watch may sit with no ad on screen before it counts as a miss.
         public const float WatchIdleSec = 1.5f;

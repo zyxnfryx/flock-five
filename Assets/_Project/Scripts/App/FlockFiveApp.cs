@@ -11934,6 +11934,11 @@ namespace FlockFive
         // Inner type bands on the resting card, same seats DrawStreakToast uses.
         public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards)
         {
+            return LayoutRewardCardBands(face, s, cards, false);
+        }
+
+        public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards, bool missUp)
+        {
             var bands = new RewardCardBands();
             if (face.width < 8f || face.height < 8f) return bands;
             if (s < 1f) s = 1f;
@@ -11955,7 +11960,8 @@ namespace FlockFive
             var seat = LayoutRewardCards(heroFull, cards, s);
             bands.Amount = seat.Amount;
             bands.Cards = seat.Cards;
-            bands.CardsShown = seat.Shown;
+            // Miss line owns the lower card. Cards stay off while it is showing.
+            bands.CardsShown = seat.Shown && !missUp;
             bands.Miss = RewardChoiceInput.UnavailableLine(face);
             return bands;
         }
@@ -12546,7 +12552,9 @@ namespace FlockFive
                 GUI.color = Color.white;
                 StampFit(hero, amt, heroSt, heroInk, heroHi, 0.66f, heroA);
                 GUI.matrix = prevM;
-                if (cardsSeat.Shown)
+                // Courtesy miss paints on the lower card. Hide the cards line
+                // while that line is up so "1 card collected" cannot sit on it.
+                if (cardsSeat.Shown && !_rewardAdMiss)
                 {
                     int cardsHi = Mathf.Max(14, Mathf.RoundToInt(22f * restScale * s));
                     StampFit(cardsSeat.Cards, CardsCollectedLine(_rewardCards), heroSt, RewardCream, cardsHi, 0.92f, heroA);

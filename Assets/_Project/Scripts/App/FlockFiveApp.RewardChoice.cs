@@ -434,15 +434,18 @@ namespace FlockFive
                     alignment = TextAnchor.MiddleCenter,
                     wordWrap = true
                 };
-            string words = RewardChoiceInput.AdUnavailableLine;
+            // Canonical copy stays RewardChoiceInput.AdUnavailableLine. Phones
+            // paint the explicit two-line break so word spaces stay open.
+            string words = RewardChoiceInput.AdUnavailablePaint(face.width);
             _rewardMissWord.alignment = TextAnchor.MiddleCenter;
             _rewardMissWord.fontStyle = FontStyle.Bold;
             _rewardMissWord.wordWrap = true;
             _rewardMissWord.fontSize = FitFont(_rewardMissWord, words, line.width, line.height * 0.92f, 14, 22);
             var ink = RewardCream;
             ink.a = a;
-            int dark = Mathf.Clamp(Mathf.RoundToInt(_rewardMissWord.fontSize * 0.14f), 2, 6);
-            StampOutlined(line, words, _rewardMissWord, ink, 0, dark);
+            // No outline rim: the thick StampOutlined pass closed the word gaps
+            // on the wrapped phone line ("thisone'sonme").
+            StampOutlined(line, words, _rewardMissWord, ink, 0, 0);
         }
 
         IEnumerator WatchRewardRepeat()
