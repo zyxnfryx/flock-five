@@ -34,6 +34,11 @@ namespace FlockFive
         // True until the one-time unlock moment has been marked played.
         public static bool MomentPending => Fresh && PlayerPrefs.GetInt(MomentPref, 0) == 0;
 
+        // The Goldie name pill stays down for the whole unlock moment and while
+        // the unlock pointing glove is up. Fresh lasts from the badger win until
+        // that nudge is seen, which covers both.
+        public static bool HideGoldieNamePill => Fresh;
+
         // A save that already used poker, or already beat a honey badger, keeps the medal.
         // Clearing a garden alone is not enough.
         public static bool KeepsAccess(bool nudgeSeen, bool tutorSeen, bool handDealt, int adHands,
@@ -114,5 +119,99 @@ namespace FlockFive
             PlayerPrefs.DeleteKey(MigratedPref);
             PlayerPrefs.DeleteKey(MomentPref);
         }
+
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+        public const string InspectKey = "pokerUnlockState";
+
+        // locked | unlock | unlocked. Anything else is not a request.
+        public static string InspectStateFromUrl(string url)
+        {
+            string got = InspectQuery(url, InspectKey);
+            if (got == "locked" || got == "unlock" || got == "unlocked") return got;
+            return "";
+        }
+
+        // Home inspect seed. Writes the unlock prefs so WebGL does not race IndexedDB.
+        public static bool ApplyInspectState(string state)
+        {
+            if (state != "locked" && state != "unlock" && state != "unlocked") return false;
+            if (LevelData.NextPlay < 1) PlayerPrefs.SetInt("flockfive.next", 1);
+            PlayerPrefs.SetInt("flockfive.avatar.adopted", 1);
+            PlayerPrefs.SetInt("flockfive.avatar.named", 1);
+            if (string.IsNullOrEmpty(PlayerPrefs.GetString("flockfive.avatar.name", "")))
+                PlayerPrefs.SetString("flockfive.avatar.name", "Goldie");
+            PlayerPrefs.SetInt("flockfive.coach.hive", 1);
+            PlayerPrefs.SetInt("flockfive.coach.daily", 1);
+            PlayerPrefs.SetInt(MigratedPref, 1);
+            if (state == "locked")
+            {
+                PlayerPrefs.SetInt(UnlockedPref, 0);
+                PlayerPrefs.SetInt(FreshPref, 0);
+                PlayerPrefs.SetInt(MomentPref, 0);
+                PlayerPrefs.DeleteKey("flockfive.coach.poker");
+                if (LevelData.NextPlay >= BadgerSchedule.FirstAfter
+                    && PrefGuard.GetInt(BadgerSave.Pref, 0) == 0)
+                    BadgerSave.Set(BadgerSchedule.FirstAfter);
+            }
+            else if (state == "unlock")
+            {
+                PlayerPrefs.SetInt(UnlockedPref, 1);
+                PlayerPrefs.SetInt(FreshPref, 1);
+                PlayerPrefs.SetInt(MomentPref, 0);
+                PlayerPrefs.DeleteKey("flockfive.coach.poker");
+            }
+            else
+            {
+                PlayerPrefs.SetInt(UnlockedPref, 1);
+                PlayerPrefs.SetInt(FreshPref, 0);
+                PlayerPrefs.SetInt(MomentPref, 1);
+                PlayerPrefs.SetInt("flockfive.coach.poker", 1);
+            }
+            PlayerPrefs.Save();
+            return true;
+        }
+
+        public static bool ApplyInspectFromUrl(string url)
+        {
+            return ApplyInspectState(InspectStateFromUrl(url));
+        }
+
+        static string InspectQuery(string url, string key)
+        {
+            if (url == null || url.Length == 0 || key == null || key.Length == 0) return "";
+            int q = url.IndexOf('?');
+            if (q < 0 || q + 1 >= url.Length) return "";
+            int end = url.IndexOf('#', q + 1);
+            if (end < 0) end = url.Length;
+            int i = q + 1;
+            while (i < end)
+            {
+                int amp = url.IndexOf('&', i);
+                if (amp < 0 || amp > end) amp = end;
+                int eq = -1;
+                for (int k = i; k < amp; k++)
+                {
+                    if (url[k] != '=') continue;
+                    eq = k;
+                    break;
+                }
+                int keyLen = eq - i;
+                if (eq > i && keyLen == key.Length)
+                {
+                    bool match = true;
+                    for (int k = 0; k < keyLen; k++)
+                        if (url[i + k] != key[k]) { match = false; break; }
+                    if (match)
+                    {
+                        int from = eq + 1;
+                        if (from >= amp) return "";
+                        return url.Substring(from, amp - from);
+                    }
+                }
+                i = amp + 1;
+            }
+            return "";
+        }
+#endif
     }
 }

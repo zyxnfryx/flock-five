@@ -22,7 +22,8 @@ namespace FlockFive.Editor
         {
             PokerUnlock.UnlockedPref, PokerUnlock.FreshPref, PokerUnlock.MigratedPref, PokerUnlock.MomentPref,
             "flockfive.coach.poker", "flockfive.coach.pokerpage", "flockfive.coach.pokerdealt",
-            "flockfive.coach.hive", "flockfive.ads.pokerhands",
+            "flockfive.coach.hive", "flockfive.coach.daily", "flockfive.ads.pokerhands",
+            "flockfive.avatar.adopted", "flockfive.avatar.named", "flockfive.avatar.name",
             "flockfive.poker.punch.v1", "flockfive.poker.punch.v1.x",
             "flockfive.poker.fullcard.v1", "flockfive.poker.fullcard.v1.x",
             BirdPoker.PrefFives, BirdPoker.PrefFives + ".x",
@@ -53,7 +54,7 @@ namespace FlockFive.Editor
                 val[i] = PlayerPrefs.GetInt(Keys[i], 0);
                 str[i] = PlayerPrefs.GetString(Keys[i], "");
                 isStr[i] = Keys[i] == "flockfive.poker.punch.v1" || Keys[i] == "flockfive.poker.fullcard.v1"
-                    || Keys[i] == BirdPoker.PrefFives;
+                    || Keys[i] == BirdPoker.PrefFives || Keys[i] == "flockfive.avatar.name";
             }
             try
             {
@@ -61,6 +62,8 @@ namespace FlockFive.Editor
                 CheckBoot(Check);
                 CheckFirstWin(Check);
                 CheckLayout(Check);
+                CheckGoldie(Check);
+                CheckInspect(Check);
                 CheckWiring(Check);
                 CheckLine(Check);
             }
@@ -308,6 +311,58 @@ namespace FlockFive.Editor
             DeviceFit.TestWindow = keepFit;
         }
 
+        static void CheckGoldie(System.Action<string, bool, string> check)
+        {
+            ClearAll();
+            PlayerPrefs.SetInt(PokerUnlock.MigratedPref, 1);
+            check("goldie-name-shown-before-unlock", !PokerUnlock.HideGoldieNamePill, "locked home");
+            PokerUnlock.GrantOnBadgerWin();
+            check("goldie-name-hidden-during-unlock-moment",
+                PokerUnlock.Fresh && PokerUnlock.HideGoldieNamePill,
+                "Fresh " + PokerUnlock.Fresh);
+            PokerUnlock.BeginMoment();
+            check("goldie-name-hidden-while-unlock-glove",
+                PokerUnlock.Fresh && PokerUnlock.HideGoldieNamePill,
+                "moment played, nudge still owed");
+            PokerUnlock.EndFresh();
+            check("goldie-name-returns-after-unlock-nudge",
+                PokerUnlock.Unlocked && !PokerUnlock.HideGoldieNamePill, "plain home");
+        }
+
+        static void CheckInspect(System.Action<string, bool, string> check)
+        {
+            check("inspect-url-locked",
+                PokerUnlock.InspectStateFromUrl("https://play.example/?pokerUnlockState=locked") == "locked", "");
+            check("inspect-url-unlock",
+                PokerUnlock.InspectStateFromUrl("https://play.example/?skipOnboarding=1&pokerUnlockState=unlock") == "unlock", "");
+            check("inspect-url-unlocked",
+                PokerUnlock.InspectStateFromUrl("https://play.example/?pokerUnlockState=unlocked") == "unlocked", "");
+            check("inspect-url-ignores-junk",
+                PokerUnlock.InspectStateFromUrl("https://play.example/?pokerUnlockState=open") == "", "");
+
+            ClearAll();
+            PokerUnlock.ApplyInspectFromUrl("https://play.example/?pokerUnlockState=locked");
+            check("inspect-locked-hides-poker",
+                !PokerUnlock.Unlocked && !PokerUnlock.Fresh && !PokerUnlock.HideGoldieNamePill
+                && LevelData.NextPlay >= 1, "Unlocked " + PokerUnlock.Unlocked);
+
+            ClearAll();
+            PokerUnlock.ApplyInspectFromUrl("https://play.example/?pokerUnlockState=unlock");
+            check("inspect-unlock-arms-moment",
+                PokerUnlock.Unlocked && PokerUnlock.Fresh && PokerUnlock.MomentPending
+                && PokerUnlock.HideGoldieNamePill
+                && PlayerPrefs.GetInt("flockfive.coach.poker", 0) == 0,
+                "Fresh " + PokerUnlock.Fresh);
+
+            ClearAll();
+            PokerUnlock.ApplyInspectFromUrl("https://play.example/?pokerUnlockState=unlocked");
+            check("inspect-unlocked-home",
+                PokerUnlock.Unlocked && !PokerUnlock.Fresh && !PokerUnlock.MomentPending
+                && !PokerUnlock.HideGoldieNamePill
+                && PlayerPrefs.GetInt("flockfive.coach.poker", 0) == 1,
+                "Fresh " + PokerUnlock.Fresh);
+        }
+
         static void CheckWiring(System.Action<string, bool, string> check)
         {
             string dir = Path.Combine(Application.dataPath, "_Project/Scripts/App");
@@ -349,6 +404,11 @@ namespace FlockFive.Editor
                 PokerUnlock.UnlockLine.IndexOf("unlocked", System.StringComparison.Ordinal) >= 0
                 && PokerUnlock.UnlockLine.IndexOf("color", System.StringComparison.OrdinalIgnoreCase) < 0,
                 PokerUnlock.UnlockLine.Replace("\n", " / "));
+            check("goldie-name-pill-suppressed-on-home-draw",
+                app.Contains("PokerUnlock.HideGoldieNamePill")
+                && app.Contains("_avatarPlateR = default;"), "DrawHomeAvatar");
+            check("inspect-hook-runs-on-home-startup",
+                app.Contains("PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL)"), "ShowSplash");
         }
 
         static void CheckLine(System.Action<string, bool, string> check)

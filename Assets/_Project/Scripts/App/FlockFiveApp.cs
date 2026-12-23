@@ -1075,6 +1075,9 @@ namespace FlockFive
             Invite.Warm();
             BirdPoker.Boot();
             PokerUnlock.Boot();
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL);
+#endif
             ArmStreakSlide();
             CloseAvatarRename();
             ArmAdopt();
@@ -15361,7 +15364,12 @@ namespace FlockFive
             _avatarDrawR = drawn;
             _avatarDrew = true;
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
+            // Unlock moment and the pointing glove share the right rail with Goldie's
+            // hover. The name pill stays down until that nudge is seen.
+            if (PokerUnlock.HideGoldieNamePill)
+                _avatarPlateR = default;
+            else
+                _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
             // b103 (Brandon): no ambient kit sparkle around the HOME avatar bird. The adopt scene keeps its stars.
         }
 
@@ -15378,7 +15386,9 @@ namespace FlockFive
                 icon + pad * 2f,
                 icon + pad * 2f);
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            var plate = NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
+            var plate = PokerUnlock.HideGoldieNamePill
+                ? default(Rect)
+                : NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
             if (VeilBlocks(bird) && (plate.width <= 2f || VeilBlocks(plate))) return false;
             bool birdHit = HitHomeFirst(bird, out _);
             bool plateHit = plate.width > 2f && HitHomeFirst(plate, out _);
