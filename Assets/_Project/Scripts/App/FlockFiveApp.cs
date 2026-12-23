@@ -1074,6 +1074,7 @@ namespace FlockFive
                 SettleUnshownStreakPay();
             Invite.Warm();
             BirdPoker.Boot();
+            PokerUnlock.Boot();
             ArmStreakSlide();
             CloseAvatarRename();
             ArmAdopt();
@@ -9621,6 +9622,8 @@ namespace FlockFive
         float SplashPokerGoal()
         {
             if (LevelData.NextPlay < 1) return 0f;
+            // Reward: the medal stays hidden until the first honey badger win.
+            if (!PokerUnlock.Unlocked) return 0f;
             if (_pokerIntro && !_pokerIntroLive) return 0f;
             return 1f;
         }
@@ -9689,6 +9692,16 @@ namespace FlockFive
             // The pig is gone. Its slot stays, full size, so the icons under it
             // do not move. The coin row is centered on this rect.
             if (id == RailPig)
+            {
+                var slot = new Rect(cx - size * 0.5f, y, size, size);
+                if (visual) _railRect[id] = slot;
+                else _railSeat[id] = slot;
+                y += size + gap;
+                return;
+            }
+            // Locked Bird Poker keeps the seat under the hive. The medal is not
+            // drawn and not clickable; the coin row and hive stay where they are.
+            if (id == RailPoker && LevelData.NextPlay >= 1 && !PokerUnlock.Unlocked)
             {
                 var slot = new Rect(cx - size * 0.5f, y, size, size);
                 if (visual) _railRect[id] = slot;
@@ -13237,7 +13250,7 @@ namespace FlockFive
             // RailTapRect the glove aims at. Padding that sits on the LEVEL
             // flower is carved out, so a tap there starts the level. A finger
             // just past the icon, off the flower, still opens poker.
-            bool pokerDraw = RailLive(RailPoker);
+            bool pokerDraw = RailLive(RailPoker) && PokerUnlock.Unlocked;
             var pokerR = SplashPokerRect();
             var pokerTap = pokerPadEarly;
             var flower = flowerEarly;
