@@ -195,7 +195,7 @@ namespace FlockFive
                 if (anyMix) mixing++;
                 if (anyMulti && !anyMix && nomix == null) nomix = "L" + lv.Number;
             }
-            Check("ladder-count", LevelData.Count == 50, "count " + LevelData.Count);
+            Check("ladder-count", LevelData.Count == 75, "count " + LevelData.Count);
             Check("ladder-kit-sets", bad == null, bad ?? "every garden: each color <= 3 sets, one set per kit");
             Check("ladder-winnable", lost == null, lost ?? "all gardens Winnable with and without the gift");
             Check("ladder-kits-mix", nomix == null && mixing == LevelData.Count, "gardens mixing kits within a color " + mixing + "/" + LevelData.Count);

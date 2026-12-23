@@ -237,6 +237,7 @@ namespace FlockFive.Editor
             Suite("usa-plane-day", UsaPlaneDayTests.Run);
             Suite("build119-fives", Build119FivesBoardTests.Run);
             Suite("build119-playtest", Build119PlaytestTests.Run);
+            Suite("gardens-51-75", Gardens51To75Tests.Run);
         }
 
         // Badger editor suites for this branch. Skips the ostrich suites in RunEditorTests.
