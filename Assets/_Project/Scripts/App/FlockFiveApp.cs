@@ -1074,6 +1074,10 @@ namespace FlockFive
                 SettleUnshownStreakPay();
             Invite.Warm();
             BirdPoker.Boot();
+            PokerUnlock.Boot();
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL);
+#endif
             ArmStreakSlide();
             CloseAvatarRename();
             ArmAdopt();
@@ -9621,6 +9625,8 @@ namespace FlockFive
         float SplashPokerGoal()
         {
             if (LevelData.NextPlay < 1) return 0f;
+            // Reward: the medal stays hidden until the first honey badger win.
+            if (!PokerUnlock.Unlocked) return 0f;
             if (_pokerIntro && !_pokerIntroLive) return 0f;
             return 1f;
         }
@@ -9689,6 +9695,16 @@ namespace FlockFive
             // The pig is gone. Its slot stays, full size, so the icons under it
             // do not move. The coin row is centered on this rect.
             if (id == RailPig)
+            {
+                var slot = new Rect(cx - size * 0.5f, y, size, size);
+                if (visual) _railRect[id] = slot;
+                else _railSeat[id] = slot;
+                y += size + gap;
+                return;
+            }
+            // Locked Bird Poker keeps the seat under the hive. The medal is not
+            // drawn and not clickable; the coin row and hive stay where they are.
+            if (id == RailPoker && LevelData.NextPlay >= 1 && !PokerUnlock.Unlocked)
             {
                 var slot = new Rect(cx - size * 0.5f, y, size, size);
                 if (visual) _railRect[id] = slot;
@@ -13337,7 +13353,7 @@ namespace FlockFive
             // RailTapRect the glove aims at. Padding that sits on the LEVEL
             // flower is carved out, so a tap there starts the level. A finger
             // just past the icon, off the flower, still opens poker.
-            bool pokerDraw = RailLive(RailPoker);
+            bool pokerDraw = RailLive(RailPoker) && PokerUnlock.Unlocked;
             var pokerR = SplashPokerRect();
             var pokerTap = pokerPadEarly;
             var flower = flowerEarly;
@@ -15451,7 +15467,12 @@ namespace FlockFive
             _avatarDrawR = drawn;
             _avatarDrew = true;
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
+            // Unlock moment and the pointing glove share the right rail with Goldie's
+            // hover. The name pill stays down until that nudge is seen.
+            if (PokerUnlock.HideGoldieNamePill)
+                _avatarPlateR = default;
+            else
+                _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
             // b103 (Brandon): no ambient kit sparkle around the HOME avatar bird. The adopt scene keeps its stars.
         }
 
@@ -15468,7 +15489,9 @@ namespace FlockFive
                 icon + pad * 2f,
                 icon + pad * 2f);
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            var plate = NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
+            var plate = PokerUnlock.HideGoldieNamePill
+                ? default(Rect)
+                : NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
             if (VeilBlocks(bird) && (plate.width <= 2f || VeilBlocks(plate))) return false;
             bool birdHit = HitHomeFirst(bird, out _);
             bool plateHit = plate.width > 2f && HitHomeFirst(plate, out _);

@@ -55,6 +55,9 @@ namespace FlockFive
         const string HiveHomeLine = "Tap the hive to see your bee collection.";
         // Two lines, snug. The break is the wrap; the plate is measured to these lines.
         const string PokerIntroLine = "You earned coins!\nTap poker to bet them.";
+        // The first time after the badger win the line also says poker is unlocked.
+        static string PokerIntroNow => PokerUnlock.Fresh ? PokerUnlock.UnlockLine : PokerIntroLine;
+        float _pokerMomentT0 = -1f;
         // Break is the two-line wrap. The plate is measured to these lines.
         const string DailyIntroLine = "Tap Daily\nfor a bonus!";
         const string DailyClaimLine = "Tap to claim!";
@@ -869,6 +872,35 @@ namespace FlockFive
         // the hit rect's centre, on the card fan itself.
         public const float PokerGloveU = 0.56f;
         public const float PokerGloveV = 0.80f; // b118: low on the button (the coin dish), so the hand stays under the coin row
+        // Unlock glove only. The first seat moved 4 pt right and still stopped
+        // short of the cards: about 16 pt more on a 402 phone, scaled across
+        // 360/412, and 41 px more on the iPad 820 pillar.
+        public const float UnlockGloveNudgePt = 4f;
+        public const float UnlockGlovePhoneExtraPt = 16f;
+        public const float UnlockGloveIpadExtraPx = 41f;
+
+        public static float UnlockGloveNudgeX(float playW, float playH)
+        {
+            int k = TipPill.PointScale(playW, playH);
+            if (k < 1) k = 1;
+            if (!TipPill.PhoneField(playW, playH))
+                return (UnlockGloveNudgePt + UnlockGloveIpadExtraPx) * k;
+            float phone = playW / k;
+            float extra = UnlockGlovePhoneExtraPt * (phone / 402f);
+            return (UnlockGloveNudgePt + extra) * k;
+        }
+
+        // Phone unlock tip only. +10 pt lifts the drawn home.poker plate so
+        // "Tap poker to bet." clears the bottom safe inset. iPad stays put.
+        public const float UnlockTipLiftPt = 10f;
+
+        public static float UnlockTipLiftY(float playW, float playH)
+        {
+            if (!TipPill.PhoneField(playW, playH)) return 0f;
+            int k = TipPill.PointScale(playW, playH);
+            if (k < 1) k = 1;
+            return UnlockTipLiftPt * k;
+        }
         // b118 (Brandon): the coins line's hand rides in from the LEFT at a height where neither the hand nor its
         // tap arc reaches the coin balance or the piggy above the poker button. Perch lift is how far the perch sits
         // ABOVE the fingertip (negative = below). rowBottom is the lowest edge of the balance / piggy row.
@@ -2927,8 +2959,12 @@ namespace FlockFive
                 // for the shared rail gate (as hive and daily do), then aims at the settled
                 // hit rect (the same SplashPokerRect the tap tests).
                 var box = SplashPokerRect();
-                LessonLine(PokerIntroLine);
+                LessonLine(PokerIntroNow);
                 _coachFade = Mathf.Min(1f, _coachFade + dt / TipPill.FadeIn);
+                // Unlock moment: the medal grows in, the chime plays, and the line
+                // shows before the glove comes in with the nudge.
+                if (PokerUnlock.Fresh && _pokerMomentT0 >= 0f
+                    && AdPause.Unscaled - _pokerMomentT0 < PokerUnlock.MomentSeconds) return;
                 if (!RailGloveSettled(RailPoker, box)) return;
                 // Note the painted banner, not the snug text box. The glove locks to this
                 // plate, and the coins line is the full-width band under the path.
@@ -2938,6 +2974,8 @@ namespace FlockFive
                 // From the left, pointing right (facing stays in the shared helper). Tap rect is
                 // the padded rail hit the button uses, so a press on the icon fades the hand
                 // and opens poker together.
+                if (PokerUnlock.Fresh)
+                    box.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);
                 CoachTapAt(box, pokerText, dt, null);
                 return;
             }
@@ -7387,6 +7425,7 @@ namespace FlockFive
             var safe = PhoneArea.Safe;
             var pill = PaintTipRect(fieldW, fieldH, safe, spot);
             pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
+            pill = LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, spot);
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
@@ -8349,6 +8388,25 @@ namespace FlockFive
             return pill;
         }
 
+        // DrawTipFamily paints this rect. The unlock line lifts the phone plate;
+        // TipFrame itself stays on the shared home floor for the other tips.
+        public static Rect DrawnHomePokerPlate(float fieldW, float fieldH, Rect safe, string text)
+        {
+            var pill = PaintTipRect(fieldW, fieldH, safe, "home.poker");
+            pill = GrowTipPlate(pill, fieldW, fieldH, safe, "home.poker", text);
+            return LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, "home.poker");
+        }
+
+        static Rect LiftDrawnUnlockPokerPlate(Rect pill, float fieldW, float fieldH, string spot)
+        {
+            if (spot != "home.poker" || !PokerUnlock.Fresh) return pill;
+            float lift = UnlockTipLiftY(fieldW, fieldH);
+            if (lift > 0f) pill.y -= lift;
+            TipPainted = pill;
+            TipPaintedSpot = "home.poker";
+            return pill;
+        }
+
         // The plate DrawTipFamily paints. Starts from TipFrame. Class height when
         // two rows fit the inner width. A longer wrap grows inside the clear band.
         public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
@@ -9290,7 +9348,7 @@ namespace FlockFive
 
         bool SplashPokerTurn()
         {
-            if (!SplashLessonRoom() || !_pokerIntro || LevelData.NextPlay < 1) return false;
+            if (!SplashLessonRoom() || !_pokerIntro || LevelData.NextPlay < 1 || !PokerUnlock.Unlocked) return false;
             if (_dailyIntro || _hiveIntro || AdoptHoldsQueue() || WelcomeOwnsTurn()) return false;
             return true;
         }
@@ -10605,6 +10663,11 @@ namespace FlockFive
             {
                 _gloveReady = false;
                 _coachFade = 0f;
+                if (PokerUnlock.BeginMoment())
+                {
+                    _pokerMomentT0 = AdPause.Unscaled;
+                    Sfx.BeeFound();
+                }
             }
             _pokerIntroLive = true;
             _pokerIntroSaw = true;
@@ -10616,6 +10679,7 @@ namespace FlockFive
             if (PlayerPrefs.GetInt(CoachPokerKey, 0) != 0) return;
             PlayerPrefs.SetInt(CoachPokerKey, 1);
             PlayerPrefs.Save();
+            PokerUnlock.EndFresh();
         }
 
         void ArmPokerIntro()
@@ -10624,6 +10688,7 @@ namespace FlockFive
             _pokerIntroLive = false;
             _pokerIntroSaw = false;
             if (LevelData.NextPlay < 1) return;
+            if (!PokerUnlock.Unlocked) return;
             if (PlayerPrefs.GetInt(CoachPokerKey, 0) != 0) return;
             _pokerIntro = true;
             if (_dailyIntro || _hiveIntro) return;
@@ -10663,14 +10728,14 @@ namespace FlockFive
             // (PokerCoinsBand). This box is only the measure seat the banner replaces.
             var pr = PokerIntroBox(s);
             CapSpot("home.poker");
-            DrawSplashIntroLine(PokerIntroLine, pr, s, PokerIntroFontHi(s), true, default, true);
+            DrawSplashIntroLine(PokerIntroNow, pr, s, PokerIntroFontHi(s), true, default, true);
             DrawTutorOverlay(s);
         }
 
         // The rect DrawSplashIntroLine will paint for the coins line: same band PokerCoinsBand seats.
         Rect PokerIntroTipBand(float s, Rect seat)
         {
-            var band = BannerRect("home.poker", PokerIntroLine, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, seat, _pokerTitleBottom, false, s, out _, false);
+            var band = BannerRect("home.poker", PokerIntroNow, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, seat, _pokerTitleBottom, false, s, out _, false);
             return PokerCoinsBand(band, PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s);
         }
 
@@ -10696,7 +10761,7 @@ namespace FlockFive
 
         Rect PokerIntroBox(float s)
         {
-            var r = AnchoredCaptionBox(PokerIntroLine, s, CaptionAnchor.CoverDiscLettering, out _);
+            var r = AnchoredCaptionBox(PokerIntroNow, s, CaptionAnchor.CoverDiscLettering, out _);
             var disc = FlowerPlayRect();
             float railW = PhoneArea.W * 0.17f;
             float maxW = PhoneArea.W - railW * 2f;
@@ -10854,7 +10919,7 @@ namespace FlockFive
         void DrawAnchoredIntroLine(string line, float s, CaptionAnchor anchor, bool opaque = false)
         {
             var r = AnchoredCaptionBox(line, s, anchor, out var pad);
-            CapSpot(line == PokerIntroLine ? "home.poker" : "home.anchored");
+            CapSpot(line == PokerIntroLine || line == PokerUnlock.UnlockLine ? "home.poker" : "home.anchored");
             DrawSplashIntroLine(line, r, s, PokerIntroFontHi(s), true, pad, opaque);
         }
 
