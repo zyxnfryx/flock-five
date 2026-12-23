@@ -15,7 +15,7 @@ namespace FlockFive.Editor
             void Check(string name, bool ok, string detail)
             {
                 if (ok) pass++; else fail++;
-                Debug.Log((ok ? "PASS  " : "FAIL  ") + name + "  " + detail);
+                Debug.Log("[build126-tap-cue] " + (ok ? "PASS  " : "FAIL  ") + name + "  " + detail);
             }
 
             foreach (CoachStep step in System.Enum.GetValues(typeof(CoachStep)))

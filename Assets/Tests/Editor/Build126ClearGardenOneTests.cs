@@ -14,7 +14,7 @@ namespace FlockFive.Editor
             void Check(string name, bool ok, string detail)
             {
                 if (ok) pass++; else fail++;
-                Debug.Log((ok ? "PASS  " : "FAIL  ") + name + "  " + detail);
+                Debug.Log("[build126-clear-garden-1] " + (ok ? "PASS  " : "FAIL  ") + name + "  " + detail);
             }
 
             Check("garden-1-no-storm", !GardenStorm.StormAllowed(1), "");
