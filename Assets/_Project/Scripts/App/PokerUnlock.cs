@@ -19,7 +19,10 @@ namespace FlockFive
         public const string MomentPref = "flockfive.poker.unlock.moment.v1";
 
         // Shown first after the badger win, in the same home.poker seat as the coins line.
-        public const string UnlockLine = "Bird Poker unlocked!\nTap poker to bet them.";
+        // Two short rows. The iPad 820 home.poker plate is 411 px with a 383 px
+        // inner; the longer coins line already fills that seat, so this reward
+        // line stays inside the same GlyphEm measure at cap 34.
+        public const string UnlockLine = "Poker unlocked!\nTap poker to bet.";
 
         // The medal grows in, the chime plays, and this line shows; the glove waits this long.
         public const float MomentSeconds = 1.4f;

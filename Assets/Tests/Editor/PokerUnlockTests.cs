@@ -362,7 +362,7 @@ namespace FlockFive.Editor
             int keepW = (int)winW.GetValue(null);
             int keepH = (int)winH.GetValue(null);
             float? keepFit = DeviceFit.TestWindow;
-            string[] rows = { "Bird Poker unlocked!", "Tap poker to bet them." };
+            string[] rows = PokerUnlock.UnlockLine.Split('\n');
             try
             {
                 for (int i = 0; i < Windows.Length; i++)
