@@ -1,0 +1,32 @@
+name: Shift-left CI
+
+on:
+  pull_request:
+    branches:
+      - b98/integration
+      - main
+  push:
+    branches:
+      - b98/integration
+
+concurrency:
+  group: shift-left-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shift-left:
+    name: Non-Unity checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Run shift-left checks
+        run: python3 scripts/ci/shift_left_check.py
+
+      - name: Self-test checkers
+        run: python3 scripts/ci/shift_left_check.py --self-test
