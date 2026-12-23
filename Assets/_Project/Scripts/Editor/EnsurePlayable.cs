@@ -128,6 +128,9 @@ namespace FlockFive.Editor
             Suite("glove-snug", GloveSnugTests.Run);
             Suite("rule-tips", RuleTipTests.Run);
             Suite("reward-choice-input", RewardChoiceInputTests.Run);
+            Suite("build89-adretry", Build89AdRetryTests.Run);
+            Suite("build91", Build91Tests.Run);
+            Suite("build111", Build111Tests.Run);
             Suite("ad-clock-skew", AdClockSkewTests.Run);
             Suite("poker-bet", PokerBetTests.Run);
             Suite("money-compact", MoneyCompactTests.Run);

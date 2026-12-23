@@ -11363,6 +11363,9 @@ namespace FlockFive
             _rewardChoice = 0;
             _rewardRepeatAmt = 0;
             _rewardHasAd = -1;
+            _rewardAdMiss = false;
+            _rewardWatchBusy = false;
+            _rewardWatchGen++;
         }
 
         void StepStreakReward()
@@ -11789,8 +11792,179 @@ namespace FlockFive
         // The lamp breathe stays on the frame and must not reach this rect.
         // b87 reward popup text: warm cream for the word, warm gold for the amount.
         public const float RewardButtonsReserve = 190f;
+        // Safe-area inspect (59/34) used to shrink this card until "1 card collected"
+        // painted as an ~8 px smear. Keep a readable rest height on every phone.
+        public const float RewardCardMinH = 148f;
+        public const int RewardWordMinPx = 16;
+        public const int RewardAmtMinPx = 22;
+        public const int RewardCardsMinPx = 14;
+        public const int RewardMissMinPx = 14;
         public static readonly Color RewardCream = new Color(1f, 0.93f, 0.74f, 1f);
         public static readonly Color RewardGold = new Color(1f, 0.84f, 0.40f, 1f);
+
+        public struct RewardBoardSeat
+        {
+            public float RestW;
+            public float RestH;
+            public float RestX;
+            public float RestY;
+            public float TopLimit;
+            public float BotLimit;
+            public float Scale;
+        }
+
+        public struct RewardCardBands
+        {
+            public Rect Word;
+            public Rect Amount;
+            public Rect Cards;
+            public Rect Miss;
+            public bool CardsShown;
+        }
+
+        // Resting REWARD card for a window, including 59/34 inspect insets.
+        // playW/playH are the PhoneArea column (iPad pillars to 9:16).
+        public static RewardBoardSeat LayoutRewardBoard(
+            float playW, float playH, Rect safe, Rect playBloom, float wide, float s)
+        {
+            if (s < 1f) s = 1f;
+            float titleBottom = TopHudBox(playH, safe, 0f) + (56f * 2f + 4f) * s;
+            float gap = 10f * s;
+            bool safeOk = safe.width > 2f && safe.height > 2f;
+            float safeL = safeOk ? safe.xMin : 0f;
+            float safeR = safeOk ? safe.xMax : playW;
+            float leftLimit = safeL + gap;
+            float rightLimit = safeR - gap;
+            if (rightLimit - leftLimit < 120f * s)
+            {
+                leftLimit = safeL + 4f;
+                rightLimit = Mathf.Max(leftLimit + 120f * s, safeR - 4f);
+            }
+            float botPad = playH - playBloom.yMax;
+            float flowerTop = playBloom.y;
+            float topLimit = titleBottom + gap;
+            float botLimit = Mathf.Min(playH - botPad - 6f, flowerTop + playBloom.height * 0.06f);
+            botLimit -= wide * RewardButtonsReserve * s;
+            if (botLimit < topLimit + 88f * s)
+                botLimit = Mathf.Min(playH - botPad - 6f, topLimit + 88f * s);
+
+            const float bandFrac = 0.046f;
+            const float maxPop = 1.06f;
+            const float airGlass = 1.22f;
+            const float restScale = 1.05f;
+            float minH = Mathf.Max(RewardCardMinH, 128f * s);
+            float need = maxPop * (minH + 2f * minH * bandFrac);
+            if (botLimit - topLimit < need)
+            {
+                float floor = safeOk ? safe.yMin : 0f;
+                botLimit = Mathf.Min(playH - floor - 8f, topLimit + need);
+            }
+
+            float faceW = Mathf.Max(120f * s, rightLimit - leftLimit) / maxPop;
+            float faceH = Mathf.Max(72f * s, botLimit - topLimit) / maxPop;
+            float restW = faceW * 0.66f;
+            float restH = faceH * 0.58f;
+            for (int fit = 0; fit < 8; fit++)
+            {
+                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
+                float margin = airGlass * airSz + restW * bandFrac * 0.5f;
+                float floorH = 64f * s;
+                if (faceH - 2f * margin < floorH)
+                {
+                    margin = Mathf.Max(5f * s, (faceH - floorH) * 0.5f);
+                    airSz = Mathf.Max(7f * s, (margin - restW * bandFrac * 0.5f) / airGlass);
+                    margin = airGlass * airSz + restW * bandFrac * 0.5f;
+                }
+                float nextW = Mathf.Max(72f * s, faceW - 2f * margin);
+                float nextH = Mathf.Max(52f * s, faceH - 2f * margin);
+                if (nextW > nextH * 2.15f) nextW = nextH * 2.15f;
+                if (nextH > nextW * 0.90f) nextH = nextW * 0.90f;
+                restW = Mathf.Lerp(restW, nextW, 0.65f);
+                restH = Mathf.Lerp(restH, nextH, 0.65f);
+            }
+            {
+                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
+                float air = airGlass * airSz + restW * bandFrac * 0.5f;
+                float visW = restW + 2f * air;
+                float visH = restH + 2f * air;
+                float squeeze = Mathf.Min(1f, faceW / Mathf.Max(1f, visW), faceH / Mathf.Max(1f, visH));
+                if (squeeze < 0.999f)
+                {
+                    restW *= squeeze;
+                    restH *= squeeze;
+                }
+            }
+            restW *= restScale;
+            restH *= restScale;
+            {
+                float fitK = Mathf.Min(1f,
+                    (rightLimit - leftLimit) / Mathf.Max(1f, maxPop * restW * (1f + 2f * bandFrac)),
+                    (botLimit - topLimit) / Mathf.Max(1f, maxPop * (restH + 2f * restW * bandFrac)));
+                restW *= fitK;
+                restH *= fitK;
+            }
+            if (restH < minH)
+            {
+                float cap = Mathf.Max(minH, (botLimit - topLimit) / maxPop - 2f * restW * bandFrac);
+                restH = Mathf.Min(minH, cap);
+            }
+            float bandPad = restW * bandFrac;
+            float cx = (leftLimit + rightLimit) * 0.5f;
+            float halfVis = (restW * 0.5f + bandPad) * maxPop;
+            float minCx = leftLimit + halfVis;
+            float maxCx = rightLimit - halfVis;
+            cx = maxCx >= minCx ? Mathf.Clamp(cx, minCx, maxCx) : (leftLimit + rightLimit) * 0.5f;
+            float centerY = (topLimit + botLimit) * 0.5f;
+            float visualBottom = centerY + maxPop * (restH * 0.5f + bandPad);
+            if (visualBottom > botLimit) centerY -= visualBottom - botLimit;
+            float visualTop = centerY - maxPop * (restH * 0.5f + bandPad);
+            if (visualTop < topLimit) centerY += topLimit - visualTop;
+            return new RewardBoardSeat
+            {
+                RestW = restW,
+                RestH = restH,
+                RestX = cx - restW * 0.5f,
+                RestY = centerY - restH * 0.5f,
+                TopLimit = topLimit,
+                BotLimit = botLimit,
+                Scale = s
+            };
+        }
+
+        // Inner type bands on the resting card, same seats DrawStreakToast uses.
+        public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards)
+        {
+            return LayoutRewardCardBands(face, s, cards, false);
+        }
+
+        public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards, bool missUp)
+        {
+            var bands = new RewardCardBands();
+            if (face.width < 8f || face.height < 8f) return bands;
+            if (s < 1f) s = 1f;
+            float padX = Mathf.Max(8f * s, face.width * 0.055f);
+            float padY = Mathf.Max(4f * s, face.height * 0.04f);
+            var inner = new Rect(face.x + padX, face.y + padY, face.width - padX * 2f, face.height - padY * 2f);
+            float lineH = 18f * s;
+            float padRest = Mathf.Max(4f * s, face.height * 0.04f);
+            float innerRest = Mathf.Max(24f * s, face.height - padRest * 2f);
+            float pipNeed = 20f * s;
+            bool showPips = innerRest >= lineH + 56f * s + pipNeed;
+            float pipH = showPips ? Mathf.Min(pipNeed, inner.height * 0.16f) : 0f;
+            float bodyH = Mathf.Max(8f, inner.height - pipH);
+            float metaH = Mathf.Clamp(bodyH * 0.24f, 26f * s, bodyH * 0.32f);
+            float heroH = bodyH - metaH;
+            float linesTop = inner.y + pipH;
+            bands.Word = RewardWordRect(face, s, showPips);
+            var heroFull = new Rect(inner.x, linesTop + metaH, inner.width, heroH);
+            var seat = LayoutRewardCards(heroFull, cards, s);
+            bands.Amount = seat.Amount;
+            bands.Cards = seat.Cards;
+            // Miss line owns the lower card. Cards stay off while it is showing.
+            bands.CardsShown = seat.Shown && !missUp;
+            bands.Miss = RewardChoiceInput.UnavailableLine(face);
+            return bands;
+        }
 
         // Generic count for the stage-clear board. Names stay off this popup.
         // Null when this clear earned no cards, so the coin line keeps the hero band.
@@ -11843,7 +12017,7 @@ namespace FlockFive
             var shadow = rest; shadow.x += ol * 1.4f; shadow.y += ol * 1.8f;
             DrawPopupTitle(shadow, "REWARD", labelSt, shade, 12, labelHi, 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
             var gold = RewardCream; gold.a = appear * alpha;
-            DrawPopupTitle(rest, "REWARD", labelSt, gold, 12, labelHi, 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
+            DrawPopupTitle(rest, "REWARD", labelSt, gold, RewardWordMinPx, Mathf.Max(labelHi, RewardWordMinPx), 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
         }
 
         // Same pad as the live inner block, at scale 1, so the word lands on the
@@ -12210,99 +12384,21 @@ namespace FlockFive
             // then restScale sizes it from there (b59 0.95, b61 1.05: ~10% up on b59).
             // Sparkles ride the brass edge only.
             const float bandFrac = 0.046f;
-            const float maxPop = 1.06f;
-            const float airGlass = 1.22f;    // old bulb glassOut, now just air around the band
             const float restScale = 1.05f;   // ~5% over the build 57 board (b59-60 had 0.95)
 
             // The payout owns the band under the wordmark, inside the safe area.
             // Bottom stops at the play-disc top (the disc starts ~10% into the bloom).
             // Read safe area every pass so a late inset still keeps the card clear.
-            float titleBottom = TopHud() + (56f * 2f + 4f) * s;
-            float gap = 10f * s;
             var safe = PhoneArea.Safe;
-            bool safeOk = safe.width > 2f && safe.height > 2f;
-            float safeL = safeOk ? safe.xMin : 0f;
-            float safeR = safeOk ? safe.xMax : PhoneArea.W;
-            float leftLimit = safeL + gap;
-            float rightLimit = safeR - gap;
-            if (rightLimit - leftLimit < 120f * s)
-            {
-                leftLimit = safeL + 4f;
-                rightLimit = Mathf.Max(leftLimit + 120f * s, safeR - 4f);
-            }
             var playBloom = FlowerPlayRect();
-            float botPad = PhoneArea.H - playBloom.yMax;
-            float flowerTop = playBloom.y;
-            float topLimit = titleBottom + gap;
-            float botLimit = Mathf.Min(PhoneArea.H - botPad - 6f, flowerTop + playBloom.height * 0.06f);
-            // b87 iPad: keep the card AND its 2X / Collect buttons off the LEVEL disc.
-            botLimit -= DeviceFit.Wide() * RewardButtonsReserve * s;
-            if (botLimit < topLimit + 88f * s)
-                botLimit = Mathf.Min(PhoneArea.H - botPad - 6f, topLimit + 88f * s);
-            float faceW = Mathf.Max(120f * s, rightLimit - leftLimit) / maxPop;
-            float faceH = Mathf.Max(72f * s, botLimit - topLimit) / maxPop;
-
-            // Board face: same fit as build 57 (air reserve where the bulb glass was), so a
-            // short band between the wordmark and the play disc still shrinks the air first.
-            float restW = faceW * 0.66f;
-            float restH = faceH * 0.58f;
-            for (int fit = 0; fit < 8; fit++)
-            {
-                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
-                float margin = airGlass * airSz + restW * bandFrac * 0.5f;
-                float floorH = 64f * s;
-                if (faceH - 2f * margin < floorH)
-                {
-                    margin = Mathf.Max(5f * s, (faceH - floorH) * 0.5f);
-                    airSz = Mathf.Max(7f * s, (margin - restW * bandFrac * 0.5f) / airGlass);
-                    margin = airGlass * airSz + restW * bandFrac * 0.5f;
-                }
-                float nextW = Mathf.Max(72f * s, faceW - 2f * margin);
-                float nextH = Mathf.Max(52f * s, faceH - 2f * margin);
-                if (nextW > nextH * 2.15f) nextW = nextH * 2.15f;
-                if (nextH > nextW * 0.90f) nextH = nextW * 0.90f;
-                restW = Mathf.Lerp(restW, nextW, 0.65f);
-                restH = Mathf.Lerp(restH, nextH, 0.65f);
-            }
-            {
-                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
-                float air = airGlass * airSz + restW * bandFrac * 0.5f;
-                float visW = restW + 2f * air;
-                float visH = restH + 2f * air;
-                float squeeze = Mathf.Min(1f, faceW / Mathf.Max(1f, visW), faceH / Mathf.Max(1f, visH));
-                if (squeeze < 0.999f)
-                {
-                    restW *= squeeze;
-                    restH *= squeeze;
-                }
-            }
-            restW *= restScale;
-            restH *= restScale;
-            {
-                // Fit guard for the larger board: brass band and full pop stay inside the band
-                // between the wordmark and the play disc (no-op on iPhone SE / 15 / Pro Max).
-                float fitK = Mathf.Min(1f,
-                    (rightLimit - leftLimit) / Mathf.Max(1f, maxPop * restW * (1f + 2f * bandFrac)),
-                    (botLimit - topLimit) / Mathf.Max(1f, maxPop * (restH + 2f * restW * bandFrac)));
-                restW *= fitK;
-                restH *= fitK;
-            }
-            float bandPad = restW * bandFrac;
+            var seatBoard = LayoutRewardBoard(PhoneArea.W, PhoneArea.H, safe, playBloom, DeviceFit.Wide(), s);
+            float restW = seatBoard.RestW;
+            float restH = seatBoard.RestH;
+            float restX = seatBoard.RestX;
+            float restY = seatBoard.RestY;
+            float bandPad = restW * 0.046f;
             // Soft aura / combo halo as a fraction of the board (replaces old bulb crownFrac).
             float crownFrac = 0.10f;
-
-            float cx = (leftLimit + rightLimit) * 0.5f;
-            float halfVis = (restW * 0.5f + bandPad) * maxPop;
-            float minCx = leftLimit + halfVis;
-            float maxCx = rightLimit - halfVis;
-            cx = maxCx >= minCx ? Mathf.Clamp(cx, minCx, maxCx) : (leftLimit + rightLimit) * 0.5f;
-            float centerY = (topLimit + botLimit) * 0.5f;
-            float visualBottom = centerY + maxPop * (restH * 0.5f + bandPad);
-            if (visualBottom > botLimit) centerY -= visualBottom - botLimit;
-            float visualTop = centerY - maxPop * (restH * 0.5f + bandPad);
-            if (visualTop < topLimit) centerY += topLimit - visualTop;
-            float restX = cx - restW * 0.5f;
-            float restY = centerY - restH * 0.5f;
             var pigC = pig.center;
             float x = Mathf.Lerp(restX, pigC.x - restW * 0.22f, tuck);
             float y = Mathf.Lerp(restY, pigC.y - restH * 0.35f, tuck);
@@ -12402,7 +12498,9 @@ namespace FlockFive
                 st.wordWrap = false;
                 float fitW = Mathf.Max(4f, r.width * widthFrac);
                 float fitH = r.height * 0.62f;
-                st.fontSize = FitFont(st, text, fitW, fitH, 8, hi);
+                int lo = text == CardsCollectedLine(_rewardCards) ? RewardCardsMinPx
+                    : (text != null && text.Length > 0 && text[0] == '$' ? RewardAmtMinPx : 8);
+                st.fontSize = FitFont(st, text, fitW, fitH, lo, Mathf.Max(hi, lo));
                 int dark = Mathf.Clamp(Mathf.RoundToInt(st.fontSize * 0.14f), 2, 6);
                 int light = Mathf.Clamp(Mathf.RoundToInt(st.fontSize * 0.05f), 1, 3);
                 var ink = fill;
@@ -12454,7 +12552,9 @@ namespace FlockFive
                 GUI.color = Color.white;
                 StampFit(hero, amt, heroSt, heroInk, heroHi, 0.66f, heroA);
                 GUI.matrix = prevM;
-                if (cardsSeat.Shown)
+                // Courtesy miss paints on the lower card. Hide the cards line
+                // while that line is up so "1 card collected" cannot sit on it.
+                if (cardsSeat.Shown && !_rewardAdMiss)
                 {
                     int cardsHi = Mathf.Max(14, Mathf.RoundToInt(22f * restScale * s));
                     StampFit(cardsSeat.Cards, CardsCollectedLine(_rewardCards), heroSt, RewardCream, cardsHi, 0.92f, heroA);
@@ -13518,7 +13618,10 @@ namespace FlockFive
             DrawBadgerSitter(visual.y - rest.y);
             StartupTrace.Lap("L.Level");
             var disc = PushButton.Follow(FlowerDisc(rest, 0f), rest, visual, GuiPixels());
-            DrawFlowerCaption(disc, ease, number);
+            // Reward Choice is a modal over this flower. LEVEL / difficulty
+            // peeking around Collect ("LE…9", "Su…sy") stays hidden while it is up.
+            if (!RewardChoiceButtonsDue())
+                DrawFlowerCaption(disc, ease, number);
             NoteLevelDrawn(gates);
             return fired;
         }
@@ -23669,7 +23772,7 @@ namespace FlockFive
             if (!_freezeOffer) DrawGiftCloseX(xBtn, xHeld, s);
             if (_adHand)
             {
-                // b111: the unlock banner must not stay up while the card says "Ad not ready".
+                // b111: the unlock banner must not stay up while the card says "Ad not available".
                 // Same snapped TipPill as the garden tips. A leftover scale (pillar pivot,
                 // label rim) was baking a tighter corner on the 820 column.
                 if (!(AdRetry.Active && !AdRetry.Skipped))
