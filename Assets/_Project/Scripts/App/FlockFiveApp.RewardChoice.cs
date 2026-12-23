@@ -438,7 +438,7 @@ namespace FlockFive
             _rewardMissWord.alignment = TextAnchor.MiddleCenter;
             _rewardMissWord.fontStyle = FontStyle.Bold;
             _rewardMissWord.wordWrap = true;
-            _rewardMissWord.fontSize = FitFont(_rewardMissWord, words, line.width, line.height * 0.92f, 11, 22);
+            _rewardMissWord.fontSize = FitFont(_rewardMissWord, words, line.width, line.height * 0.92f, 14, 22);
             var ink = RewardCream;
             ink.a = a;
             int dark = Mathf.Clamp(Mathf.RoundToInt(_rewardMissWord.fontSize * 0.14f), 2, 6);

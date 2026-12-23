@@ -61,6 +61,8 @@ namespace FlockFive.Editor
             CheckCard("phone-1206", 1206f, 2622f, Check);
             CheckCard("phone-412", 412f, 892f, Check);
             CheckWatchFail(Check);
+            CheckSafeInsets(Check);
+            CheckNofillHook(Check);
 
             string choice = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.RewardChoice.cs"));
             string app = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.cs"));
@@ -164,6 +166,118 @@ namespace FlockFive.Editor
                     "font " + used + " h " + usedH.ToString("0.0") + " band " + band.width.ToString("0") + "x" + band.height.ToString("0"));
             }
             check("freeze-retry-line", AdRetry.Line == "Ad not available", AdRetry.Line);
+        }
+
+        static void CheckNofillHook(System.Action<string, bool, string> check)
+        {
+            check("force-rewards-1-still-earned-hook",
+                DevLevelSkip.ForceRewardsFromUrl("http://h/?forceRewards=1")
+                && !DevLevelSkip.ForceRewardsNofillFromUrl("http://h/?forceRewards=1")
+                && !DevLevelSkip.ForceRewardsNofillPlan("http://h/?forceRewards=1"),
+                "forceRewards=1");
+            check("force-rewards-nofill",
+                DevLevelSkip.ForceRewardsNofillFromUrl("http://h/?skipOnboarding=1&forceClear=1&forceRewards=nofill")
+                && DevLevelSkip.ForceRewardsOfferFromUrl("http://h/?forceRewards=nofill")
+                && !DevLevelSkip.ForceRewardsFromUrl("http://h/?forceRewards=nofill"),
+                "nofill");
+            check("force-ad-fail-with-rewards",
+                DevLevelSkip.ForceAdFailFromUrl("http://h/?forceRewards=1&forceAdFail=1")
+                && DevLevelSkip.ForceRewardsNofillPlan("http://h/?forceRewards=1&forceAdFail=1"),
+                "forceAdFail=1");
+            check("force-ad-fail-junk",
+                !DevLevelSkip.ForceAdFailFromUrl("http://h/?forceAdFail=0")
+                && !DevLevelSkip.ForceAdFailFromUrl("http://h/?forceAdFail=")
+                && !DevLevelSkip.ForceRewardsNofillFromUrl("http://h/?forceRewards=NOFILL")
+                && !DevLevelSkip.ForceRewardsNofillPlan("http://h/?forceAdFail=1"),
+                "junk");
+            var nofill = DevLevelSkip.Plan(
+                "http://h/?skipOnboarding=1&fflevel=27&forceClear=1&forceRewards=nofill", 50);
+            check("plan-force-rewards-nofill",
+                nofill.SkipOnboarding && nofill.ForceClear && nofill.ForceRewards && nofill.ForceRewardsNofill,
+                "index " + nofill.Index);
+            var fail = DevLevelSkip.Plan(
+                "http://h/?skipOnboarding=1&fflevel=27&forceClear=1&forceRewards=1&forceAdFail=1", 50);
+            check("plan-force-ad-fail",
+                fail.ForceRewards && fail.ForceRewardsNofill, "index " + fail.Index);
+            var earned = DevLevelSkip.Plan(
+                "http://h/?skipOnboarding=1&fflevel=27&forceClear=1&forceRewards=1", 50);
+            check("plan-force-rewards-earned-stub",
+                earned.ForceRewards && !earned.ForceRewardsNofill, "index " + earned.Index);
+            var alone = DevLevelSkip.Plan("http://h/?fflevel=27&forceRewards=nofill", 50);
+            check("plan-nofill-needs-skip", !alone.ForceRewards && !alone.ForceRewardsNofill, "index " + alone.Index);
+
+            string ads = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/Ads.cs"));
+            string settings = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.Settings.cs"));
+            string app = File.ReadAllText(Path.Combine(Application.dataPath, "_Project/Scripts/App/FlockFiveApp.cs"));
+            check("nofill-arms-offer-without-stub",
+                ads.Contains("void ArmInspectRewardOfferNoFill()")
+                && ads.Contains("InspectRewardStubArmed = false")
+                && settings.Contains("if (_devForceRewardsNofill) Ads.ArmInspectRewardOfferNoFill();")
+                && settings.Contains("Ads.ArmInspectRewardOffer();"),
+                "stub stays off");
+            check("reward-modal-hides-level-caption",
+                app.Contains("if (!RewardChoiceButtonsDue())")
+                && app.Contains("DrawFlowerCaption(disc, ease, number);"),
+                "LEVEL caption skipped");
+        }
+
+        static void CheckSafeInsets(System.Action<string, bool, string> check)
+        {
+            var sizes = new[] { (820, 1180), (402, 874), (360, 780), (412, 915) };
+            float? prevWin = DeviceFit.TestWindow;
+            try
+            {
+                foreach (var (sw, sh) in sizes)
+                {
+                    DeviceFit.TestWindow = (float)sw / sh;
+                    PhoneArea.PlayPixels(sw, sh, out int pw, out int ph);
+                    var safe = new Rect(0f, 34f, pw, Mathf.Max(8f, ph - 59f - 34f));
+                    float s = DeviceFit.Ui(pw, ph);
+                    var flower = SplashPress.LevelRect(pw, ph, safe);
+                    var board = FlockFiveApp.LayoutRewardBoard(pw, ph, safe, flower, DeviceFit.Wide((float)sw / sh), s);
+                    var face = new Rect(board.RestX, board.RestY, board.RestW, board.RestH);
+                    var bands = FlockFiveApp.LayoutRewardCardBands(face, s, 1);
+                    string tag = "safe-" + sw;
+                    check(tag + "-card-min-h",
+                        board.RestH + 0.05f >= FlockFiveApp.RewardCardMinH,
+                        "restH " + board.RestH.ToString("0.0"));
+                    check(tag + "-reward-readable",
+                        bands.Word.height * 0.90f + 0.05f >= FlockFiveApp.RewardWordMinPx,
+                        "wordH " + bands.Word.height.ToString("0.0"));
+                    check(tag + "-amount-readable",
+                        bands.Amount.height * 0.62f + 0.05f >= FlockFiveApp.RewardAmtMinPx,
+                        "amtH " + bands.Amount.height.ToString("0.0"));
+                    check(tag + "-cards-readable",
+                        bands.CardsShown && bands.Cards.height * 0.62f + 0.05f >= FlockFiveApp.RewardCardsMinPx,
+                        "cardsH " + bands.Cards.height.ToString("0.0") + " shown " + bands.CardsShown);
+                    var miss = bands.Miss;
+                    bool missFits = false;
+                    int missPx = 0;
+                    string line = RewardChoiceInput.AdUnavailableLine;
+                    for (int sizePt = 22; sizePt >= FlockFiveApp.RewardMissMinPx && !missFits; sizePt--)
+                    {
+                        missPx = sizePt;
+                        float glyph = sizePt * 0.62f;
+                        float x = 0f;
+                        int rows = 1;
+                        foreach (var word in line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            float w = word.Length * glyph;
+                            if (x > 0f) w += glyph * 0.35f;
+                            if (x > 0f && x + w > miss.width) { rows++; x = word.Length * glyph; }
+                            else x += w;
+                        }
+                        if (rows * sizePt * 1.25f <= miss.height * 0.98f) missFits = true;
+                    }
+                    check(tag + "-miss-readable",
+                        miss.height >= 28f && missFits && missPx >= FlockFiveApp.RewardMissMinPx,
+                        "font " + missPx + " band " + miss.width.ToString("0") + "x" + miss.height.ToString("0"));
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = prevWin;
+            }
         }
 
         static void CheckCard(string tag, float w, float h, System.Action<string, bool, string> check)
