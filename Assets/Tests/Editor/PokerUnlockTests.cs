@@ -410,20 +410,23 @@ namespace FlockFive.Editor
                         + " plain " + plain.End.x.ToString("0.0")
                         + " moved " + moved.End.x.ToString("0.0") + " medal " + poker);
                     float lift = FlockFiveApp.UnlockTipLiftY(w, h);
-                    float wantLift = screenW == 820 ? 0f : 6f;
+                    int k = TipPill.PointScale(w, h);
+                    if (k < 1) k = 1;
+                    float wantLift = screenW == 820 ? 0f : 10f * k;
                     var safeInset = new Rect(0f, 34f, w, Mathf.Max(2f, h - 34f - 59f));
-                    var plate = FlockFiveApp.TipFrame(w, h, safeInset, "home.poker");
-                    var raised = plate;
-                    raised.y -= lift;
+                    ClearAll();
+                    PlayerPrefs.SetInt(PokerUnlock.MigratedPref, 1);
+                    var rest = FlockFiveApp.DrawnHomePokerPlate(w, h, safeInset, PokerUnlock.UnlockLine);
+                    PokerUnlock.GrantOnBadgerWin();
+                    var drawn = FlockFiveApp.DrawnHomePokerPlate(w, h, safeInset, PokerUnlock.UnlockLine);
                     float insetTop = h - 34f;
                     check(tag + "-unlock-tip-lift",
                         Mathf.Abs(lift - wantLift) <= 0.05f
-                        && (screenW == 820
-                            ? Mathf.Abs(raised.yMax - plate.yMax) <= 0.05f
-                            : raised.yMax <= plate.yMax - 5.5f
-                                && raised.yMax <= insetTop + 0.5f),
-                        "lift " + lift.ToString("0.0") + " plate " + plate
-                        + " raised " + raised + " insetTop " + insetTop.ToString("0.0"));
+                        && Mathf.Abs((rest.y - drawn.y) - wantLift) <= 0.05f
+                        && Mathf.Abs(drawn.height - rest.height) <= 0.05f
+                        && (screenW == 820 || drawn.yMax <= insetTop - 4f),
+                        "lift " + lift.ToString("0.0") + " rest " + rest
+                        + " drawn " + drawn + " insetTop " + insetTop.ToString("0.0"));
                 }
             }
             finally
@@ -487,9 +490,10 @@ namespace FlockFive.Editor
                 && coach.Contains("CoachTapAt(box, pokerText"),
                 "unlock CoachTapAt");
             check("unlock-tip-lifts-on-phones-only",
-                coach.Contains("LiftUnlockPokerBand(band, w, h)")
-                && coach.Contains("if (!TipPill.PhoneField(playW, playH)) return 0f;"),
-                "PokerCoinsBand");
+                coach.Contains("LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, spot)")
+                && coach.Contains("if (!TipPill.PhoneField(playW, playH)) return 0f;")
+                && coach.Contains("UnlockTipLiftPt = 10f"),
+                "DrawTipFamily");
         }
 
         static void CheckLine(System.Action<string, bool, string> check)

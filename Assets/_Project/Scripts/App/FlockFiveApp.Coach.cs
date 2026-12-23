@@ -890,9 +890,9 @@ namespace FlockFive
             return (UnlockGloveNudgePt + extra) * k;
         }
 
-        // Phone unlock tip only. +6 pt lifts "Tap poker to bet." off the bottom
-        // safe inset. iPad keeps its current home.poker seat.
-        public const float UnlockTipLiftPt = 6f;
+        // Phone unlock tip only. +10 pt lifts the drawn home.poker plate so
+        // "Tap poker to bet." clears the bottom safe inset. iPad stays put.
+        public const float UnlockTipLiftPt = 10f;
 
         public static float UnlockTipLiftY(float playW, float playH)
         {
@@ -6177,20 +6177,12 @@ namespace FlockFive
                 float pathBottom = PokerGlovePathBottom(aim.y, rowBottom, s);
                 if (button.yMax > pathBottom) pathBottom = button.yMax;
                 band.y = PokerTipBandY(pathBottom, band.height, minTop, safeBottom, gap);
-                return LiftUnlockPokerBand(band, w, h);
+                return band;
             }
             band.y = CoinsBannerY(w, h, safe, s, minTop, band.y);
             LiftOffMainButtons(ref band, w, h, safe, s, default, minTop);
             if (band.yMax > safeBottom) band.y = safeBottom - band.height;
             if (band.y < minTop) band.y = minTop;
-            return LiftUnlockPokerBand(band, w, h);
-        }
-
-        static Rect LiftUnlockPokerBand(Rect band, float playW, float playH)
-        {
-            if (!PokerUnlock.Fresh) return band;
-            float lift = UnlockTipLiftY(playW, playH);
-            if (lift > 0f) band.y -= lift;
             return band;
         }
 
@@ -7433,6 +7425,7 @@ namespace FlockFive
             var safe = PhoneArea.Safe;
             var pill = PaintTipRect(fieldW, fieldH, safe, spot);
             pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
+            pill = LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, spot);
             if (!_tipTail)
             {
                 _tipFrame = Time.frameCount;
@@ -8392,6 +8385,25 @@ namespace FlockFive
             var pill = TipPill.Snap(TipFrame(fieldW, fieldH, safe, spot));
             TipPainted = pill;
             TipPaintedSpot = spot ?? "";
+            return pill;
+        }
+
+        // DrawTipFamily paints this rect. The unlock line lifts the phone plate;
+        // TipFrame itself stays on the shared home floor for the other tips.
+        public static Rect DrawnHomePokerPlate(float fieldW, float fieldH, Rect safe, string text)
+        {
+            var pill = PaintTipRect(fieldW, fieldH, safe, "home.poker");
+            pill = GrowTipPlate(pill, fieldW, fieldH, safe, "home.poker", text);
+            return LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, "home.poker");
+        }
+
+        static Rect LiftDrawnUnlockPokerPlate(Rect pill, float fieldW, float fieldH, string spot)
+        {
+            if (spot != "home.poker" || !PokerUnlock.Fresh) return pill;
+            float lift = UnlockTipLiftY(fieldW, fieldH);
+            if (lift > 0f) pill.y -= lift;
+            TipPainted = pill;
+            TipPaintedSpot = "home.poker";
             return pill;
         }
 
