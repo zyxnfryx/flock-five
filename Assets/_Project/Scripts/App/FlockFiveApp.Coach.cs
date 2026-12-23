@@ -2955,10 +2955,10 @@ namespace FlockFive
                 // From the left, pointing right (facing stays in the shared helper). Tap rect is
                 // the padded rail hit the button uses, so a press on the icon fades the hand
                 // and opens poker together.
-                var aim = box;
+                var pokerAim = box;
                 if (PokerUnlock.Fresh)
-                    aim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);
-                CoachTapAt(aim, pokerText, dt, null);
+                    pokerAim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);
+                CoachTapAt(pokerAim, pokerText, dt, null);
                 return;
             }
             if (_dailyIntroLive)

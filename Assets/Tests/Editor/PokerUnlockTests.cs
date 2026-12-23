@@ -464,7 +464,7 @@ namespace FlockFive.Editor
                 app.Contains("PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL)"), "ShowSplash");
             check("unlock-glove-nudges-only-while-fresh",
                 coach.Contains("if (PokerUnlock.Fresh)")
-                && coach.Contains("aim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);"),
+                && coach.Contains("pokerAim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);"),
                 "unlock CoachTapAt");
         }
 
