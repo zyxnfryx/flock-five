@@ -64,6 +64,7 @@ namespace FlockFive.Editor
                 CheckLayout(Check);
                 CheckGoldie(Check);
                 CheckInspect(Check);
+                CheckGlove(Check);
                 CheckWiring(Check);
                 CheckLine(Check);
             }
@@ -363,6 +364,58 @@ namespace FlockFive.Editor
                 "Fresh " + PokerUnlock.Fresh);
         }
 
+        static void CheckGlove(System.Action<string, bool, string> check)
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+            var pa = typeof(PhoneArea);
+            var winOn = pa.GetField("EditorWindowOn", flags);
+            var winW = pa.GetField("EditorWindowW", flags);
+            var winH = pa.GetField("EditorWindowH", flags);
+            bool keepOn = (bool)winOn.GetValue(null);
+            int keepW = (int)winW.GetValue(null);
+            int keepH = (int)winH.GetValue(null);
+            float? keepFit = DeviceFit.TestWindow;
+            var sizes = new[]
+            {
+                new Vector2Int(402, 874), new Vector2Int(360, 780),
+                new Vector2Int(412, 915), new Vector2Int(820, 1180),
+            };
+            try
+            {
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    int screenW = sizes[i].x;
+                    int screenH = sizes[i].y;
+                    string tag = screenW + "x" + screenH;
+                    winOn.SetValue(null, true);
+                    winW.SetValue(null, screenW);
+                    winH.SetValue(null, screenH);
+                    DeviceFit.TestWindow = screenW / (float)screenH;
+                    PhoneArea.PlayPixels(screenW, screenH, out int w, out int h);
+                    var safe = new Rect(0f, 0f, w, h);
+                    var poker = FlockFiveApp.SettledRailIcon(w, h, safe, true, 2);
+                    float nudge = FlockFiveApp.UnlockGloveNudgeX(w, h);
+                    var plain = FlockFiveApp.CoachTapSide(poker, default, w, h, safe, default, default, default);
+                    var aim = poker;
+                    aim.x += nudge;
+                    var moved = FlockFiveApp.CoachTapSide(aim, default, w, h, safe, default, default, default);
+                    check(tag + "-unlock-glove-nudge-right",
+                        nudge >= 3.5f && moved.End.x > plain.End.x + 1f
+                        && Mathf.Abs((moved.End.x - plain.End.x) - nudge) <= 1.5f
+                        && moved.End.x < poker.xMax,
+                        "nudge " + nudge.ToString("0.0") + " plain " + plain.End.x.ToString("0.0")
+                        + " moved " + moved.End.x.ToString("0.0") + " medal " + poker);
+                }
+            }
+            finally
+            {
+                winOn.SetValue(null, keepOn);
+                winW.SetValue(null, keepW);
+                winH.SetValue(null, keepH);
+                DeviceFit.TestWindow = keepFit;
+            }
+        }
+
         static void CheckWiring(System.Action<string, bool, string> check)
         {
             string dir = Path.Combine(Application.dataPath, "_Project/Scripts/App");
@@ -409,6 +462,10 @@ namespace FlockFive.Editor
                 && app.Contains("_avatarPlateR = default;"), "DrawHomeAvatar");
             check("inspect-hook-runs-on-home-startup",
                 app.Contains("PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL)"), "ShowSplash");
+            check("unlock-glove-nudges-only-while-fresh",
+                coach.Contains("if (PokerUnlock.Fresh)")
+                && coach.Contains("aim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);"),
+                "unlock CoachTapAt");
         }
 
         static void CheckLine(System.Action<string, bool, string> check)

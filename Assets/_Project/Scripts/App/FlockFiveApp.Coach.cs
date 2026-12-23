@@ -872,6 +872,16 @@ namespace FlockFive
         // the hit rect's centre, on the card fan itself.
         public const float PokerGloveU = 0.56f;
         public const float PokerGloveV = 0.80f; // b118: low on the button (the coin dish), so the hand stays under the coin row
+        // Unlock glove only. The settled fingertip sat a few points left of the
+        // medal cards; 4 pt (scaled) lands it on the card face. iPad stays 4 px.
+        public const float UnlockGloveNudgePt = 4f;
+
+        public static float UnlockGloveNudgeX(float playW, float playH)
+        {
+            int k = TipPill.PointScale(playW, playH);
+            if (k < 1) k = 1;
+            return UnlockGloveNudgePt * k;
+        }
         // b118 (Brandon): the coins line's hand rides in from the LEFT at a height where neither the hand nor its
         // tap arc reaches the coin balance or the piggy above the poker button. Perch lift is how far the perch sits
         // ABOVE the fingertip (negative = below). rowBottom is the lowest edge of the balance / piggy row.
@@ -2945,7 +2955,10 @@ namespace FlockFive
                 // From the left, pointing right (facing stays in the shared helper). Tap rect is
                 // the padded rail hit the button uses, so a press on the icon fades the hand
                 // and opens poker together.
-                CoachTapAt(box, pokerText, dt, null);
+                var aim = box;
+                if (PokerUnlock.Fresh)
+                    aim.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);
+                CoachTapAt(aim, pokerText, dt, null);
                 return;
             }
             if (_dailyIntroLive)
