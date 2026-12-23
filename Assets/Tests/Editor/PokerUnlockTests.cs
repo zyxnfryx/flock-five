@@ -395,16 +395,35 @@ namespace FlockFive.Editor
                     var safe = new Rect(0f, 0f, w, h);
                     var poker = FlockFiveApp.SettledRailIcon(w, h, safe, true, 2);
                     float nudge = FlockFiveApp.UnlockGloveNudgeX(w, h);
+                    float wantNudge = screenW == 820 ? 45f
+                        : 4f + 16f * (screenW / 402f);
                     var plain = FlockFiveApp.CoachTapSide(poker, default, w, h, safe, default, default, default);
                     var aim = poker;
                     aim.x += nudge;
                     var moved = FlockFiveApp.CoachTapSide(aim, default, w, h, safe, default, default, default);
                     check(tag + "-unlock-glove-nudge-right",
-                        nudge >= 3.5f && moved.End.x > plain.End.x + 1f
+                        Mathf.Abs(nudge - wantNudge) <= 0.05f
+                        && moved.End.x > plain.End.x + 1f
                         && Mathf.Abs((moved.End.x - plain.End.x) - nudge) <= 1.5f
                         && moved.End.x < poker.xMax,
-                        "nudge " + nudge.ToString("0.0") + " plain " + plain.End.x.ToString("0.0")
+                        "nudge " + nudge.ToString("0.0") + " want " + wantNudge.ToString("0.0")
+                        + " plain " + plain.End.x.ToString("0.0")
                         + " moved " + moved.End.x.ToString("0.0") + " medal " + poker);
+                    float lift = FlockFiveApp.UnlockTipLiftY(w, h);
+                    float wantLift = screenW == 820 ? 0f : 6f;
+                    var safeInset = new Rect(0f, 34f, w, Mathf.Max(2f, h - 34f - 59f));
+                    var plate = FlockFiveApp.TipFrame(w, h, safeInset, "home.poker");
+                    var raised = plate;
+                    raised.y -= lift;
+                    float insetTop = h - 34f;
+                    check(tag + "-unlock-tip-lift",
+                        Mathf.Abs(lift - wantLift) <= 0.05f
+                        && (screenW == 820
+                            ? Mathf.Abs(raised.yMax - plate.yMax) <= 0.05f
+                            : raised.yMax <= plate.yMax - 5.5f
+                                && raised.yMax <= insetTop + 0.5f),
+                        "lift " + lift.ToString("0.0") + " plate " + plate
+                        + " raised " + raised + " insetTop " + insetTop.ToString("0.0"));
                 }
             }
             finally
@@ -467,6 +486,10 @@ namespace FlockFive.Editor
                 && coach.Contains("box.x += UnlockGloveNudgeX(PhoneArea.W, PhoneArea.H);")
                 && coach.Contains("CoachTapAt(box, pokerText"),
                 "unlock CoachTapAt");
+            check("unlock-tip-lifts-on-phones-only",
+                coach.Contains("LiftUnlockPokerBand(band, w, h)")
+                && coach.Contains("if (!TipPill.PhoneField(playW, playH)) return 0f;"),
+                "PokerCoinsBand");
         }
 
         static void CheckLine(System.Action<string, bool, string> check)

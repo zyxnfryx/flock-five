@@ -872,15 +872,34 @@ namespace FlockFive
         // the hit rect's centre, on the card fan itself.
         public const float PokerGloveU = 0.56f;
         public const float PokerGloveV = 0.80f; // b118: low on the button (the coin dish), so the hand stays under the coin row
-        // Unlock glove only. The settled fingertip sat a few points left of the
-        // medal cards; 4 pt (scaled) lands it on the card face. iPad stays 4 px.
+        // Unlock glove only. The first seat moved 4 pt right and still stopped
+        // short of the cards: about 16 pt more on a 402 phone, scaled across
+        // 360/412, and 41 px more on the iPad 820 pillar.
         public const float UnlockGloveNudgePt = 4f;
+        public const float UnlockGlovePhoneExtraPt = 16f;
+        public const float UnlockGloveIpadExtraPx = 41f;
 
         public static float UnlockGloveNudgeX(float playW, float playH)
         {
             int k = TipPill.PointScale(playW, playH);
             if (k < 1) k = 1;
-            return UnlockGloveNudgePt * k;
+            if (!TipPill.PhoneField(playW, playH))
+                return (UnlockGloveNudgePt + UnlockGloveIpadExtraPx) * k;
+            float phone = playW / k;
+            float extra = UnlockGlovePhoneExtraPt * (phone / 402f);
+            return (UnlockGloveNudgePt + extra) * k;
+        }
+
+        // Phone unlock tip only. +6 pt lifts "Tap poker to bet." off the bottom
+        // safe inset. iPad keeps its current home.poker seat.
+        public const float UnlockTipLiftPt = 6f;
+
+        public static float UnlockTipLiftY(float playW, float playH)
+        {
+            if (!TipPill.PhoneField(playW, playH)) return 0f;
+            int k = TipPill.PointScale(playW, playH);
+            if (k < 1) k = 1;
+            return UnlockTipLiftPt * k;
         }
         // b118 (Brandon): the coins line's hand rides in from the LEFT at a height where neither the hand nor its
         // tap arc reaches the coin balance or the piggy above the poker button. Perch lift is how far the perch sits
@@ -6158,12 +6177,20 @@ namespace FlockFive
                 float pathBottom = PokerGlovePathBottom(aim.y, rowBottom, s);
                 if (button.yMax > pathBottom) pathBottom = button.yMax;
                 band.y = PokerTipBandY(pathBottom, band.height, minTop, safeBottom, gap);
-                return band;
+                return LiftUnlockPokerBand(band, w, h);
             }
             band.y = CoinsBannerY(w, h, safe, s, minTop, band.y);
             LiftOffMainButtons(ref band, w, h, safe, s, default, minTop);
             if (band.yMax > safeBottom) band.y = safeBottom - band.height;
             if (band.y < minTop) band.y = minTop;
+            return LiftUnlockPokerBand(band, w, h);
+        }
+
+        static Rect LiftUnlockPokerBand(Rect band, float playW, float playH)
+        {
+            if (!PokerUnlock.Fresh) return band;
+            float lift = UnlockTipLiftY(playW, playH);
+            if (lift > 0f) band.y -= lift;
             return band;
         }
 
