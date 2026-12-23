@@ -37,7 +37,7 @@ namespace FlockFive.Editor
                 Check("new request clears skip", !AdRetry.Skipped && AdRetry.CurrentLine == AdRetry.Line, "");
                 AdRetry.NoteFail("display failed: test");
                 AdRetry.Offer();
-                Check("real failure keeps 'try again' copy", !AdRetry.Skipped && AdRetry.CurrentLine == AdRetry.Line && AdRetry.CurrentLabel == "Retry", AdRetry.CurrentLine);
+                Check("real failure keeps unavailable copy", !AdRetry.Skipped && AdRetry.CurrentLine == AdRetry.Line && AdRetry.CurrentLabel == "Retry", AdRetry.CurrentLine);
                 AdRetry.NoteSkip();
                 AdRetry.NoteFail("stalled after show (timeout 45s)");
                 Check("failure after skip clears skip flag", !AdRetry.Skipped && AdRetry.Failures == 2, "failures=" + AdRetry.Failures);
