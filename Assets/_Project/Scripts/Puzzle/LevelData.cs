@@ -95,7 +95,32 @@ namespace FlockFive
             new Level { Number = 47, Id = "garden-47", Title = "Garden 47", Make = Garden47 },
             new Level { Number = 48, Id = "garden-48", Title = "Garden 48", Make = Garden48 },
             new Level { Number = 49, Id = "garden-49", Title = "Garden 49", Make = Garden49 },
-            new Level { Number = 50, Id = "garden-50", Title = "Garden 50", Make = Garden50 }
+            new Level { Number = 50, Id = "garden-50", Title = "Garden 50", Make = Garden50 },
+            new Level { Number = 51, Id = "garden-51", Title = "Garden 51", Make = Garden51 },
+            new Level { Number = 52, Id = "garden-52", Title = "Garden 52", Make = Garden52 },
+            new Level { Number = 53, Id = "garden-53", Title = "Garden 53", Make = Garden53 },
+            new Level { Number = 54, Id = "garden-54", Title = "Garden 54", Make = Garden54 },
+            new Level { Number = 55, Id = "garden-55", Title = "Garden 55", Make = Garden55 },
+            new Level { Number = 56, Id = "garden-56", Title = "Garden 56", Make = Garden56 },
+            new Level { Number = 57, Id = "garden-57", Title = "Garden 57", Make = Garden57 },
+            new Level { Number = 58, Id = "garden-58", Title = "Garden 58", Make = Garden58 },
+            new Level { Number = 59, Id = "garden-59", Title = "Garden 59", Make = Garden59 },
+            new Level { Number = 60, Id = "garden-60", Title = "Garden 60", Make = Garden60 },
+            new Level { Number = 61, Id = "garden-61", Title = "Garden 61", Make = Garden61 },
+            new Level { Number = 62, Id = "garden-62", Title = "Garden 62", Make = Garden62 },
+            new Level { Number = 63, Id = "garden-63", Title = "Garden 63", Make = Garden63 },
+            new Level { Number = 64, Id = "garden-64", Title = "Garden 64", Make = Garden64 },
+            new Level { Number = 65, Id = "garden-65", Title = "Garden 65", Make = Garden65 },
+            new Level { Number = 66, Id = "garden-66", Title = "Garden 66", Make = Garden66 },
+            new Level { Number = 67, Id = "garden-67", Title = "Garden 67", Make = Garden67 },
+            new Level { Number = 68, Id = "garden-68", Title = "Garden 68", Make = Garden68 },
+            new Level { Number = 69, Id = "garden-69", Title = "Garden 69", Make = Garden69 },
+            new Level { Number = 70, Id = "garden-70", Title = "Garden 70", Make = Garden70 },
+            new Level { Number = 71, Id = "garden-71", Title = "Garden 71", Make = Garden71 },
+            new Level { Number = 72, Id = "garden-72", Title = "Garden 72", Make = Garden72 },
+            new Level { Number = 73, Id = "garden-73", Title = "Garden 73", Make = Garden73 },
+            new Level { Number = 74, Id = "garden-74", Title = "Garden 74", Make = Garden74 },
+            new Level { Number = 75, Id = "garden-75", Title = "Garden 75", Make = Garden75 }
         };
 
         // Garden 38 (ostrich, no obstacles) is the ladder entry numbered 38.
