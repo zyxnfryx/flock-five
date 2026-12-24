@@ -37,7 +37,7 @@ namespace FlockFive
     // page read it; they do not keep a second copy of the numbers.
     public static class BadgerPolish
     {
-        public const int DesperateChanceAdd = 20;
+        public const int DesperateChanceAdd = 10;
         public const float DesperatePitch = 1.02f;
         public const float RiffPitch = BossBeat.PitchCap;
 
