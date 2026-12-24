@@ -108,8 +108,8 @@ namespace FlockFive.Editor
             }
             Check("rotation-gaps", gapBad == 0, "fixed grid 40+8k, +1 only off an ostrich garden");
             Check("rotation-explicit", list.Contains(40) && list.Contains(48) && list.Contains(56) && list.Contains(64)
-                && list.Contains(72) && list.Contains(80) && list.Contains(88) && list.Contains(96),
-                "40 48 56 64 72 80 88 96 (badger levels 56 and 96 stay)");
+                && list.Contains(72) && list.Contains(80) && !list.Contains(88) && list.Contains(89) && list.Contains(96),
+                "40 48 56 64 72 80 89 96 (88 replays the garden-38 ostrich, so that change slides to 89; badger levels 56 and 96 stay)");
 
             bool ostrichClean = !GardenSeason.IsChangeLevel(27) && !GardenSeason.IsChangeLevel(38) && GardenSeason.IsOstrichLevel(27)
                 && GardenSeason.IsOstrichLevel(38) && !GardenSeason.IsOstrichLevel(31) && !GardenSeason.IsOstrichLevel(32);
