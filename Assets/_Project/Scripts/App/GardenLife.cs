@@ -91,7 +91,7 @@ namespace FlockFive
         {
             if (_homeRoot == null) return;
             _homeRoot.gameObject.SetActive(false);
-            Object.Destroy(_homeRoot.gameObject);
+            Release(_homeRoot.gameObject);
             _homeRoot = null;
         }
 
@@ -237,7 +237,7 @@ namespace FlockFive
             var donorSr = donor.GetComponent<SpriteRenderer>();
             if (donorSr.sharedMaterial != null)
                 sheet.Mat = new Material(donorSr.sharedMaterial);
-            Destroy(donor);
+            Release(donor);
             if (sheet.Mat == null) return;
             sheet.Mat.mainTexture = spr.texture;
             sheet.Mat.SetVector(SpritePropsId, new Vector4(1f, 1f, -1f, 0f));
@@ -673,6 +673,13 @@ namespace FlockFive
             top = y + half + 0.4f;
         }
 
+        // EditMode Home -> garden transitions have no end-of-frame destroy pass.
+        static void Release(Object owned)
+        {
+            if (Application.isPlaying) Object.Destroy(owned);
+            else Object.DestroyImmediate(owned);
+        }
+
         void OnDestroy()
         {
             if (_sheets == null) return;
@@ -680,8 +687,8 @@ namespace FlockFive
             {
                 var sheet = _sheets[i];
                 if (sheet == null) continue;
-                if (sheet.Mesh != null) Destroy(sheet.Mesh);
-                if (sheet.Mat != null) Destroy(sheet.Mat);
+                if (sheet.Mesh != null) Release(sheet.Mesh);
+                if (sheet.Mat != null) Release(sheet.Mat);
             }
         }
     }
