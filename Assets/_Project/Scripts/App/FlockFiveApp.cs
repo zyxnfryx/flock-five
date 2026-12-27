@@ -6811,6 +6811,10 @@ namespace FlockFive
             }
             if (!_gardenScoring && _locked.Count > 0) yield break;
             _won = true;
+            // Checkpoint before any popup or finale can suspend the win. Keep the
+            // unpaid badger flag ahead of the unlock, and the coin reveal on home.
+            BadgerSave.SetIfDue(LevelData.DisplayNumber);
+            Purse.SaveGardenClear();
             _finaleHold = true;
             _busy = true;
             StopPests();
@@ -6866,12 +6870,6 @@ namespace FlockFive
             // the rewards popup closes and its coins land (TickPopupQueue).
             _postStagePending = true;
             _rewardTookDouble = false;
-            // Badger flag first, then the unlock, with no yield between: a kill must not
-            // unlock the next garden without the unpaid flag. DisplayNumber is still the
-            // cleared level (RememberClear does not move Index). No-op while the switch is off.
-            BadgerSave.SetIfDue(LevelData.DisplayNumber);
-            LevelData.RememberClear();
-            Purse.AwardClear();
             // Sparrow, hawk, and a plain clear all arrive here.
             // The homepage sign spends this clear and plays the coins.
             PlayClearReward();
