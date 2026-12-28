@@ -122,10 +122,11 @@ namespace FlockFive.Editor
             {
                 new[] { 402f, 874f, 62f, 34f },
                 new[] { 360f, 780f, 32f, 16f },
+                new[] { 390f, 844f, 47f, 34f },
                 new[] { 1206f, 2622f, 186f, 102f },
                 new[] { 820f, 1180f, 24f, 20f },
             };
-            var tags = new[] { "402", "360", "1206", "820" };
+            var tags = new[] { "402", "360", "390", "1206", "820" };
 
             var stat = BindingFlags.NonPublic | BindingFlags.Static;
             var pa = typeof(PhoneArea);
@@ -149,6 +150,12 @@ namespace FlockFive.Editor
                 var t = typeof(FlockFiveApp);
                 var inst = BindingFlags.NonPublic | BindingFlags.Instance;
                 var hudShaken = t.GetMethod("HudShaken", stat);
+                var giftClose = t.GetMethod("GiftCloseHit", stat);
+                t.GetField("_adHand", inst).SetValue(app, true);
+                var headline = (string)t.GetMethod("GiftHeadline", inst).Invoke(app, null);
+                Check("coached-extra-branch-plaque", !string.IsNullOrWhiteSpace(headline)
+                    && headline.IndexOf("branch", System.StringComparison.OrdinalIgnoreCase) >= 0, headline);
+                t.GetField("_adHand", inst).SetValue(app, false);
                 var restartGui = t.GetMethod("RestartGui", inst);
                 var gardenHudGui = t.GetMethod("GardenHudGui", inst);
                 var noteLeafTap = t.GetMethod("NoteLeafTap", inst);
@@ -176,6 +183,14 @@ namespace FlockFive.Editor
                     var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
                     CornerAnchor.HomeMark(home, PhoneArea.W, PhoneArea.H, out _, out var homeWord);
                     var restartWord = CornerAnchor.RestartWordRect(restart, PhoneArea.W, PhoneArea.H);
+
+                    var close = (Rect)giftClose.Invoke(null, null);
+                    var restartHit = CornerAnchor.CornerHit(restart, PhoneArea.W, PhoneArea.H, "Restart");
+                    FlockFiveApp.GiftOfferBoxes(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, out _, out _, out var preview);
+                    Check("gift-close-clear-restart-" + tags[i],
+                        close.width > 0f && close.height > 0f && !close.Overlaps(restartHit)
+                        && !preview.Overlaps(restartHit),
+                        "close " + close + " preview " + preview + " restart " + restartHit);
 
                     bool hitRestart = (bool)restartGui.Invoke(app, new object[] { restartWord.center });
                     bool missCenter = !(bool)restartGui.Invoke(app, new object[] { new Vector2(PhoneArea.W * 0.5f, PhoneArea.H * 0.5f) });

@@ -4197,7 +4197,7 @@ namespace FlockFive
                     // Stamp here. OnGUI may not have run yet. The same press
                     // stamped again from TakeGuiPointer is a no-op.
                     NotePointerEdges(offerRelease, PlayPointer.At);
-                    // The X lives inside Restart. Owning it here stops the press
+                    // Owning the X here stops the press
                     // from calling ActRestart before OnGUI. The release closes.
                     if (OverlayOwnsPress(PlayPointer.At, offerRelease))
                     {
@@ -23275,6 +23275,7 @@ namespace FlockFive
             var drawn = CornerCloseRect(DeviceFit.Ui(), TopHud());
             var hit = CloseTapRect(drawn);
             HudShaken(out var restart, out _);
+            restart = CornerAnchor.CornerHit(restart, PhoneArea.W, PhoneArea.H, "Restart");
             if (restart.width < 2f || !hit.Overlaps(restart)) return hit;
             float sz = Mathf.Max(36f, drawn.width);
             float x = drawn.xMax - sz;
@@ -23564,6 +23565,14 @@ namespace FlockFive
             StampOutlined(bodyR, body, title, fill, 0, bodyInk);
         }
 
+        string GiftHeadline()
+        {
+            if (AdRetry.Active && !_keepStreak) return AdRetry.CurrentLine;
+            if (_freezeOffer) return "No more moves, you're frozen!";
+            // The glove tip now sits below Watch, leaving the wood free for the reward.
+            return _adHand ? "+1 Extra Branch" : "Watch AD for an extra branch";
+        }
+
         void DrawGiftOffer(float s)
         {
             if (_gift == GiftFace.Wait)
@@ -23643,10 +23652,6 @@ namespace FlockFive
                 QuietFrameFlowers(card);
             }
 
-            // The Watch-ad tip owns this band. Leave the sign's own sentence off
-            // so the pill is not painted over "Watch AD for an extra branch".
-            if (!(_adHand && !_freezeOffer))
-            {
             var plate = new Rect(
                 card.x + card.width * 0.13f,
                 card.y + card.height * 0.22f,
@@ -23661,11 +23666,7 @@ namespace FlockFive
             GUI.DrawTexture(new Rect(plate.xMax - 5f * s, plate.y + 2f * s, 3f * s, plate.height - 4f * s), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            string head = AdRetry.Active && !_keepStreak
-                ? AdRetry.CurrentLine
-                : (_freezeOffer
-                    ? "No more moves, you're frozen!"
-                    : "Watch AD for an extra branch");
+            string head = GiftHeadline();
             // Inset past the screw bases so the gift headline never sits under a bulb.
             // The freeze sign has no bulbs, so its line uses that same inset on every side.
             float insetX = Mathf.Max(12f * s, plate.width * 0.08f);
@@ -23716,7 +23717,6 @@ namespace FlockFive
                 DrawIceCrystals(card, s, frostA);
             else
                 DrawGiftMarquee(plate, s, t, 1f, -1f, 0f, 10, 0.048f, false, 0.16f, 0f, card);
-            }
 
             if (_freezeOffer)
             {
@@ -24122,6 +24122,7 @@ namespace FlockFive
             float xSz = Mathf.Max(48f * s, 44f);
             closeX = new Rect(w - Mathf.Max(14f, w - safe.xMax + 8f) - xSz, TopHudBox(h, safe, 0f), xSz, xSz);
             CornerAnchor.Garden(w, h, safe, out _, out _, out _, out var restart, out _);
+            restart = CornerAnchor.CornerHit(restart, w, h, "Restart");
             if (restart.width > 2f && closeX.Overlaps(restart))
             {
                 float sz = Mathf.Max(36f, closeX.width);
