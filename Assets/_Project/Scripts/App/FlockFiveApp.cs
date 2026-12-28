@@ -9310,7 +9310,7 @@ namespace FlockFive
             PlaceFreeze(s, out _, out var retry, out var cont);
             float pad = 8f * s;
             var retryHit = new Rect(retry.x - pad, retry.y - pad * 0.35f, retry.width + pad * 2f, retry.height + pad * 0.7f);
-            return retryHit.Contains(play) || cont.Contains(play);
+            return retryHit.Contains(play) || (BonusBranches.ContinueOffered(_board, _bonusOn) && cont.Contains(play));
         }
 
         bool WaitCancelAt(Vector2 play)
@@ -23334,6 +23334,9 @@ namespace FlockFive
         // One ad request at a time: a second Watch/Retry tap mid-request is ignored.
         void StartWatchGift()
         {
+            // A stale freeze tap must not start an ad that cannot open a gift.
+            if (!_keepStreak && (_frozen || _freezeOffer) && !BonusBranches.ContinueOffered(_board, _bonusOn))
+                return;
             if (_watchGiftLive) return;
             _watchGiftLive = true;
             _watchStarts++;
@@ -23586,6 +23589,8 @@ namespace FlockFive
 
         string GiftHeadline()
         {
+            if (_freezeOffer && !BonusBranches.ContinueOffered(_board, _bonusOn))
+                return "No more moves! Tap Retry to try again";
             if (AdRetry.Active && !_keepStreak) return AdRetry.CurrentLine;
             if (_freezeOffer) return "No more moves, you're frozen!";
             // The glove tip now sits below Watch, leaving the wood free for the reward.
@@ -23740,7 +23745,8 @@ namespace FlockFive
             if (_freezeOffer)
             {
                 bool retryReady = retryU > 0.62f;
-                bool contReady = contU > 0.62f;
+                bool contLive = BonusBranches.ContinueOffered(_board, _bonusOn);
+                bool contReady = contLive && contU > 0.62f;
                 var retryDisc = FlowerDisc(retryRest, 0f);
                 float pad = 8f * s;
                 var retryHit = new Rect(retryDisc.x - pad, retryDisc.y - pad * 0.35f, retryDisc.width + pad * 2f, retryDisc.height + pad * 0.7f);
@@ -23761,7 +23767,7 @@ namespace FlockFive
                 if (!contHeld && contU >= 1f)
                     pulse = 1f + 0.028f * Mathf.Sin(t * 2.5f);
                 float contPop = PopupMotion.PopScale(contU) * pulse;
-                if (contPop > 0.04f)
+                if (contLive && contPop > 0.04f)
                     DrawFreezeWatch(cont, contHeld, s, contPop);
                 if (GuiPaint()) SparkleFx.DrawDrift(frostA);
                 if (retry)
