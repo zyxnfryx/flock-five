@@ -157,6 +157,7 @@ namespace FlockFive.Editor
             CheckRestartDoesNotArmLessonGuard(Check);
             CheckSameFrameLifts(Check);
             CheckDistinctReleaseIds(Check);
+            CheckGardenRestart(Check);
             CheckRestartAskAfterResume(Check);
             CheckReminderAfterReward(Check);
             Check("reminder-waits-for-reward",
@@ -2521,6 +2522,60 @@ namespace FlockFive.Editor
                 if (stamps >= 2 && !otherUp && !matched) return null;
                 return "stamps " + stamps + " otherUp " + otherUp + " matched " + matched;
             }, new[] { 820, 402 });
+        }
+
+        static void CheckGardenRestart(System.Action<string, bool, string> Check)
+        {
+            EachPhoneWidth(Check, "fresh-garden-restart", (app, t, flags) =>
+            {
+                t.GetField("_splash", flags).SetValue(app, false);
+                t.GetMethod("Restart", flags).Invoke(app, null);
+                return t.GetField("_restartAsk", flags).GetValue(app).ToString() == "None"
+                    && t.GetField("EditorSnapRound", flags).GetValue(app) != null
+                    ? null : "fresh garden should restart immediately";
+            }, new[] { 402 });
+
+            EachPhoneWidth(Check, "garden-restart", (app, t, flags) =>
+            {
+                t.GetField("_splash", flags).SetValue(app, false);
+                var board = (Board)t.GetField("_board", flags).GetValue(app);
+                var seed = board.Clone();
+                var ask = t.GetField("_restartAsk", flags);
+                var snap = t.GetField("EditorSnapRound", flags);
+                var restart = t.GetMethod("Restart", flags);
+                if (board.TryMove(0, 0, out _) || board.HasMoved) return "invalid move counted";
+                for (int i = 0; i < board.Branches.Count && !board.HasMoved; i++)
+                    for (int j = 0; j < board.Branches.Count && !board.HasMoved; j++)
+                        board.TryMove(i, j, out _);
+                if (!board.HasMoved || seed.HasMoved) return "expected one move and a fresh seed";
+
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain" || snap.GetValue(app) != null)
+                    return "first move did not protect the garden";
+                var answer = t.GetMethod("AnswerPlainRestart", flags);
+                answer.Invoke(app, new object[] { false });
+                if (ask.GetValue(app).ToString() != "None" || snap.GetValue(app) != null
+                    || t.GetField("_board", flags).GetValue(app) != board || !board.HasMoved)
+                    return "cancel changed the garden";
+                var gift = t.GetField("_gift", flags);
+                gift.SetValue(app, System.Enum.Parse(gift.FieldType, "Card"));
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain" || gift.GetValue(app).ToString() != "None")
+                    return "gift blocked confirmation";
+                answer.Invoke(app, new object[] { false });
+                if (gift.GetValue(app).ToString() != "Card") return "cancel lost gift";
+                Purse.SetStreak(2);
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Sure" || snap.GetValue(app) != null)
+                    return "streak warning lost priority";
+                ask.SetValue(app, System.Enum.ToObject(ask.FieldType, 0));
+                Purse.SetStreak(0);
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain") return "cancel lost move history";
+                answer.Invoke(app, new object[] { true });
+                return ask.GetValue(app).ToString() == "None" && snap.GetValue(app) != null
+                    ? null : "confirmed restart did not start the round";
+            }, new[] { 402 });
         }
 
         static void CheckRestartAskAfterResume(System.Action<string, bool, string> Check)

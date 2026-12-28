@@ -108,6 +108,7 @@ namespace FlockFive
         // reserved for them. They still count, so a win or a stuck check is not
         // decided while they are in the air.
         public readonly List<Bird> Displaced = new List<Bird>();
+        public bool HasMoved { get; private set; }
         public bool JustUnveiled;
         public bool BreezeOnCollect;
 
@@ -120,6 +121,7 @@ namespace FlockFive
             n.Ostrich = Ostrich != null ? Ostrich.Clone() : null;
             n.Queue.AddRange(Queue);
             n.Displaced.AddRange(Displaced);
+            n.HasMoved = HasMoved;
             n.BreezeOnCollect = BreezeOnCollect;
             return n;
         }
@@ -276,6 +278,7 @@ namespace FlockFive
                 b.Birds.Add(bird);
                 b.Shrouded.Add(false);
             }
+            HasMoved = true;
             JustUnveiled = a.RevealExposed() > 0;
             return true;
         }

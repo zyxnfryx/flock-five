@@ -32,8 +32,9 @@ namespace FlockFive
         bool _won;
         Board _seed;
         bool _keepStreak;
-        enum RestartAsk { None, Sure, Keep }
+        enum RestartAsk { None, Sure, Keep, Plain }
         RestartAsk _restartAsk;
+        GiftFace _restartGift;
         // Seconds into the kept-badge heal. Negative means the chip is still at risk.
         float _streakHealAge = -1f;
         int _restartSavedMul;
@@ -985,6 +986,32 @@ namespace FlockFive
                 Sfx.CardTap();
                 return;
             }
+            // Frozen Retry shares this entry. Its gift card already owns the choice.
+            if (!_freezeOffer && _board != null && _board.HasMoved)
+            {
+                // Top-bar Restart is live over a gift. Suspend its input until Cancel.
+                _restartGift = _gift;
+                _gift = GiftFace.None;
+                _restartAsk = RestartAsk.Plain;
+                Sfx.CardTap();
+                return;
+            }
+            StartRestartRound();
+        }
+
+        void AnswerPlainRestart(bool restart)
+        {
+            _restartAsk = RestartAsk.None;
+            if (restart) StartRestartRound();
+            else
+            {
+                _gift = _restartGift;
+                Sfx.CardTap();
+            }
+        }
+
+        void StartRestartRound()
+        {
 #if UNITY_EDITOR
             var round = SnapRound();
             EditorSnapRound = round;
@@ -12222,7 +12249,8 @@ namespace FlockFive
             if (_restartAsk == RestartAsk.None) return;
             ModalBlock.Paint(ModalBlock.Id.Restart, new Color(0.04f, 0.03f, 0.02f, 0.78f));
             float w = StandardPopupWidth(s);
-            bool sure = _restartAsk == RestartAsk.Sure;
+            bool plain = _restartAsk == RestartAsk.Plain;
+            bool sure = plain || _restartAsk == RestartAsk.Sure;
             float h = sure ? Mathf.Max(220f * s, w * 0.46f) : Mathf.Max(300f * s, w * 0.58f);
             float capH = PhoneArea.H * 0.62f;
             if (h > capH) h = capH;
@@ -12244,9 +12272,14 @@ namespace FlockFive
                 bool yes = HitPad(yesR, out bool yesHeld);
                 DrawPopupButton(noR, noHeld, PopupTint.Red);
                 DrawPopupButton(yesR, yesHeld, PopupTint.Green);
-                DrawPopupWord(noR, "No", st, s);
-                DrawPopupWord(yesR, "Yes", st, s);
-                DrawTipFamily(CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
+                DrawPopupWord(noR, plain ? "Cancel" : "No", st, s);
+                DrawPopupWord(yesR, plain ? "Restart" : "Yes", st, s);
+                DrawTipFamily(plain ? "Restart level?" : CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
+                if (plain)
+                {
+                    if (no || yes) AnswerPlainRestart(yes && !no);
+                    return;
+                }
                 if (no) { _restartAsk = RestartAsk.None; Sfx.CardTap(); return; }
                 if (yes)
                 {
