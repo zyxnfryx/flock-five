@@ -1131,6 +1131,7 @@ namespace FlockFive
             _lessonGuardUntil = 0f;
             SetAutoResolveSpeed(1f);
             RetireGardenMotion();
+            _turnGate.Reset();
             DismissStreakSign();
             // Board never opened: still one credit. A pay beat that already ran is a no-op.
             SettleUnshownStreakPay();
