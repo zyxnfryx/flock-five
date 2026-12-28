@@ -227,10 +227,10 @@ namespace FlockFive
             return All[index % All.Length];
         }
 
-        public static void RememberClear()
+        // Purse flushes this together with the earned reward. Keep Index on the cleared garden.
+        internal static void StageNextGarden()
         {
             UnityEngine.PlayerPrefs.SetInt(PrefNext, Index + 1);
-            UnityEngine.PlayerPrefs.Save();
         }
 
         const string PrefJoke = "flockfive.joke.v2.";
