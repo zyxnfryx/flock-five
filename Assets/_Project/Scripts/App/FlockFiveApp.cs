@@ -1004,6 +1004,21 @@ namespace FlockFive
             ShowSplash();
         }
 
+        // Retire ownership before destroying views. A late continuation must
+        // never unlock a new garden's branches, even at the same indices.
+        void RetireGardenMotion()
+        {
+            _motionGen++;
+            _locked.Clear();
+            _collecting = false;
+            _collectDepth = 0;
+            _wakeBranch = -1;
+            _solvedMerging = false;
+            _turnGate.Reset();
+            EndPest();
+            GardenFit.ClearBusy();
+        }
+
         void ShowSplash()
         {
             ClearSwallowedGlove();
@@ -1022,10 +1037,20 @@ namespace FlockFive
             CancelRewardGap();
             _gardenScoring = false;
             _gardenStampAt = -1f;
-            _collectDepth = 0;
-            _turnGate.Reset();
+            RetireGardenMotion();
             StopOstrichEntrance();
-            GardenFit.ClearBusy();
+            _restarting = false;
+            _coachReset = default;
+            _coachResetVerb = CoachResetVerb.None;
+            _coachResetWant = false;
+            _restartFrom = -1;
+            _holdRuleForLesson = false;
+            _coach = _adHand = _hiveLevelLive = false;
+            _gloveRouted = false;
+            ClearCaptionForWipe();
+            _restartAsk = RestartAsk.None;
+            _clearOffer = false;
+            _nextTap = _swallowTapsUntil = 0f;
             _leafIntro = false;
             PestSchedule.SetTutorialPause(false);
             NoteHiveIntroLeft();
@@ -1105,7 +1130,8 @@ namespace FlockFive
             _solvedMerging = false;
             _lessonGuardUntil = 0f;
             SetAutoResolveSpeed(1f);
-            GardenFit.ClearBusy();
+            RetireGardenMotion();
+            _turnGate.Reset();
             DismissStreakSign();
             // Board never opened: still one credit. A pay beat that already ran is a no-op.
             SettleUnshownStreakPay();
@@ -1121,12 +1147,7 @@ namespace FlockFive
             _comboUntil = -99f;
             SfxLibrary.CloseCombo();
             ClearComboShows();
-            _collecting = false;
-            _collectDepth = 0;
-            _turnGate.Reset();
             _gardenScoring = false;
-            EndPest();
-            _locked.Clear();
             _levelBees.Clear();
             _incomingHalo.Clear();
             _levelHive = false;
@@ -5501,17 +5522,14 @@ namespace FlockFive
                 if (ticket == 0) yield break; // a move is already resolving: no banking
                 _turnTicket = ticket;
             }
-            // Commit the birds before the first wait. One step of this routine
-            // has already landed the hop; what it yields is only the flight.
-            var core = DoMoveCore(from, to);
+            // Commit before the first wait. Disposing this outer iterator must
+            // also unwind the core's branch locks before releasing the turn.
             try
             {
-                if (core.MoveNext())
-                {
-                    yield return core.Current;
+                var core = DoMoveCore(from, to);
+                using (core as System.IDisposable)
                     while (core.MoveNext())
                         yield return core.Current;
-                }
             }
             finally { if (ticket != 0) _turnGate.End(ticket); }
         }
@@ -5538,16 +5556,33 @@ namespace FlockFive
 
             int fromCount = _board.Branches[from].Count;
             int toCount = _board.Branches[to].Count;
-            int wanted = _board.Branches[from].TipRun();
             var hopCol = _board.Branches[from].Tip.Value.Color;
+            if (!_board.TryMove(from, to, out run)) yield break;
             Lock(from);
             Lock(to);
-            ArmPests();
-            _board.TryMove(from, to, out run);
-            yield return Hop(from, to, run, fromCount, toCount, hopCol);
+            bool landed = false;
+            try
+            {
+                ArmPests();
+                // Step the visual here so a failed frame unwinds the lock owner.
+                var hop = Hop(from, to, run, fromCount, toCount, hopCol);
+                while (hop.MoveNext()) yield return hop.Current;
+                landed = true;
+            }
+            finally
+            {
+                if (gen == _motionGen)
+                {
+                    Unlock(from);
+                    Unlock(to);
+                    if (!landed)
+                    {
+                        if (_locked.Count == 0) _cueFreeze = false;
+                        SyncAll(); // TryMove already committed the seats.
+                    }
+                }
+            }
             if (gen != _motionGen) yield break;
-            Unlock(from);
-            Unlock(to);
             if (_board != null && _board.Ostrich != null && _board.Ostrich.Alive)
             {
                 // The views catch up to the hop, then the ostrich's pecks are played, not teleported.
@@ -5678,12 +5713,16 @@ namespace FlockFive
             while (t < dur)
             {
                 if (gen != _motionGen) yield break;
-                t += ParadeStep();
+                float step = ParadeStep();
+                if (step <= 0f && !GamePause.Paused && !AdPause.Active)
+                    step = AdPause.UnscaledDelta;
+                t += step;
                 float u = Mathf.SmoothStep(0f, 1f, t / dur);
                 for (int i = 0; i < run; i++)
                 {
                     var p = Vector3.Lerp(starts[i], ends[i], u);
                     p.y += Mathf.Sin(u * Mathf.PI) * 2.45f;
+                    if (movers[i] == null) yield break;
                     movers[i].transform.position = p;
                 }
                 yield return null;
@@ -5877,7 +5916,7 @@ namespace FlockFive
                     float lead = 0f;
                     while (lead < FeederArrivalFx.SetLead)
                     {
-                        if (gen != _motionGen) break;
+                        if (gen != _motionGen) yield break;
                         if (!GamePause.Paused) lead += Time.deltaTime;
                         yield return null;
                     }
@@ -5887,34 +5926,15 @@ namespace FlockFive
                 if (feeder != null)
                     yield return RetireFeeder(feeder, slot, gen);
             }
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                if (pest) EndPest();
-                _wakeBranch = -1;
-                yield break;
-            }
+            if (gen != _motionGen) yield break;
             bool pestScored = _pestClearScored;
             if (pest && !pestScored)
                 yield return FinishPest(view, birds, n, branch, vsHawk, gen);
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                if (pest) EndPest();
-                _wakeBranch = -1;
-                yield break;
-            }
+            if (gen != _motionGen) yield break;
             if (_wakeBranch >= 0 && !_gardenScoring)
                 yield return WakeRow(_wakeBranch, gen);
+            if (gen != _motionGen) yield break;
             _wakeBranch = -1;
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                yield break;
-            }
             Unlock(branch);
             EndCollect();
             if (pest) EndPest();
@@ -6532,7 +6552,7 @@ namespace FlockFive
             }
             AdLog.Add("solved board: auto-join " + run + " " + col + " limb " + from + " -> " + to);
             yield return Hop(from, to, run, fromCount, toCount, col);
-            if (gen != _motionGen) { _solvedMerging = false; yield break; }
+            if (gen != _motionGen) yield break;
             Unlock(from);
             Unlock(to);
             SyncAll();
@@ -7255,13 +7275,12 @@ namespace FlockFive
                 TickCoachReset(true, false);
                 yield break;
             }
-            _motionGen++;
+            RetireGardenMotion();
+            int gen = _motionGen;
             _restarting = true;
             StopOstrichEntrance();
             if (_garden.Ostrich != null) _garden.Ostrich.BeginEntrance();
-            _solvedMerging = false;
             SetAutoResolveSpeed(1f);
-            GardenFit.ClearBusy();
             // Cut the caption and glove this frame, before the flock moves.
             TickCoachReset(true, false);
             _busy = true;
@@ -7291,19 +7310,17 @@ namespace FlockFive
             _comboUntil = -99f;
             SfxLibrary.CloseCombo();
             ClearComboShows();
-            _collecting = false;
-            _collectDepth = 0;
             _gardenScoring = false;
             _won = false;
-            EndPest();
-            _locked.Clear();
             HaltBreaks();
             // Own every visible bird before any yield, including ones already in the air
             // and silhouettes under bees or leaves, so a limb break or hop cannot hide them.
             var flock = ClaimFlock();
             if (_garden.Ice != null)
                 yield return _garden.Ice.Shatter(_garden.Root);
+            if (gen != _motionGen) yield break;
             yield return FlyOffAll(flock);
+            if (gen != _motionGen) yield break;
             if (_seed != null) _board = _seed.Clone();
             ResetHopTrail();
             PestReset.Apply(_board);
@@ -7327,8 +7344,10 @@ namespace FlockFive
             // board. Drain it here so SnapBirdsHome moves the flock offscreen
             // before anything renders. The veil stays as a backstop.
             var fit = GardenFit.Tween(_garden, _board, true);
-            while (fit.MoveNext()) yield return fit.Current;
+            while (gen == _motionGen && fit.MoveNext()) yield return fit.Current;
+            if (gen != _motionGen) yield break;
             yield return SnapBirdsHome();
+            if (gen != _motionGen) yield break;
             VeilBoard(false);
             HoldDecor(false);
             Conserve("restart");

@@ -142,6 +142,9 @@ namespace FlockFive.Editor
             Gate("CheckRestartRecue", () => CheckRestartRecue(Check));
             Gate("CheckRestartActRound", () => CheckRestartActRound(Check));
             Gate("CheckHudSameFrameHop", () => CheckHudSameFrameHop(Check));
+            Gate("InterruptedHop", () => CheckInterruptedHop(Check, false));
+            Gate("HomeDuringHop", () => CheckInterruptedHop(Check, true));
+            Gate("HomeWithStaleDialog", () => CheckInterruptedHop(Check, true, true));
             Gate("CheckHomeThenSameFrameHop", () => CheckHomeThenSameFrameHop(Check));
             Gate("CheckTouchMouseUp", () => CheckTouchMouseUp(Check));
             Gate("CheckAdHandOffer", () => CheckAdHandOffer(Check));
@@ -5330,6 +5333,102 @@ namespace FlockFive.Editor
                 if (had) PlayerPrefs.SetInt(key, keep);
                 else PlayerPrefs.DeleteKey(key);
                 UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        static void CheckInterruptedHop(System.Action<string, bool, string> check, bool home, bool staleDialog = false)
+        {
+            var host = new GameObject("interrupted-hop");
+            var t = typeof(FlockFiveApp);
+            float resume = ResumeUntil();
+            var taken = EditorField("_homeTapTaken").GetValue(null);
+            var warm = EditorField("_warmCoverOff");
+            var cover = warm.GetValue(null);
+            bool shot = FlockFiveApp.EditorShotLive;
+            const string next = "flockfive.next";
+            bool saved = PlayerPrefs.HasKey(next);
+            int level = PlayerPrefs.GetInt(next);
+            try
+            {
+                FlockFiveApp.EditorShotLive = true;
+                warm.SetValue(null, true);
+                PlayerPrefs.SetInt(next, 0);
+                var app = host.AddComponent<FlockFiveApp>();
+                EditorField("_dailyShotQuiet").SetValue(app, true);
+                var board = LevelData.Open(0);
+                if (!FlockFiveApp.Level1First(board, i => false, i => false, out int from, out int to))
+                    throw new System.Exception("Missing Garden 1 move");
+                var views = new BranchView[board.Branches.Count];
+                foreach (int i in new[] { from, to })
+                {
+                    var limb = new GameObject("limb");
+                    limb.transform.SetParent(host.transform);
+                    views[i] = Limb(limb, i, Vector3.right * i);
+                }
+                var garden = new WorldBuilder.Garden { Branches = views, Root = host.transform };
+                EditorField("_garden").SetValue(app, garden);
+                EditorField("_board").SetValue(app, board);
+                EditorField("_splash").SetValue(app, false);
+                EditorField("_coach").SetValue(app, true);
+                var locks = (System.Collections.Generic.HashSet<int>)EditorField("_locked").GetValue(app);
+                var move = Method(t, "DoMove", typeof(int), typeof(int));
+                System.Collections.IEnumerator Start(int dest) =>
+                    (System.Collections.IEnumerator)move.Invoke(app, new object[] { from, dest });
+                check("invalid-hop", !Start(from).MoveNext() && locks.Count == 0, "same branch");
+                var bird = views[from].Birds[board.Branches[from].Count - 1];
+                var live = Start(to);
+                bool started = live.MoveNext();
+                if (live.Current is System.Collections.IEnumerator hop) hop.MoveNext();
+                check("in-flight", started && locks.Contains(from) && locks.Contains(to)
+                    && bird.transform.parent == host.transform, "detached and owned");
+                EditorField("_cueFreeze").SetValue(app, true);
+                if (!home)
+                {
+                    ((System.IDisposable)live).Dispose();
+                    check("interrupted-hop", locks.Count == 0 && bird.transform.parent == views[from].transform
+                        && !bird.enabled && !(bool)EditorField("_cueFreeze").GetValue(app), "released and reseated");
+                    return;
+                }
+
+                // Keep the fixture alive for a late coroutine tick after re-entry.
+                garden.Root = null;
+                EditorField("_garden").SetValue(app, garden);
+                if (staleDialog)
+                {
+                    EditorField("_collecting").SetValue(app, true);
+                    EditorField("_collectDepth").SetValue(app, 1);
+                    var ask = EditorField("_restartAsk");
+                    ask.SetValue(app, System.Enum.Parse(ask.FieldType, "Sure"));
+                }
+                Method(t, "ShowSplash").Invoke(app, null);
+                check("home-retires-flight", locks.Count == 0 && !(bool)EditorField("_collecting").GetValue(app)
+                    && !(bool)EditorField("_cueFreeze").GetValue(app), "no garden locks");
+                // A fresh Home frame with no unrelated resume or payout hold.
+                SetResumeUntil(float.NegativeInfinity);
+                EditorField("_homeTapTaken").SetValue(null, false);
+                EditorField("_streakSlide").SetValue(app, -1f);
+                var hit = SplashPress.LayoutLevel(360, 780, new Rect(0, 0, 360, 780));
+                bool allow = (bool)Method(t, "LevelCanTakeTap", typeof(Rect)).Invoke(app, new object[] { hit.Rect });
+                var tap = new SplashPress.Sample { TouchId = staleDialog ? 74 : 73, Phase = SplashPress.Phase.Tap, Pos = hit.Rect.center };
+                var presses = (SplashPress.Gesture[])EditorField("_homePress").GetValue(app);
+                var view = presses[(int)SplashPress.Id.Level].Apply(hit, !allow, new[] { tap }, true, true, Time.frameCount + 1);
+                bool played = view.Launch && (bool)Method(t, "PressLevelButton").Invoke(app, null);
+                check("first-level-press", played && !(bool)EditorField("_splash").GetValue(app)
+                    && LevelData.Index == 0 && EditorField("_board").GetValue(app) is Board fresh
+                    && fresh != board, "fresh Garden 1");
+                locks.Add(from);
+                check("stale-hop", !live.MoveNext() && locks.Contains(from), "new owner retained");
+            }
+            finally
+            {
+                LevelCurtain.Clear();
+                if (saved) PlayerPrefs.SetInt(next, level);
+                else PlayerPrefs.DeleteKey(next);
+                SetResumeUntil(resume);
+                EditorField("_homeTapTaken").SetValue(null, taken);
+                warm.SetValue(null, cover);
+                FlockFiveApp.EditorShotLive = shot;
+                UnityEngine.Object.DestroyImmediate(host);
             }
         }
 
