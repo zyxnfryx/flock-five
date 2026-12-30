@@ -8047,7 +8047,7 @@ namespace FlockFive
                     var v = _garden.Branches[b];
                     if (v == null || !v.gameObject.activeInHierarchy) continue;
                     if (_board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                    if (!OstrichTurn.Tappable(_board, v.Index)) continue;
+                    if (!(OstrichTurn.Tappable(_board, v.Index) || _board.IsSleeping(v.Index))) continue;
                     for (int s = 0; s < BranchState.Cap; s++)
                     {
                         if (v.Birds[s] == null || !v.Birds[s].enabled) continue;
@@ -8066,7 +8066,7 @@ namespace FlockFive
                 var v = _garden.Branches[i];
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
                 var st = _board.Branches[v.Index];
-                if (st.Broken || st.AdLocked || !OstrichTurn.Tappable(_board, v.Index)) continue;
+                if (st.Broken || st.AdLocked || !(OstrichTurn.Tappable(_board, v.Index) || _board.IsSleeping(v.Index))) continue;
                 float reach = st.Empty && sending ? 3.45f : pad;
                 float d = v.NearestPadSqr(world);
                 if (d < reach * reach && d < best) { best = d; idx = v.Index; }
@@ -8076,7 +8076,7 @@ namespace FlockFive
             {
                 var v = overlap[i].GetComponentInParent<BranchView>();
                 if (v == null || _board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                if (!OstrichTurn.Tappable(_board, v.Index)) continue;
+                if (!(OstrichTurn.Tappable(_board, v.Index) || _board.IsSleeping(v.Index))) continue;
                 float d = v.NearestPadSqr(world);
                 if (d < best) { best = d; idx = v.Index; }
             }
@@ -9518,6 +9518,25 @@ namespace FlockFive
             return default;
         }
 
+
+        void AddFeederWaitObstacles(List<Rect> blocks)
+        {
+            if (_garden.Cam == null || _garden.Branches == null) return;
+            foreach (var row in _garden.Branches)
+            {
+                if (row == null || !row.gameObject.activeInHierarchy || row.Birds == null) continue;
+                foreach (var bird in row.Birds)
+                {
+                    if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                    var lo = _garden.Cam.WorldToScreenPoint(bird.bounds.min);
+                    var hi = _garden.Cam.WorldToScreenPoint(bird.bounds.max);
+                    float yMin = PhoneArea.H - hi.y;
+                    float yMax = PhoneArea.H - lo.y;
+                    blocks.Add(Rect.MinMaxRect(Mathf.Min(lo.x, hi.x), Mathf.Min(yMin, yMax), Mathf.Max(lo.x, hi.x), Mathf.Max(yMin, yMax)));
+                }
+            }
+        }
+
         void DrawFeederWaits()
         {
             if (Event.current == null || Event.current.type != EventType.Repaint || _restarting
@@ -9540,6 +9559,7 @@ namespace FlockFive
                         _waitBlocks.Add(_tutorPlate);
                     if (_bannerLastFrame >= Time.frameCount - 1) _waitBlocks.Add(_bannerLast);
                 }
+                AddFeederWaitObstacles(_waitBlocks);
                 if (_waitStyle == null) _waitStyle = CoachCaptionStyle();
                 _waitStyle.fontSize = Mathf.RoundToInt(13f * s);
                 _waitText.text = row.WaitReason;

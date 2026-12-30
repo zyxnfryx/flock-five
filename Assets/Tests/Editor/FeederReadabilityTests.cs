@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -9,6 +10,103 @@ namespace FlockFive.Editor
     public class FeederReadabilityTests
     {
         const string Scripts = "Assets/_Project/Scripts/";
+        const BindingFlags Instance = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        static WorldBuilder.Garden SleepingGarden(GameObject root, out FlockFiveApp app)
+        {
+            var board = LevelData.Open(0);
+            Assert.IsTrue(board.TryMove(4, 6, out _));
+            Assert.IsTrue(board.TryMove(4, 3, out _));
+            Assert.IsTrue(board.IsSleeping(3));
+            var garden = new WorldBuilder.Garden {
+                Cam = new GameObject("Camera").AddComponent<Camera>(),
+                Branches = new BranchView[board.Branches.Count]
+            };
+            garden.Cam.transform.SetParent(root.transform);
+            garden.Cam.orthographic = true;
+            garden.Cam.orthographicSize = WorldBuilder.CamOrtho;
+            garden.Cam.aspect = WorldBuilder.PortraitAspect;
+            garden.Cam.transform.position = new Vector3(0, WorldBuilder.CamRestY, -10);
+            var spots = new List<GardenFit.Spot>();
+            GardenFit.Collect(board, garden.Cam, spots);
+            foreach (var spot in spots)
+            {
+                int i = spot.Index;
+                if (board.Branches[i].IsBonus) continue;
+                var row = WorldBuilder.MakePlain(i, spot.Column == 1, root.transform);
+                row.Fit(spot.Pos, spot.Scale);
+                row.Sync(board.Branches[i], board.IsSleeping(i));
+                garden.Branches[i] = row;
+            }
+            app = root.AddComponent<FlockFiveApp>();
+            typeof(FlockFiveApp).GetField("_board", Instance).SetValue(app, board);
+            typeof(FlockFiveApp).GetField("_garden", Instance).SetValue(app, garden);
+            return garden;
+        }
+
+        [TestCase(-1)]
+        [TestCase(0)]
+        public void GardenOneSleepingTapReplaysWithoutStealingNeighborHits(int selected)
+        {
+            var root = new GameObject("Garden 1");
+            int previous = LevelData.Index;
+            try
+            {
+                var rows = SleepingGarden(root, out var app).Branches;
+                var selection = typeof(FlockFiveApp).GetField("_sel", Instance);
+                selection.SetValue(app, selected);
+                var hit = typeof(FlockFiveApp).GetMethod("HitBranch", Instance);
+                Vector2 BirdAt(int i) => rows[i].Birds[0].transform.position;
+                foreach (int i in new[] { 1, 5, 3 })
+                    Assert.AreEqual(i, hit.Invoke(app, new object[] { BirdAt(i) }), "branch " + i);
+                var row = rows[3];
+                row.ClearFeederWait();
+                typeof(FlockFiveApp).GetMethod("HandleTap", Instance).Invoke(app, new object[] { BirdAt(3) });
+                Assert.AreEqual(selected, selection.GetValue(app));
+                float now = AdPause.Unscaled;
+                Assert.AreEqual("No purple feeder yet. Fill a feeder.", row.WaitReason);
+                Assert.AreEqual(1f, row.WaitAlpha(now));
+                Assert.Greater(row.WaitAlpha(now + 1.60f), 0f);
+                Assert.AreEqual(0f, row.WaitAlpha(now + 1.70f));
+            }
+            finally { Object.DestroyImmediate(root); LevelData.Open(previous); }
+        }
+
+        [Test]
+        public void GardenOneWaitClearsNeighboringBirds()
+        {
+            var root = new GameObject("Garden 1 label");
+            int previous = LevelData.Index;
+            try
+            {
+                var garden = SleepingGarden(root, out var app);
+                var cam = garden.Cam;
+                cam.pixelRect = new Rect(0, 0, 360, 640);
+                var blocks = new List<Rect>();
+                typeof(FlockFiveApp).GetMethod("AddFeederWaitObstacles", Instance)?.Invoke(app, new object[] { blocks });
+                var field = new Rect(6, PhoneArea.H - 560, 348, 510);
+                var seat = cam.WorldToScreenPoint(garden.Branches[3].SeatWorld(2));
+                var anchor = new Vector2(seat.x, PhoneArea.H - seat.y + 5);
+                var style = FlockFiveApp.CoachCaptionStyle();
+                style.fontSize = 13;
+                var ink = style.CalcSize(new GUIContent("No purple feeder yet. Fill a feeder."));
+                var box = FlockFiveApp.FeederWaitRect(anchor, ink, 1, field, blocks);
+                Assert.Greater(box.width, ink.x);
+                foreach (var row in garden.Branches)
+                {
+                    if (row == null) continue;
+                    foreach (var bird in row.Birds)
+                    {
+                        if (!bird.enabled) continue;
+                        var lo = cam.WorldToScreenPoint(bird.bounds.min);
+                        var hi = cam.WorldToScreenPoint(bird.bounds.max);
+                        var bounds = Rect.MinMaxRect(lo.x, PhoneArea.H - hi.y, hi.x, PhoneArea.H - lo.y);
+                        Assert.IsFalse(box.Overlaps(bounds), $"branch {row.Index} {bounds}, label {box}");
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(root); LevelData.Open(previous); }
+        }
 
         [Test]
         public void FifthBirdWaitsOnTheBranchUntilItsColorIsLive()
@@ -65,7 +163,7 @@ namespace FlockFive.Editor
                 {
                     row.ShowFeederWait(BirdColor.Peach);
                     float now = AdPause.Unscaled;
-                    Assert.AreEqual("No orange feeder yet", row.WaitReason);
+                    Assert.AreEqual("No orange feeder yet. Fill a feeder.", row.WaitReason);
                     Assert.AreEqual(1f, row.WaitAlpha(now));
                     Assert.AreEqual(1f, row.WaitAlpha(now + 1f));
                     Assert.AreEqual(0f, row.WaitAlpha(now + 1.95f));
@@ -202,7 +300,7 @@ namespace FlockFive.Editor
             var field = FlockFiveApp.FeederWaitField(h, safe, s, left, right);
             var style = FlockFiveApp.CoachCaptionStyle();
             style.fontSize = Mathf.RoundToInt(13f * s);
-            foreach (string line in new[] { "No orange feeder yet", "No purple feeder yet", "Feeder busy" })
+            foreach (string line in new[] { "No orange feeder yet", "No purple feeder yet", "Feeder busy", "No purple feeder yet. Fill a feeder." })
             {
                 var blocks = new List<Rect> { hive, new Rect(0, h - 150 * s, w, 110 * s),
                     new Rect(w * 0.2f, h * 0.4f, w * 0.6f, h * 0.2f) };
