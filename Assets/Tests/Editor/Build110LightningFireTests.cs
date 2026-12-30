@@ -336,6 +336,12 @@ namespace FlockFive.Editor
                     Check("fire-lesson-clear-" + winW + "x" + winH, clear && aimIn,
                         "caption " + caption + " struck " + struck + " scorch " + scorch
                         + " aim " + aimGui + " clear=" + clear + " aimIn=" + aimIn);
+                    var arrow = FlockFiveApp.FireLessonArrowRect(fieldW, fieldH, safe, aimGui, scorch.yMin);
+                    var text = new Rect(caption.x + 20f, caption.y + 8f, Mathf.Max(8f, caption.width - 40f), Mathf.Max(8f, caption.height - 16f));
+                    bool arrowClear = arrow.width > 8f && arrow.height > 12f
+                        && !arrow.Overlaps(text) && arrow.yMax <= scorch.yMin - 3f;
+                    Check("fire-arrow-clear-of-caption-" + winW + "x" + winH, arrowClear,
+                        "arrow " + arrow + " text " + text + " scorchTop " + scorch.yMin.ToString("0.0"));
                 }
             }
             finally

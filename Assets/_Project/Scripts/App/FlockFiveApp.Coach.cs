@@ -3879,8 +3879,12 @@ namespace FlockFive
         // Half width of the solid shape at 'down' px below the flat top (0 = top edge). Straight sides to the shoulder,
         // then a straight taper to a point at CoachArrowHeight. 0 outside the shape.
         public static float CoachArrowHalfWidth(float down, float k)
+            => CoachArrowHalfWidth(down, k, CoachArrowHeight * k);
+
+        public static float CoachArrowHalfWidth(float down, float k, float h)
         {
-            float h = CoachArrowHeight * k, sh = CoachArrowShoulder * k, hw = CoachArrowWidth * k * 0.5f;
+            float scale = h / Mathf.Max(0.0001f, CoachArrowHeight);
+            float sh = CoachArrowShoulder * scale, hw = CoachArrowWidth * scale * 0.5f;
             if (down < 0f || down > h) return 0f;
             if (down <= sh) return hw;
             return hw * (h - down) / Mathf.Max(0.0001f, h - sh);
@@ -3903,25 +3907,41 @@ namespace FlockFive
             float k = Mathf.Clamp(s, 1f, 2f);
             float bob = CoachArrowBobOffset(AdPause.Unscaled, k);
             var tip = new Vector2(target.center.x, target.y + Mathf.Min(target.height * 0.35f, 60f * k) + bob);
+            float h = CoachArrowHeight * k;
+            if (_pestCue == PestCueFire && _fireArrowH > 1f)
+            {
+                tip = _fireArrowTip;
+                tip.y += bob;
+                h = _fireArrowH;
+                float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+                float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+                var plate = FireLessonPlate(fieldW, fieldH, PhoneArea.Safe);
+                var scorch = BurnMark.GuiRect(fieldW, fieldH, _fireAim);
+                float scorchTop = scorch.height > 2f ? scorch.yMin : tip.y + 8f;
+                if (tip.y > scorchTop - 4f) tip.y = scorchTop - 4f;
+                if (tip.y - h < plate.yMax + 2f) tip.y = plate.yMax + 2f + h;
+            }
             var prevC = GUI.color;
             float rim = 2.5f * k;
             GUI.color = new Color(0.10f, 0.06f, 0.02f, 0.92f);
-            CoachArrowFill(tip, k, rim);
+            CoachArrowFill(tip, k, rim, h);
             GUI.color = new Color(1f, 0.86f, 0.30f, 1f);
-            CoachArrowFill(tip, k, 0f);
+            CoachArrowFill(tip, k, 0f, h);
             GUI.color = prevC;
         }
 
         // Solid fill as stacked 1 px strips (OnGUI has no triangles); grow pads the outline pass on every side.
         static void CoachArrowFill(Vector2 tip, float k, float grow)
+            => CoachArrowFill(tip, k, grow, CoachArrowHeight * k);
+
+        static void CoachArrowFill(Vector2 tip, float k, float grow, float h)
         {
-            float h = CoachArrowHeight * k;
             float top = tip.y - h;
             int rows = Mathf.CeilToInt(h + grow * 2f);
             for (int i = 0; i < rows; i++)
             {
                 float down = i - grow;
-                float hw = CoachArrowHalfWidth(Mathf.Clamp(down + 0.5f, 0f, h), k) + grow;
+                float hw = CoachArrowHalfWidth(Mathf.Clamp(down + 0.5f, 0f, h), k, h) + grow;
                 if (hw <= 0f) continue;
                 GUI.DrawTexture(new Rect(tip.x - hw, top + down, hw * 2f, 1.25f), Texture2D.whiteTexture);
             }
@@ -8890,6 +8910,9 @@ namespace FlockFive
                 DrawRestGlove(s);
             DrawCoachGlove(s);
             DrawFireArrow(s);
+            // Caption plate and words paint after the arrow so the lesson text stays readable.
+            if (_pestCue == PestCueFire && CaptionLayout.IsFireLine(_cueLine))
+                DrawTipFamily(_cueLine, EaseOutCubic(_coachFade), "coach.line");
         }
 
         // Move a caption off a dialog. Above, then below, then a thin strip in the free gap.
@@ -11896,6 +11919,8 @@ namespace FlockFive
 
         Vector2 _fireArrowGui;
         bool _fireArrowOn;
+        Vector2 _fireArrowTip;
+        float _fireArrowH;
 
         // Painted with the tutorial overlay. CoachArrowAt tips the arrow at 35% of the
         // box height, so the box is seated to land that tip on the burned limb's center.
@@ -11906,7 +11931,38 @@ namespace FlockFive
             float h = 100f * k;
             float tipDrop = Mathf.Min(h * 0.35f, 60f * k);
             var target = new Rect(_fireArrowGui.x - 40f * k, _fireArrowGui.y - tipDrop, 80f * k, h);
+            float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            var plate = FireLessonPlate(fieldW, fieldH, PhoneArea.Safe);
+            var scorch = BurnMark.GuiRect(fieldW, fieldH, _fireAim);
+            float scorchTop = scorch.height > 2f ? scorch.yMin : _fireArrowGui.y - 6f;
+            FireLessonArrowPose(fieldW, fieldH, plate, _fireArrowGui, scorchTop, k, out _fireArrowTip, out _fireArrowH);
             CoachArrowAt(target, s);
+        }
+
+        // Tip stops short of the scorch. Height shrinks so the full arrow stays below the plate.
+        public static void FireLessonArrowPose(float fieldW, float fieldH, Rect plate, Vector2 scorchCenter, float scorchTop, float k, out Vector2 tip, out float height)
+        {
+            if (k < 1f) k = 1f;
+            float topMin = plate.yMax + 3f;
+            float botMax = scorchTop - 4f;
+            float span = Mathf.Max(16f, botMax - topMin);
+            float bob = Mathf.Min(CoachArrowBobAmp * k, span * 0.12f);
+            height = Mathf.Min(CoachArrowHeight * k, Mathf.Max(16f, span - bob * 2f));
+            tip = new Vector2(scorchCenter.x, botMax - bob);
+        }
+
+        public static Rect FireLessonArrowRect(float fieldW, float fieldH, Rect safe, Vector2 scorchCenter, float scorchTop)
+        {
+            var plate = FireLessonPlate(fieldW, fieldH, safe);
+            float k = Mathf.Clamp(DeviceFit.Ui(fieldW, fieldH), 1f, 2f);
+            FireLessonArrowPose(fieldW, fieldH, plate, scorchCenter, scorchTop, k, out var tip, out float h);
+            float span = Mathf.Max(16f, (scorchTop - 4f) - (plate.yMax + 3f));
+            float bob = Mathf.Min(CoachArrowBobAmp * k, span * 0.12f);
+            float hw = CoachArrowWidth * (h / CoachArrowHeight) * 0.5f + 3f;
+            float top = tip.y - bob - h;
+            float bot = tip.y + bob;
+            return new Rect(tip.x - hw, top, hw * 2f, bot - top);
         }
 
         // Fire lesson only. Other pest cues keep the shared halo.
