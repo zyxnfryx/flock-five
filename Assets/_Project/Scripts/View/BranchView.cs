@@ -40,12 +40,25 @@ namespace FlockFive
         float _waitUntil;
         public string WaitReason { get; private set; }
 
+        public static string ColorDisplayName(BirdColor color)
+        {
+            switch (color)
+            {
+                case BirdColor.Ruby: return "red";
+                case BirdColor.Gold: return "gold";
+                case BirdColor.Teal: return "teal";
+                case BirdColor.Violet: return "purple";
+                case BirdColor.Peach: return "orange";
+                default: throw new System.ArgumentOutOfRangeException(nameof(color));
+            }
+        }
+
         // Independent of the one-time lesson. Its clock keeps running even
         // when the first nap caption is waiting for a tap.
         public void ShowFeederWait(BirdColor? missing)
         {
             WaitReason = missing.HasValue
-                ? "No " + missing.Value.ToString().ToLowerInvariant() + " feeder yet"
+                ? "No " + ColorDisplayName(missing.Value) + " feeder yet"
                 : "Feeder busy";
             _waitUntil = AdPause.Unscaled + 1.65f;
         }

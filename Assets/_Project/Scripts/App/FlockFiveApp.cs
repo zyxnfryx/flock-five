@@ -9441,6 +9441,48 @@ namespace FlockFive
         GUIStyle _waitStyle;
         readonly GUIContent _waitText = new GUIContent();
         readonly List<Rect> _waitBlocks = new List<Rect>(8);
+        static Texture2D _waitPlate;
+        const float WaitPlateRadius = 10f;
+
+        // Keep the medal's light on the rim and the bark dark under the cream lettering.
+        static Texture2D FeederWaitPlate()
+        {
+            if (_waitPlate != null) return _waitPlate;
+            const int w = 128, h = 36;
+            var tex = NewVipTex(w, h, "FeederWaitPlate");
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float up = y / (h - 1f);
+                for (int x = 0; x < w; x++)
+                {
+                    float depth = -PopupSdf(x + 0.5f, y + 0.5f, w, h, WaitPlateRadius);
+                    if (depth <= -0.5f) continue;
+                    Color c;
+                    if (depth < 3f)
+                    {
+                        float t = Mathf.Clamp01(depth / 3f);
+                        float bevel = Mathf.Sin(t * Mathf.PI);
+                        c = Color.Lerp(new Color(0.42f, 0.22f, 0.05f), new Color(0.93f, 0.68f, 0.18f), up);
+                        c = Color.Lerp(c, new Color(1f, 0.95f, 0.68f), bevel * (0.28f + 0.55f * up));
+                        c = Color.Lerp(c, new Color(0.16f, 0.07f, 0.02f), Mathf.InverseLerp(0.65f, 0.88f, t));
+                    }
+                    else
+                    {
+                        float grain = Mathf.Sin(y * 1.3f + 1.8f * Mathf.Sin(x * 0.09f + y * 0.17f));
+                        float streak = Mathf.Sin(y * 0.46f + x * 0.04f);
+                        c = Color.Lerp(new Color(0.17f, 0.08f, 0.04f), new Color(0.36f, 0.20f, 0.10f),
+                            0.5f + 0.24f * grain + 0.16f * streak);
+                    }
+                    c.a = Mathf.Clamp01(depth + 0.5f);
+                    pixels[y * w + x] = (Color32)c;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _waitPlate = tex;
+            return tex;
+        }
 
         public static Rect FeederWaitField(float height, Rect safe, float scale, Rect homeHit, Rect restartHit)
         {
@@ -9507,7 +9549,10 @@ namespace FlockFive
                 if (box.width <= 0f) continue;
                 _waitBlocks.Add(box);
                 float alpha = row.WaitAlpha(now);
-                DrawSolidRound(box, box.height * 0.45f, 0, alpha * 0.84f);
+                var savedColor = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                DrawBevelPlate(FeederWaitPlate(), box, WaitPlateRadius);
+                GUI.color = savedColor;
                 _waitStyle.normal.textColor = new Color(1f, 0.96f, 0.86f, alpha);
                 _waitStyle.Draw(box, _waitText, false, false, false, false);
             }
