@@ -7,7 +7,38 @@ namespace FlockFive.Editor
     public sealed class SpriteImport : AssetPostprocessor
     {
         // Bump forces a reimport so the platform overrides land without hand-editing metas.
-        public override uint GetVersion() => 76;
+        public override uint GetVersion() => 77;
+
+        // Shift warm paint toward yellow gold and tangerine before platform compression.
+        // Keep the painted highlights, shadows and alpha, with no extra runtime textures.
+        void OnPostprocessTexture(Texture2D texture)
+        {
+            const string dir = "Assets/_Project/Art/Resources/Sprites/";
+            if (!assetPath.StartsWith(dir, System.StringComparison.Ordinal)) return;
+            string name = assetPath.Substring(dir.Length);
+            bool glass = name == "feeder_gold.png" || name == "feeder_peach.png";
+            if (!glass && !name.StartsWith("bird_gold") && !name.StartsWith("bird_peach")) return;
+
+            var pixels = texture.GetPixels32();
+            GradeWarmPaint(pixels, texture.width, texture.height, glass, name.Contains("gold"));
+            texture.SetPixels32(pixels);
+        }
+
+        public static void GradeWarmPaint(Color32[] pixels, int width, int height, bool glass, bool gold)
+        {
+            // Bottom-up bounds of the liquid. Leave the wood, lid and cord alone.
+            int start = glass ? height * 30 / 100 : 0;
+            int end = glass ? height * 66 / 100 : height;
+            for (int i = start * width; i < end * width; i++)
+            {
+                var p = pixels[i];
+                if (p.r <= p.g || p.g < p.b || p.r - p.b < 12) continue;
+                // In this hue sector green controls hue. Retain variation around
+                // 49 and 21 degrees while keeping value and chroma unchanged.
+                float target = Mathf.Lerp(p.b, p.r, gold ? 0.82f : 0.35f);
+                pixels[i].g = (byte)Mathf.RoundToInt(Mathf.Lerp(p.g, target, gold ? 0.80f : 0.65f));
+            }
+        }
 
         void OnPreprocessTexture()
         {
