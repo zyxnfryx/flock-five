@@ -2001,6 +2001,13 @@ namespace FlockFive
                 else if (!_restarting && !Ads.IsShowing)
                     HoldTutorPause(true);
             }
+            else if (_pestCue == PestCueFire)
+            {
+                if (_splash || _won || !PestCueAlive())
+                    PestIntroHide();
+                else if (!_restarting && !Ads.IsShowing)
+                    HoldTutorPause(true);
+            }
             else if (!PestStageFree())
                 PestIntroHide();
 
@@ -7507,7 +7514,13 @@ namespace FlockFive
                 var words = spot == "poker.hold"
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
-                if (DismissBird.Shows(shown))
+                if (DismissBird.Shows(shown) && CaptionLayout.IsFireLine(shown))
+                {
+                    // Fire plate: bird sits under the second line, centered. Lift the words
+                    // if that seat would cover the caption. The plate height stays put.
+                    words = DismissBird.LiftForUnderBird(words, plate, drawPx, shown);
+                }
+                else if (DismissBird.Shows(shown))
                 {
                     // b126: keep every letter on the plate. Slide the words clear of the corner bird,
                     // and when that is not enough re-fit them one notch narrower (never clip a letter).
@@ -8458,6 +8471,19 @@ namespace FlockFive
             var band = TipFrame(fieldW, fieldH, safe, "coach.line");
             float h = TipPill.PhoneField(fieldW) ? TipPill.PhoneBandHeight(fieldH) : band.height;
             if (h < 8f) h = band.height;
+            // iPad garden plate is two lines tall. The fire bird sits under the second
+            // line, so this plate grows just enough for that seat. Phones already have
+            // the 3-row band.
+            if (!TipPill.PhoneField(fieldW))
+            {
+                int cap = TipPill.IpadGardenCap;
+                string shown = CaptionLayout.HeadlineGap(CaptionLayout.FireLine);
+                float need = DismissBird.CaptionInkHeight(cap, shown)
+                    + Mathf.Max(4f, cap * DismissBird.GapEm)
+                    + DismissBird.Size(cap)
+                    + 8f;
+                if (h < need) h = need;
+            }
             CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out _, out _, out float giftTop, out _);
             float y = giftTop - 8f - h;
             float top = safe.height > 2f ? safe.yMin + 4f : 4f;
@@ -10413,6 +10439,15 @@ namespace FlockFive
                 }
                 ApplyPestCue();
             }
+            else if (_pestCue == PestCueFire)
+            {
+                if (!PestCueAlive())
+                {
+                    PestIntroHide();
+                    return;
+                }
+                ApplyPestCue();
+            }
             else _pestHeld = 0f;
             if (_ruleTip != RuleTip.None)
             {
@@ -11778,9 +11813,9 @@ namespace FlockFive
                 _firePlateUntil = GateNow + BeePlateSeconds;
             else
                 _firePlateUntil = -1f;
-            // The bee lesson does not freeze the garden. The sparrow still does.
+            // The bee lesson does not freeze the garden. Sparrow and lightning do.
             // The ostrich lesson stays live and the shared veil gates the tap.
-            if (kind == PestCueSparrow) HoldTutorPause(true);
+            if (kind == PestCueSparrow || kind == PestCueFire) HoldTutorPause(true);
             _coachFade = 0f;
             _gloveReady = false;
             _gloveWiggle = 0f;

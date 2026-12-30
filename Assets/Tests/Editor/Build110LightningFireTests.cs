@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 
 namespace FlockFive.Editor
@@ -35,6 +36,8 @@ namespace FlockFive.Editor
                 Lesson(Check);
                 Caption(Check);
                 Wiring(Check);
+                TimeStop(Check);
+                FireBird(Check);
                 DevSkip(Check);
             }
             catch (System.Exception ex)
@@ -356,6 +359,99 @@ namespace FlockFive.Editor
             return File.Exists(path) ? File.ReadAllText(path) : "";
         }
 
+        // Garden 3 fire tip freezes game time the same way the sparrow lesson does,
+        // then resumes when the plate is dismissed.
+        static void TimeStop(System.Action<string, bool, string> Check)
+        {
+            const string fireKey = "flockfive.coach.fire";
+            bool hadFire = PlayerPrefs.HasKey(fireKey);
+            int keepFire = PlayerPrefs.GetInt(fireKey, 0);
+            float keepScale = Time.timeScale;
+            var go = new GameObject("fire-time-stop");
+            try
+            {
+                GamePause.Reset();
+                Time.timeScale = 1f;
+                var app = go.AddComponent<FlockFiveApp>();
+                var t = typeof(FlockFiveApp);
+                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var fireField = t.GetField("PestCueFire", BindingFlags.NonPublic | BindingFlags.Static);
+                int fire = fireField != null ? (int)fireField.GetRawConstantValue() : 5;
+                t.GetMethod("BeginPestCue", flags).Invoke(app, new object[] { fire });
+                int cue = (int)t.GetField("_pestCue", flags).GetValue(app);
+                bool frozen = cue == fire && GamePause.Paused && GamePause.TutorHold && Time.timeScale <= 0.0001f;
+                Check("fire-tip-freezes-time", frozen,
+                    "cue=" + cue + " paused=" + GamePause.Paused + " hold=" + GamePause.TutorHold
+                    + " scale=" + Time.timeScale.ToString("0.###"));
+                t.GetMethod("DismissPestIntro", flags).Invoke(app, null);
+                int after = (int)t.GetField("_pestCue", flags).GetValue(app);
+                bool resumed = after == 0 && !GamePause.Paused && !GamePause.TutorHold && Time.timeScale > 0.5f;
+                Check("fire-tip-resumes-on-dismiss", resumed,
+                    "cue=" + after + " paused=" + GamePause.Paused + " hold=" + GamePause.TutorHold
+                    + " scale=" + Time.timeScale.ToString("0.###"));
+            }
+            finally
+            {
+                GamePause.Reset();
+                Time.timeScale = keepScale > 0.01f ? keepScale : 1f;
+                if (hadFire) PlayerPrefs.SetInt(fireKey, keepFire);
+                else PlayerPrefs.DeleteKey(fireKey);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // Tiny gold tap-to-dismiss bird sits under the second fire line, centered on the words.
+        static void FireBird(System.Action<string, bool, string> Check)
+        {
+            var windows = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            float? keepFit = DeviceFit.TestWindow;
+            try
+            {
+                string line = CaptionLayout.HeadlineGap(CaptionLayout.FireLine);
+                bool shows = DismissBird.Shows(CaptionLayout.FireLine) && DismissBird.Shows(line);
+                Check("fire-tip-shows-dismiss-bird", shows, "show " + shows);
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    int winW = windows[i].x, winH = windows[i].y;
+                    PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    float safeBot = winW == 820 ? 20f : 34f;
+                    float safeTop = winW == 820 ? 24f : 47f;
+                    var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                    var plate = FlockFiveApp.FireLessonPlate(fieldW, fieldH, safe);
+                    int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                    float pad = FlockFiveApp.TipTextPad(fieldW, fieldH, safe, "coach.line");
+                    float colW = TipPill.InnerWidth(plate, pad);
+                    var words = new Rect(plate.x + (plate.width - colW) * 0.5f, plate.y, colW, plate.height);
+                    var style = FlockFiveApp.CoachCaptionStyle();
+                    string shown = TipPill.Shown(style, CaptionLayout.FireLine, colW, cap);
+                    int px = TipPill.PaintSize(style, CaptionLayout.FireLine, colW, cap, out shown);
+                    words = DismissBird.LiftForUnderBird(words, plate, px, shown);
+                    var bird = DismissBird.UnderCaption(plate, words, px, shown);
+                    var corner = DismissBird.IconRect(plate, words, px);
+                    float inkBottom = DismissBird.CaptionInkBottom(words, px, shown);
+                    float gap = Mathf.Max(4f, px * DismissBird.GapEm);
+                    bool centered = bird.width >= DismissBird.SizeMinPx - 0.5f
+                        && Mathf.Abs(bird.center.x - plate.center.x) <= 2.5f
+                        && Mathf.Abs(bird.center.x - words.center.x) <= 2.5f;
+                    bool under = bird.y + 0.5f >= inkBottom + gap - 1f
+                        && bird.yMax <= plate.yMax - 0.5f
+                        && bird.x >= plate.x - 0.5f && bird.xMax <= plate.xMax + 0.5f;
+                    bool notCorner = Mathf.Abs(bird.center.x - corner.center.x) > 12f
+                        || Mathf.Abs(bird.center.y - corner.center.y) > 8f;
+                    bool clear = inkBottom + gap <= bird.y + 1f;
+                    Check("fire-dismiss-bird-under-words-" + winW,
+                        centered && under && notCorner && clear,
+                        "bird " + bird + " plate " + plate + " words " + words
+                        + " inkBottom " + inkBottom.ToString("0.0") + " corner " + corner);
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keepFit;
+            }
+        }
+
         // Source-shape checks, the same style the earlier lightning tests use.
         static void Wiring(System.Action<string, bool, string> Check)
         {
@@ -424,6 +520,11 @@ namespace FlockFive.Editor
                 !FlockFiveApp.FireCueUsesHalo
                 && coach.IndexOf("if (_pestCue == PestCueFire)\n            {\n                _gloveVis = false;\n                CoachHideGlow();") >= 0,
                 "halo");
+            Check("fire-tip-holds-tutor-pause",
+                coach.IndexOf("if (kind == PestCueSparrow || kind == PestCueFire) HoldTutorPause(true);") >= 0
+                && coach.IndexOf("void PestIntroHide()") >= 0
+                && coach.IndexOf("ReleaseTutorPause();") >= 0,
+                "pause on show, release on hide");
             ScorchFollowsBurn(Check);
             LessonSight(Check);
             var core = BurnMark.Pixel(BurnMark.TexW / 2, BurnMark.TexH / 2, 0f);
