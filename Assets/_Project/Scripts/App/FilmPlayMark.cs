@@ -4,12 +4,13 @@ namespace FlockFive
 {
     // Short piece of black film tape: sprocket holes along both edges, a white
     // play arrow in the frame. Baked once. The reward and daily 2X buttons draw it.
+    // 284x200 keeps the strip compact so the mark reads as a watch-ad glyph beside 2X.
     public static class FilmPlayMark
     {
-        public const int Width = 356;
+        public const int Width = 284;
         public const int Height = 200;
         public const int Sprockets = 4;
-        public const float Aspect = 356f / 200f;
+        public const float Aspect = 284f / 200f;
 
         const float Margin = 0.03f;
         const float Radius = 0.09f;

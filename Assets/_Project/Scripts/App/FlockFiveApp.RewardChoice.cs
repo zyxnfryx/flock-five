@@ -368,6 +368,10 @@ namespace FlockFive
         // The width cap is what keeps "2X COINS" readable on the 402 / 412 glass.
         public const float FilmOfferHeightFrac = 0.70f;
         public const float FilmOfferWidthFrac = 0.42f;
+        // Gap between the film mark and the 2X line. 12 px / 16% of the face
+        // stays clear of the outlined word; the old 4 px / 6% gap sat under that rim.
+        public const float FilmOfferGapMin = 12f;
+        public const float FilmOfferGapFrac = 0.16f;
 
         public struct FilmOfferLayout
         {
@@ -382,7 +386,7 @@ namespace FlockFive
             float padX = face.width * PopupWordPadX;
             float innerW = Mathf.Max(8f, face.width - 2f * padX);
             float innerH = Mathf.Max(8f, face.height * (1f - 2f * PopupWordPadY));
-            float gap = Mathf.Max(4f, face.height * 0.06f);
+            float gap = Mathf.Max(FilmOfferGapMin, face.height * FilmOfferGapFrac);
             float filmH = face.height * FilmOfferHeightFrac;
             float filmW = filmH * FilmPlayMark.Aspect;
             float capW = innerW * FilmOfferWidthFrac;
