@@ -8420,7 +8420,8 @@ namespace FlockFive
             return plate;
         }
 
-        // Compact fire caption, lifted above the gift/scorch row so the struck limb stays visible.
+        // Fire caption, lifted above the gift/scorch row so the struck limb stays visible.
+        // Phones keep the shared 3-row band height so both lesson lines fit at the class cap.
         public static Rect FireLessonPlate(float fieldW, float fieldH, Rect safe)
         {
             int k = TipPill.PointScale(fieldW, fieldH);
@@ -8435,12 +8436,15 @@ namespace FlockFive
                 finally { TipPill.Evaluating = was; }
             }
             var band = TipFrame(fieldW, fieldH, safe, "coach.line");
-            float h = TipPill.PhoneField(fieldW) ? TipPill.Height(fieldH) : band.height;
+            float h = TipPill.PhoneField(fieldW) ? TipPill.PhoneBandHeight(fieldH) : band.height;
             if (h < 8f) h = band.height;
             CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out _, out _, out float giftTop, out _);
             float y = giftTop - 8f - h;
             float top = safe.height > 2f ? safe.yMin + 4f : 4f;
             if (y < top) y = top;
+            // Keep the plate above the gift row even if the HUD clamp would push it down.
+            if (y + h > giftTop - 8f) y = giftTop - 8f - h;
+            if (y < 4f) y = 4f;
             return TipPill.Snap(new Rect(band.x, y, band.width, h));
         }
 
