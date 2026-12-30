@@ -204,7 +204,7 @@ namespace FlockFive
         {
             if (areaW == _marginW) return _marginPx;
             float half = WorldBuilder.CamOrtho * DeviceFit.PhoneAspect;
-            float outer = half - WorldBuilder.WoodHalf + 0.18f
+            float outer = WorldBuilder.ColumnXFor(DeviceFit.PhoneAspect)
                 + (WorldBuilder.SeatXPx[WorldBuilder.SeatXPx.Length - 1] - 640f) * WorldBuilder.WoodScaleX / 140f;
             float marginWorld = half - outer;
             if (marginWorld < 0.05f) marginWorld = 0.05f;

@@ -421,7 +421,7 @@ namespace FlockFive.Editor
                     var safe = PhoneArea.Safe;
                     CornerAnchor.Garden(w, h, safe, out _, out _, out _, out _, out var hive);
                     float tall = CornerAnchor.TallFor(w, h);
-                    float low = WorldBuilder.RowY0Base(tall) - (WorldBuilder.Rows - 1) * WorldBuilder.RowGap + BranchHit.MainY0;
+                    float low = WorldBuilder.RowY0Base(tall) - (WorldBuilder.Rows - 1) * WorldBuilder.RowGapFor(tall) + BranchHit.MainY0;
                     float branchBot = CornerAnchor.WorldToGui(w, h, 0f, low).y;
                     CornerAnchor.AdRowBand(w, h, out var signL, out var signR, out var woodL, out var woodR, out _, out _);
                     bool below = hive.yMin + 0.5f >= branchBot;

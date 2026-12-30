@@ -53,7 +53,7 @@ namespace FlockFive
 
         // Top of the branch reach after the corner buttons have pushed the rows down.
         public static float PlayfieldTopGui(float w, float h, float safeTopNorm)
-            => WorldToGui(w, h, 0f, WorldBuilder.RowY0For(TallFor(w, h), w, h, safeTopNorm) + BranchReachWorld).y;
+            => WorldToGui(w, h, 0f, GardenFit.TopRowFor(w, h, safeTopNorm) + BranchReachWorld).y;
 
         // Hive plate inset from the safe-area edge. Home and Restart use this same pad.
         public static float HiveEdgePad(float scale) => InsetRef * scale;
@@ -343,7 +343,7 @@ namespace FlockFive
             float reach = WorldBuilder.RowY0Base(tall) + BranchReachWorld;
             if (reach > world) branchDrop = reach - world;
             // Gift limbs stay put. The row drop stops before the lowest wood covers them.
-            float low = WorldBuilder.RowY0Base(tall) - (WorldBuilder.Rows - 1) * WorldBuilder.RowGap;
+            float low = WorldBuilder.RowY0Base(tall) - (WorldBuilder.Rows - 1) * WorldBuilder.RowGapFor(tall);
             float room = (low + BranchHit.MainY0) - (WorldBuilder.GiftY + BranchHit.GiftY1) - 0.02f;
             if (room < 0f) room = 0f;
             if (branchDrop > room) branchDrop = room;
@@ -427,6 +427,13 @@ namespace FlockFive
             if (hits)
             {
                 float below = adBot + 6f * scale;
+                // Packed gifts can sit below the authored ad seat. Allow for
+                // the lesson banner centred on the hive row, within safe bounds.
+                if (TallPhone(screenW, screenH))
+                {
+                    float band = screenH * (1f - GardenFit.HudFraction);
+                    below = Mathf.Max(below, Mathf.Min(band + 12f * scale, room - size));
+                }
                 float avail = room - below;
                 if (avail >= size * 0.6f)
                 {
@@ -508,25 +515,26 @@ namespace FlockFive
             float y0 = WorldBuilder.RowY0For(tall, w, h, safeTop);
             float win = w / Mathf.Max(1f, h);
             float want = DeviceFit.PlayAspect(win);
-            float limb = WorldBuilder.CamOrtho * want - WorldBuilder.WoodHalf + 0.18f;
+            float limb = WorldBuilder.ColumnXFor(want);
+            float fy = WorldBuilder.FeederYFor(tall, safeTop, w, h);
+            GardenFit.FitRows(tall, WorldBuilder.Rows + 1, WorldBuilder.FeederShelfFor(fy),
+                GardenFit.HudFloor(null, w, h, safe), ref y0, out float gap);
             float crown = BirdAbovePivot(false);
             for (int row = 0; row < WorldBuilder.Rows; row++)
             {
-                float wy = y0 - row * WorldBuilder.RowGap;
+                float wy = y0 - row * gap;
                 if (n >= dst.Length) return n;
                 dst[n++] = GuiBox(w, h, -limb + BranchHit.MainX0, wy + crown, -limb + BranchHit.MainX1, wy + BranchHit.MainY0);
                 if (n >= dst.Length) return n;
-                dst[n++] = GuiBox(w, h, limb + BranchHit.MainX0, wy + crown, limb + BranchHit.MainX1, wy + BranchHit.MainY0);
+                dst[n++] = GuiBox(w, h, limb - BranchHit.MainX1, wy + crown, limb - BranchHit.MainX0, wy + BranchHit.MainY0);
             }
-            float woodHalf = WorldBuilder.WoodHalfOf(WorldBuilder.WoodScaleX);
-            float edge = WorldBuilder.CamOrtho * want - woodHalf + 0.18f;
-            float gy = WorldBuilder.GiftY;
+            float gy = y0 - WorldBuilder.Rows * gap;
             float giftCrown = BirdAbovePivot(true);
             if (n < dst.Length)
-                dst[n++] = GuiBox(w, h, -edge + BranchHit.GiftX0, gy + giftCrown, -edge + BranchHit.GiftX1, gy + BranchHit.GiftY0);
+                dst[n++] = GuiBox(w, h, -limb + BranchHit.GiftX0, gy + giftCrown, -limb + BranchHit.GiftX1, gy + BranchHit.GiftY0);
             if (n < dst.Length)
-                dst[n++] = GuiBox(w, h, edge + BranchHit.GiftX0, gy + giftCrown, edge + BranchHit.GiftX1, gy + BranchHit.GiftY0);
-            AdRowBand(w, h, out var signL, out var signR, out _, out _, out _, out _);
+                dst[n++] = GuiBox(w, h, limb - BranchHit.GiftX1, gy + giftCrown, limb - BranchHit.GiftX0, gy + BranchHit.GiftY0);
+            GiftSigns(w, h, limb, gy, out var signL, out var signR);
             if (n < dst.Length) dst[n++] = signL;
             if (n < dst.Length) dst[n++] = signR;
             Garden(w, h, safe, out _, out _, out _, out var restart, out var hive);
@@ -534,7 +542,6 @@ namespace FlockFive
             if (restart.width > 2f && n < dst.Length) dst[n++] = restart;
             var home = TopBarHome(restart, w, safe, h);
             if (home.width > 2f && n < dst.Length) dst[n++] = home;
-            float fy = WorldBuilder.FeederYFor(tall, safeTop, w, h);
             if (n < dst.Length)
                 dst[n++] = GuiBox(w, h, -FeederRightWorld, fy + WorldBuilder.FeederCrown, FeederRightWorld, fy - 1.6f);
             return n;
@@ -569,10 +576,11 @@ namespace FlockFive
             // Base row, not RowY0For: that calls ContentDrop, which calls Garden again.
             float y0 = WorldBuilder.RowY0Base(tall);
             float win = w / Mathf.Max(1f, h);
-            float limb = WorldBuilder.CamOrtho * DeviceFit.PlayAspect(win) - WorldBuilder.WoodHalf + 0.18f;
+            float limb = WorldBuilder.ColumnXFor(DeviceFit.PlayAspect(win));
+            float gap = WorldBuilder.RowGapFor(tall);
             for (int row = 0; row < WorldBuilder.Rows; row++)
             {
-                float wy = y0 - row * WorldBuilder.RowGap;
+                float wy = y0 - row * gap;
                 if (gui.Overlaps(LimbGui(w, h, limb, wy)) || gui.Overlaps(LimbGui(w, h, -limb, wy)))
                     return true;
             }
@@ -615,20 +623,26 @@ namespace FlockFive
             return new Rect(xa, ya, xb - xa, yb - ya);
         }
 
-        // The bottom ad (gift) row in GUI space: both arrow signs and both branch bodies, conservative
-        // (sign 1126x530 @200 ppu x 0.26 at local (+-1.08, 0.48); wood 1280 @140 ppu x WoodScaleX).
+        // 1126x530 at 200 PPU, scale 0.26. Include the sign's tilt and idle bob.
+        static void GiftSigns(float w, float h, float edge, float gy, out Rect left, out Rect right)
+        {
+            float x = edge - WorldBuilder.GiftSignIn;
+            float y = gy + WorldBuilder.GiftSignUp;
+            const float dx = 0.85f, dy = 0.50f;
+            left = GuiBox(w, h, -x - dx, y + dy, -x + dx, y - dy);
+            right = GuiBox(w, h, x - dx, y + dy, x + dx, y - dy);
+        }
+
+        // Static ad seat used to position the HUD before fitting a particular board.
         public static void AdRowBand(float w, float h, out Rect signL, out Rect signR, out Rect branchL, out Rect branchR,
             out float top, out float bottom)
         {
             float win = w / Mathf.Max(1f, h);
             float want = DeviceFit.PlayAspect(win);
             float woodHalf = WorldBuilder.WoodHalfOf(WorldBuilder.WoodScaleX);
-            float edge = WorldBuilder.CamOrtho * want - woodHalf + 0.18f;
+            float edge = WorldBuilder.ColumnXFor(want);
             float gy = WorldBuilder.GiftY;
-            const float signHalfW = 0.85f, signHalfH = 0.45f, signUp = 0.48f;
-            // Left limb: dir -1, sign sits on the inner side (+1.08). Right limb mirrors.
-            signL = GuiBox(w, h, -edge + 1.08f - signHalfW, gy + signUp + signHalfH, -edge + 1.08f + signHalfW, gy + signUp - signHalfH);
-            signR = GuiBox(w, h, edge - 1.08f - signHalfW, gy + signUp + signHalfH, edge - 1.08f + signHalfW, gy + signUp - signHalfH);
+            GiftSigns(w, h, edge, gy, out signL, out signR);
             branchL = GuiBox(w, h, -edge - woodHalf, gy + 0.87f, -edge + woodHalf, gy - 0.95f);
             branchR = GuiBox(w, h, edge - woodHalf, gy + 0.87f, edge + woodHalf, gy - 0.95f);
             top = Mathf.Min(Mathf.Min(signL.yMin, signR.yMin), Mathf.Min(branchL.yMin, branchR.yMin));
