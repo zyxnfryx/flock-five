@@ -8053,45 +8053,55 @@ namespace FlockFive
         {
             if (_garden.Branches == null) return -1;
             bool sending = _sel >= 0;
-            // Compare visible birds against the closest seat, too. In a packed
-            // column the bird below can be within 1.05 of the upper seat.
-            // Sending still uses only pads, so an empty row gets equal weight.
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            float nearestY = float.PositiveInfinity;
+            int row = -1;
             float best = float.PositiveInfinity;
-            int idx = -1;
-            if (!sending)
-            {
-                for (int b = 0; b < _garden.Branches.Length; b++)
-                {
-                    var v = _garden.Branches[b];
-                    if (v == null || !v.gameObject.activeInHierarchy) continue;
-                    if (_board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                    if (!OstrichTurn.Tappable(_board, v.Index)) continue;
-                    for (int s = 0; s < BranchState.Cap; s++)
-                    {
-                        if (v.Birds[s] == null || !v.Birds[s].enabled) continue;
-                        if (v.Birds[s].transform.parent != v.transform) continue;
-                        float d = ((Vector2)v.Birds[s].transform.position - world).sqrMagnitude;
-                        if (d < 1.05f * 1.05f && d < best) { best = d; idx = v.Index; }
-                    }
-                }
-            }
-
-            // Give outside edges another 0.35-0.40 units. Only the nearest
-            // pad can use the extra allowance for an empty destination.
             float pad = sending ? 3.60f : 2.85f;
             float reach = pad;
-            for (int i = 0; i < _garden.Branches.Length; i++)
+            int idx = -1;
+            foreach (var v in _garden.Branches)
             {
-                var v = _garden.Branches[i];
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
                 var st = _board.Branches[v.Index];
                 if (st.Broken || st.AdLocked || !OstrichTurn.Tappable(_board, v.Index)) continue;
+                var center = v.transform.position;
+                float side = world.x * center.x;
+                if (side < 0f) continue;
+
+                // Between rows, compare the wood centers. Raised birds and sloping
+                // seats shift the midpoint. Empty limbs extend the column but
+                // can only win as destinations. Centerline taps use pads below.
+                if (side > 0f && Mathf.Abs(world.x - center.x) <= WorldBuilder.WoodHalf)
+                {
+                    bottom = Mathf.Min(bottom, center.y);
+                    top = Mathf.Max(top, center.y);
+                    float dy = Mathf.Abs(world.y - center.y);
+                    // Allow for screen/world roundoff at a tie. Keep the first row.
+                    if ((sending || !st.Empty) && dy < nearestY - 0.00001f)
+                    {
+                        nearestY = dy;
+                        row = v.Index;
+                    }
+                }
+
+                // Outside the column span retain the bird and pad reach limits.
                 float d = v.NearestPadSqr(world);
+                if (!sending)
+                {
+                    foreach (var bird in v.Birds)
+                    {
+                        if (bird == null || !bird.enabled || bird.transform.parent != v.transform) continue;
+                        float birdDist = ((Vector2)bird.transform.position - world).sqrMagnitude;
+                        if (birdDist < 1.05f * 1.05f && birdDist < d) d = birdDist;
+                    }
+                }
                 if (d >= best) continue;
                 best = d;
                 idx = v.Index;
                 reach = st.Empty && sending ? 3.80f : pad;
             }
+            if (world.y >= bottom && world.y <= top) return row;
             return best < reach * reach ? idx : -1;
         }
 
