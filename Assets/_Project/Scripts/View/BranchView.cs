@@ -58,7 +58,7 @@ namespace FlockFive
         public void ShowFeederWait(BirdColor? missing)
         {
             WaitReason = missing.HasValue
-                ? "No " + ColorDisplayName(missing.Value) + " feeder yet. Fill a feeder."
+                ? "No " + ColorDisplayName(missing.Value) + " feeder yet!"
                 : "Feeder busy";
             _waitUntil = AdPause.Unscaled + 1.65f;
         }

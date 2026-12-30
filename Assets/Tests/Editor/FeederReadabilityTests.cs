@@ -64,7 +64,7 @@ namespace FlockFive.Editor
                 typeof(FlockFiveApp).GetMethod("HandleTap", Instance).Invoke(app, new object[] { BirdAt(3) });
                 Assert.AreEqual(selected, selection.GetValue(app));
                 float now = AdPause.Unscaled;
-                Assert.AreEqual("No purple feeder yet. Fill a feeder.", row.WaitReason);
+                Assert.AreEqual("No purple feeder yet!", row.WaitReason);
                 Assert.AreEqual(1f, row.WaitAlpha(now));
                 Assert.Greater(row.WaitAlpha(now + 1.60f), 0f);
                 Assert.AreEqual(0f, row.WaitAlpha(now + 1.70f));
@@ -89,7 +89,7 @@ namespace FlockFive.Editor
                 var anchor = new Vector2(seat.x, PhoneArea.H - seat.y + 5);
                 var style = FlockFiveApp.CoachCaptionStyle();
                 style.fontSize = 13;
-                var ink = style.CalcSize(new GUIContent("No purple feeder yet. Fill a feeder."));
+                var ink = style.CalcSize(new GUIContent("No purple feeder yet!"));
                 var box = FlockFiveApp.FeederWaitRect(anchor, ink, 1, field, blocks);
                 Assert.Greater(box.width, ink.x);
                 foreach (var row in garden.Branches)
@@ -163,7 +163,7 @@ namespace FlockFive.Editor
                 {
                     row.ShowFeederWait(BirdColor.Peach);
                     float now = AdPause.Unscaled;
-                    Assert.AreEqual("No orange feeder yet. Fill a feeder.", row.WaitReason);
+                    Assert.AreEqual("No orange feeder yet!", row.WaitReason);
                     Assert.AreEqual(1f, row.WaitAlpha(now));
                     Assert.AreEqual(1f, row.WaitAlpha(now + 1f));
                     Assert.AreEqual(0f, row.WaitAlpha(now + 1.95f));
@@ -300,7 +300,7 @@ namespace FlockFive.Editor
             var field = FlockFiveApp.FeederWaitField(h, safe, s, left, right);
             var style = FlockFiveApp.CoachCaptionStyle();
             style.fontSize = Mathf.RoundToInt(13f * s);
-            foreach (string line in new[] { "No orange feeder yet", "No purple feeder yet", "Feeder busy", "No purple feeder yet. Fill a feeder." })
+            foreach (string line in new[] { "No orange feeder yet!", "No purple feeder yet!", "Feeder busy", "No purple feeder yet!" })
             {
                 var blocks = new List<Rect> { hive, new Rect(0, h - 150 * s, w, 110 * s),
                     new Rect(w * 0.2f, h * 0.4f, w * 0.6f, h * 0.2f) };
