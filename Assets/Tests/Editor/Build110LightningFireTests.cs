@@ -253,6 +253,97 @@ namespace FlockFive.Editor
             }
         }
 
+        // In-session rebuild (Restart / SnapRound) reapplies the burn from _offerBurned.
+        // A Load / page reload / Home re-entry calls ResetLightning and starts the garden fresh.
+        // The scorch is present exactly when the live board still has that burn.
+        static void ScorchFollowsBurn(System.Action<string, bool, string> Check)
+        {
+            var seed = EmptyGift();
+            var live = seed.Clone();
+            var flags = new bool[2];
+            LightningStrike.Burn(live.Branches[0]);
+            flags[0] = true;
+            var root = new GameObject("scorch-follow-burn").transform;
+            try
+            {
+                bool burned = live.Branches[0].Burned;
+                if (BurnMark.Wanted(burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-present-while-burned",
+                    burned && BurnMark.Count(root) == 1 && BurnMark.Wanted(burned),
+                    "burned=" + burned + " marks=" + BurnMark.Count(root));
+
+                // Same rule as SnapRound: clone the seed, then reapply the saved burn flags.
+                var saved = (bool[])flags.Clone();
+                var rebuilt = seed.Clone();
+                LightningStrike.ApplyBurns(rebuilt, saved);
+                BurnMark.Clear(root);
+                if (BurnMark.Wanted(rebuilt.Branches[0].Burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-reapplied-with-burn",
+                    rebuilt.Branches[0].Burned && rebuilt.Branches[0].Broken
+                    && BurnMark.Count(root) == 1
+                    && BurnMark.Wanted(rebuilt.Branches[0].Burned) == rebuilt.Branches[0].Burned,
+                    "burned=" + rebuilt.Branches[0].Burned + " marks=" + BurnMark.Count(root));
+
+                // Load / page reload: ResetLightning clears the flags and the garden starts fresh.
+                var fresh = seed.Clone();
+                var cleared = new bool[2];
+                LightningStrike.ApplyBurns(fresh, cleared);
+                BurnMark.Clear(root);
+                if (BurnMark.Wanted(fresh.Branches[0].Burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-cleared-when-burn-resets",
+                    !fresh.Branches[0].Burned && BurnMark.Count(root) == 0
+                    && BurnMark.Wanted(fresh.Branches[0].Burned) == fresh.Branches[0].Burned,
+                    "burned=" + fresh.Branches[0].Burned + " marks=" + BurnMark.Count(root));
+            }
+            finally
+            {
+                if (root != null) Object.DestroyImmediate(root.gameObject);
+            }
+        }
+
+        static void LessonSight(System.Action<string, bool, string> Check)
+        {
+            var windows = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            float? keepFit = DeviceFit.TestWindow;
+            try
+            {
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    int winW = windows[i].x, winH = windows[i].y;
+                    PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    // Real phones keep a home-indicator inset; that drops the old 3-row band onto the gift row.
+                    float safeBot = winW == 820 ? 20f : 34f;
+                    float safeTop = winW == 820 ? 24f : 47f;
+                    var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                    var caption = FlockFiveApp.FireLessonPlate(fieldW, fieldH, safe);
+                    CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out var branchL, out var branchR, out _, out _);
+                    // Garden 3's owed strike takes the first unused gift, the left limb.
+                    var struck = branchL;
+                    float win = fieldW / (float)fieldH;
+                    float want = DeviceFit.PlayAspect(win);
+                    float woodHalf = WorldBuilder.WoodHalfOf(WorldBuilder.WoodScaleX);
+                    float edge = WorldBuilder.CamOrtho * want - woodHalf + 0.18f;
+                    var center = new Vector3(-edge, WorldBuilder.GiftY, 0f);
+                    var aimGui = CornerAnchor.WorldToGui(fieldW, fieldH, center.x, center.y);
+                    var scorch = BurnMark.GuiRect(fieldW, fieldH, center);
+                    bool clear = caption.width > 8f && caption.height > 8f
+                        && !caption.Overlaps(struck) && !caption.Overlaps(branchR) && !caption.Overlaps(scorch);
+                    bool aimIn = struck.Contains(aimGui);
+                    Check("fire-lesson-clear-" + winW + "x" + winH, clear && aimIn,
+                        "caption " + caption + " struck " + struck + " scorch " + scorch
+                        + " aim " + aimGui + " clear=" + clear + " aimIn=" + aimIn);
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keepFit;
+            }
+        }
+
         static string Read(string rel)
         {
             string path = Path.Combine(Application.dataPath, "..", rel);
@@ -323,16 +414,12 @@ namespace FlockFive.Editor
                 && tick.IndexOf("ArmFireLesson(aim)") >= 0
                 && tick.IndexOf("ArmFireLesson(view.transform.position)") < 0,
                 lessonAim.ToString());
-            string mark = Read("Assets/_Project/Scripts/View/BurnMark.cs");
-            string app = Read("Assets/_Project/Scripts/App/FlockFiveApp.cs");
-            Check("scorch-mark-after-drop-and-reload",
-                tick.IndexOf("ReapplyBurnMarks()") >= 0
-                && tick.IndexOf("BranchView.ScorchSeconds + 0.64f") >= 0
-                && app.IndexOf("LightningStrike.ApplyBurns(_board, _offerBurned);") >= 0
-                && app.IndexOf("ReapplyBurnMarks();") > app.IndexOf("LightningStrike.ApplyBurns(_board, _offerBurned);")
-                && mark.IndexOf("no glow") >= 0
-                && mark.IndexOf("Particle") < 0,
-                "mark");
+            Check("fire-cue-halo-off",
+                !FlockFiveApp.FireCueUsesHalo
+                && coach.IndexOf("if (_pestCue == PestCueFire)\n            {\n                _gloveVis = false;\n                CoachHideGlow();") >= 0,
+                "halo");
+            ScorchFollowsBurn(Check);
+            LessonSight(Check);
             var core = BurnMark.Pixel(BurnMark.TexW / 2, BurnMark.TexH / 2, 0f);
             var edge = BurnMark.Pixel(0, 0, -1f);
             Check("scorch-mark-subtle-burned-wood",

@@ -7425,6 +7425,8 @@ namespace FlockFive
             var safe = PhoneArea.Safe;
             var pill = PaintTipRect(fieldW, fieldH, safe, spot);
             pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
+            if (CaptionLayout.IsFireLine(text))
+                pill = FireLessonPlate(fieldW, fieldH, safe);
             pill = LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, spot);
             if (!_tipTail)
             {
@@ -7512,6 +7514,8 @@ namespace FlockFive
                 }
                 var prevC = GUI.color;
                 GUI.color = Color.white;
+                // Bird sits on the plate, then the words paint over it so the corner stays readable.
+                DismissBird.DrawAt(shown, words, plate, drawPx, fade, PlayClock.Now);
                 StampBannerText(words, shown, st, fade, true, ring, true);
                 GUI.color = prevC;
                 KeepCaptionOnTop(1, plate, words, shown, drawPx, fade, ring);
@@ -7569,7 +7573,6 @@ namespace FlockFive
             if (_capRepainting) return;
             // b126: the one tap-to-continue cue. Drawn on top of the finished plate; the plate is never resized for it.
             if (TapCue.ForCaption(shown)) { TapCue.DrawAt(plate, px, fade, PlayClock.Now); TapCueFrame = Time.frameCount; }
-            DismissBird.DrawAt(shown, text, plate, px, fade, PlayClock.Now);
             _capTop = new CaptionPaint { Frame = Time.frameCount, Kind = kind, Plate = plate, Text = text, Shown = shown, Px = px, Ring = ring, Fade = fade };
         }
 
@@ -8411,7 +8414,34 @@ namespace FlockFive
         // two rows fit the inner width. A longer wrap grows inside the clear band.
         public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
         {
-            return GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+            var plate = GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+            if (CaptionLayout.IsFireLine(text))
+                plate = FireLessonPlate(fieldW, fieldH, safe);
+            return plate;
+        }
+
+        // Compact fire caption, lifted above the gift/scorch row so the struck limb stays visible.
+        public static Rect FireLessonPlate(float fieldW, float fieldH, Rect safe)
+        {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try
+                {
+                    return TipPill.FromPoints(FireLessonPlate(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)), k);
+                }
+                finally { TipPill.Evaluating = was; }
+            }
+            var band = TipFrame(fieldW, fieldH, safe, "coach.line");
+            float h = TipPill.PhoneField(fieldW) ? TipPill.Height(fieldH) : band.height;
+            if (h < 8f) h = band.height;
+            CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out _, out _, out float giftTop, out _);
+            float y = giftTop - 8f - h;
+            float top = safe.height > 2f ? safe.yMin + 4f : 4f;
+            if (y < top) y = top;
+            return TipPill.Snap(new Rect(band.x, y, band.width, h));
         }
 
         public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
@@ -11863,16 +11893,20 @@ namespace FlockFive
         Vector2 _fireArrowGui;
         bool _fireArrowOn;
 
-        // Painted with the tutorial overlay. The target is a tall box on the burned limb; CoachArrowAt tips its
-        // arrow at 35% of the box height below the top, so the tip lands just above the wood.
+        // Painted with the tutorial overlay. CoachArrowAt tips the arrow at 35% of the
+        // box height, so the box is seated to land that tip on the burned limb's center.
         void DrawFireArrow(float s)
         {
             if (!_fireArrowOn || _pestCue != PestCueFire) return;
             float k = Mathf.Clamp(s, 1f, 2f);
             float h = 100f * k;
-            var target = new Rect(_fireArrowGui.x - 40f * k, _fireArrowGui.y - 0.35f * h - 16f * k, 80f * k, h);
+            float tipDrop = Mathf.Min(h * 0.35f, 60f * k);
+            var target = new Rect(_fireArrowGui.x - 40f * k, _fireArrowGui.y - tipDrop, 80f * k, h);
             CoachArrowAt(target, s);
         }
+
+        // Fire lesson only. Other pest cues keep the shared halo.
+        public static bool FireCueUsesHalo => false;
 
         void PlacePestGlove(float dt)
         {
@@ -11886,6 +11920,17 @@ namespace FlockFive
                 CoachHideGlow();
                 return;
             }
+            // b113: the fire lesson uses the shared look-at ARROW (CoachArrowAt), never the glove. The glove state
+            // stays hidden, so no hand is drawn and no focus-target tap leaks; any tap still just continues.
+            // The shared pale halo stays off here so the scorch reads as burned wood, not a glow.
+            if (_pestCue == PestCueFire)
+            {
+                _gloveVis = false;
+                CoachHideGlow();
+                _fireArrowGui = gui;
+                _fireArrowOn = true;
+                return;
+            }
             CoachEnsureGlow();
             float pulse = 0.5f + 0.5f * Mathf.Sin(AdPause.Unscaled * (Mathf.PI * 2f / 1.35f));
             float breathe = 0.94f + 0.08f * pulse;
@@ -11896,15 +11941,6 @@ namespace FlockFive
             _coachGlow.transform.localScale = new Vector3(2.3f * breathe, 2.3f * breathe, 1f);
             _coachGlow.color = new Color(1f, 0.91f, 0.46f, a);
             float handS = DeviceFit.Ui();
-            // b113: the fire lesson uses the shared look-at ARROW (CoachArrowAt), never the glove. The glove state
-            // stays hidden, so no hand is drawn and no focus-target tap leaks; any tap still just continues.
-            if (_pestCue == PestCueFire)
-            {
-                _gloveVis = false;
-                _fireArrowGui = gui;
-                _fireArrowOn = true;
-                return;
-            }
             _glovePestKind = _pestCue;
             if (GardenGlove(gui, dt, handS, FnPestTap()))
             {

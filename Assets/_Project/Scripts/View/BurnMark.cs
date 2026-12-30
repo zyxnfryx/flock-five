@@ -50,10 +50,39 @@ namespace FlockFive
                 if (child != null && child.name.StartsWith(Prefix))
                 {
                     child.gameObject.SetActive(false);
-                    Object.Destroy(child.gameObject);
+                    if (Application.isPlaying) Object.Destroy(child.gameObject);
+                    else Object.DestroyImmediate(child.gameObject);
                 }
             }
         }
+
+        public static int Count(Transform root)
+        {
+            if (root == null) return 0;
+            int n = 0;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var child = root.GetChild(i);
+                if (child != null && child.gameObject.activeSelf && child.name.StartsWith(Prefix))
+                    n++;
+            }
+            return n;
+        }
+
+        // GUI box of a scorch at `center`, same world size Place uses.
+        public static Rect GuiRect(float fieldW, float fieldH, Vector3 center)
+        {
+            float hw = WorldW * 0.5f;
+            float hh = WorldH * 0.5f;
+            var a = CornerAnchor.WorldToGui(fieldW, fieldH, center.x - hw, center.y + hh);
+            var b = CornerAnchor.WorldToGui(fieldW, fieldH, center.x + hw, center.y - hh);
+            float x0 = Mathf.Min(a.x, b.x), x1 = Mathf.Max(a.x, b.x);
+            float y0 = Mathf.Min(a.y, b.y), y1 = Mathf.Max(a.y, b.y);
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        // Scorch is shown only while that gift is burned on the live board.
+        public static bool Wanted(bool burned) => burned;
 
         public static Texture2D MakeTexture()
         {

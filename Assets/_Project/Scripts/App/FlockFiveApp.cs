@@ -7347,6 +7347,7 @@ namespace FlockFive
             var fit = GardenFit.Tween(_garden, _board, true);
             while (gen == _motionGen && fit.MoveNext()) yield return fit.Current;
             if (gen != _motionGen) yield break;
+            ReapplyBurnMarks();
             yield return SnapBirdsHome();
             if (gen != _motionGen) yield break;
             VeilBoard(false);
