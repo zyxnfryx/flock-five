@@ -11,13 +11,34 @@ namespace FlockFive.Editor
 {
     public class TapFlightTests
     {
+        // Editor updates ignore action state changes. Let InputSystem.Update() dispatch
+        // player events while these tests drive the real GardenPressInput bindings.
+        sealed class PlayerUpdates : System.IDisposable
+        {
+            readonly object _manager = typeof(InputSystem)
+                .GetField("s_Manager", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            readonly PropertyInfo _setting;
+            readonly bool _previous;
+
+            public PlayerUpdates()
+            {
+                _setting = _manager.GetType().GetProperty("runPlayerUpdatesInEditMode");
+                _previous = (bool)_setting.GetValue(_manager);
+                _setting.SetValue(_manager, true);
+            }
+
+            public void Dispose() => _setting.SetValue(_manager, _previous);
+        }
+
         [Test]
         public void DownAndUpInOneUpdateKeepOneGardenPressAtTheDownPosition()
         {
+            using var updates = new PlayerUpdates();
             var screen = InputSystem.AddDevice<Touchscreen>();
-            var mouse = InputSystem.AddDevice<Mouse>();
+            Mouse mouse = null;
             try
             {
+                mouse = InputSystem.AddDevice<Mouse>();
                 using var presses = new GardenPressInput();
                 var down = new Vector2(130, 250);
                 var up = new Vector2(180, 330);
@@ -56,7 +77,7 @@ namespace FlockFive.Editor
             }
             finally
             {
-                InputSystem.RemoveDevice(mouse);
+                if (mouse != null) InputSystem.RemoveDevice(mouse);
                 InputSystem.RemoveDevice(screen);
             }
         }
@@ -64,6 +85,7 @@ namespace FlockFive.Editor
         [Test]
         public void MouseClickKeepsDownPointAndBlockedPressExpires()
         {
+            using var updates = new PlayerUpdates();
             var mouse = InputSystem.AddDevice<Mouse>();
             try
             {
