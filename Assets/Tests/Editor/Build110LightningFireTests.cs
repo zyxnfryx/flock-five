@@ -200,13 +200,13 @@ namespace FlockFive.Editor
         {
             string line = CaptionLayout.FireLine;
             Check("copy-is-exact-text",
-                line == "Lightning burned it!\nWatch for bad weather."
+                line == "Look out! Lightning!\nStorms burn branches."
                 && line.IndexOf('\uD83D') < 0 && line.IndexOf('\uD83D') < 0,
                 "[" + line.Replace("\n", " / ") + "]");
             int rows = line.Split('\n').Length;
             Check("copy-two-lines-max", rows == 2 && rows <= CaptionLayout.BannerMaxLines, "rows=" + rows);
             string gapped = CaptionLayout.HeadlineGap(line);
-            Check("visible-gap-between-sentences", gapped == "Lightning burned it!\n\nWatch for bad weather."
+            Check("visible-gap-between-sentences", gapped == "Look out! Lightning!\n\nStorms burn branches."
                 && CaptionLayout.IsFireLine(gapped) && CaptionLayout.IsFireLine(line), "[" + gapped.Replace("\n", "|") + "]");
             Check("fire-caption-roomier-gap", CaptionLayout.GapKeepFor(gapped) > CaptionLayout.HeadlineGapKeep
                 && Mathf.Abs(CaptionLayout.GapKeepFor("One.\n\nTwo.") - CaptionLayout.HeadlineGapKeep) < 1e-5f, "keep " + CaptionLayout.FireGapKeep);
@@ -229,6 +229,27 @@ namespace FlockFive.Editor
                 ok &= CaptionLayout.ShownFits(style, fit.Shown, inner, fit.Font);
                 Check("copy-fits-padded-" + (int)w + "x" + (int)h, ok, "lines " + fit.Lines + " font " + fit.Font + "/" + px
                     + " [" + (fit.Shown ?? "").Replace("\n", " / ") + "]");
+            }
+            // Real TipPill at the four portrait windows. Authored rows stay whole at the class cap.
+            var pills = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            for (int i = 0; i < pills.Length; i++)
+            {
+                int winW = pills[i].x, winH = pills[i].y;
+                PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                DeviceFit.TestWindow = fieldW / (float)fieldH;
+                var safe = new Rect(0f, 0f, fieldW, fieldH);
+                var pill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.line");
+                int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                float pad = FlockFiveApp.TipTextPad(fieldW, fieldH, safe, "coach.line");
+                float inner = TipPill.InnerWidth(pill, pad);
+                var style = FlockFiveApp.CoachCaptionStyle();
+                string shown = TipPill.Shown(style, line, inner, cap);
+                bool fits = CaptionLayout.ShownFits(style, shown, inner, cap)
+                    && TipPill.CountLines(shown) == 2
+                    && shown.IndexOf("Look out! Lightning!", System.StringComparison.Ordinal) >= 0
+                    && shown.IndexOf("Storms burn branches.", System.StringComparison.Ordinal) >= 0;
+                Check("copy-fits-pill-" + winW, fits, "inner " + inner.ToString("0.0") + " cap " + cap
+                    + " [" + (shown ?? "").Replace("\n", " / ") + "]");
             }
         }
 
@@ -292,6 +313,33 @@ namespace FlockFive.Editor
                 coach.IndexOf("DrawFireArrow(s)") >= 0 && coach.IndexOf("CoachArrowAt(target, s)") >= 0
                 && coach.IndexOf("if (_pestCue == PestCueFire)\n            {\n                _gloveVis = false;") >= 0,
                 "arrow wired, glove hidden for the fire cue");
+            var wood = new Bounds(new Vector3(2.4f, 1.15f, 0f), new Vector3(3.2f, 0.45f, 0.1f));
+            var pivot = new Vector3(0.5f, 1.2f, 0f);
+            var lessonAim = LightningStrike.AimPoint(pivot, true, wood);
+            Check("lesson-arrow-targets-wood-center",
+                Mathf.Abs(lessonAim.x - wood.center.x) < 0.0001f
+                && Mathf.Abs(lessonAim.y - wood.center.y) < 0.0001f
+                && Mathf.Abs(lessonAim.z - pivot.z) < 0.0001f
+                && tick.IndexOf("ArmFireLesson(aim)") >= 0
+                && tick.IndexOf("ArmFireLesson(view.transform.position)") < 0,
+                lessonAim.ToString());
+            string mark = Read("Assets/_Project/Scripts/View/BurnMark.cs");
+            string app = Read("Assets/_Project/Scripts/App/FlockFiveApp.cs");
+            Check("scorch-mark-after-drop-and-reload",
+                tick.IndexOf("ReapplyBurnMarks()") >= 0
+                && tick.IndexOf("BranchView.ScorchSeconds + 0.64f") >= 0
+                && app.IndexOf("LightningStrike.ApplyBurns(_board, _offerBurned);") >= 0
+                && app.IndexOf("ReapplyBurnMarks();") > app.IndexOf("LightningStrike.ApplyBurns(_board, _offerBurned);")
+                && mark.IndexOf("no glow") >= 0
+                && mark.IndexOf("Particle") < 0,
+                "mark");
+            var core = BurnMark.Pixel(BurnMark.TexW / 2, BurnMark.TexH / 2, 0f);
+            var edge = BurnMark.Pixel(0, 0, -1f);
+            Check("scorch-mark-subtle-burned-wood",
+                core.a > 40 && core.a < 220 && core.r < 80 && core.g < 70 && core.b < 60
+                && core.r >= core.g && core.g >= core.b
+                && edge.a == 0,
+                "core a=" + core.a + " rgb=" + core.r + "," + core.g + "," + core.b);
             string strike = Read("Assets/_Project/Scripts/App/LightningStrike.cs");
             Check("target-rules-untouched",
                 strike.IndexOf("!st.AdLocked || st.Count > 0") >= 0 && strike.IndexOf("KeepsSolvable(board, index)") >= 0

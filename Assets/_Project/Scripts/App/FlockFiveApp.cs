@@ -7335,6 +7335,7 @@ namespace FlockFive
                     if (_garden.Feeders[i] != null) _garden.Feeders[i].SnapHome();
             }
             SyncAll(true);
+            ReapplyBurnMarks();
             // The refreshed board is now seated on its perches. Keep its birds, bees,
             // leaves and feeders unseen until SnapBirdsHome has moved them offscreen,
             // so the new board never flashes before the fly-in.
