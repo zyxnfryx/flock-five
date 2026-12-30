@@ -139,6 +139,7 @@ namespace FlockFive
         bool _scatterBusy;
         bool _pestGuardNoted;
         bool _pestsArmed;
+        GardenPressInput _gardenPress;
         float _nextTap;
 #if UNITY_EDITOR
         bool _finalePreview;
@@ -607,6 +608,7 @@ namespace FlockFive
         void OnEnable()
         {
             ClaimAppSlot();
+            if (Application.isPlaying) _gardenPress = new GardenPressInput();
             // Play mode. A re-enabled instance must not keep a dismiss guard.
             _lessonGuardUntil = 0f;
             if (_app == this)
@@ -618,6 +620,8 @@ namespace FlockFive
 
         void OnDisable()
         {
+            _gardenPress?.Dispose();
+            _gardenPress = null;
             if (RewardedGrant.TryApply == ApplyRewardedTicket)
                 RewardedGrant.TryApply = null;
             if (_app != this) return;
@@ -1009,6 +1013,7 @@ namespace FlockFive
         void RetireGardenMotion()
         {
             _motionGen++;
+            _gardenPress?.EndFrame();
             _locked.Clear();
             _collecting = false;
             _collectDepth = 0;
@@ -4152,6 +4157,12 @@ namespace FlockFive
 
         void UpdateBody()
         {
+            try { TickFrame(); }
+            finally { _gardenPress?.EndFrame(); }
+        }
+
+        void TickFrame()
+        {
             FlushGiftSignQueue();
             ClearSwallowedOnCancel();
             ArmSceneInputSettle();
@@ -4351,28 +4362,46 @@ namespace FlockFive
                 if (edge || RulePointerHeld()) return;
                 _ruleEatGesture = false;
             }
-            if (TryPointerSample(out var screen, out bool pressRelease))
+#if UNITY_EDITOR
+            if (EditorPointerInject.On || _gardenPress == null)
             {
-                if (!PlayPointer.Inside(PlayPointer.At))
-                {
-#if UNITY_EDITOR
-                    EditorPointerInject = default;
-#endif
-                    return;
-                }
-                if (pressRelease) return;
-                int gloveId = PressIdNow();
-                if (gloveId == int.MinValue) gloveId = PlayPointer.MouseId;
-                if (TryDrawnGlove(PlayPointer.At, false, gloveId)) return;
-                if (OverlayOwnsPress(PlayPointer.At, false))
-                {
-#if UNITY_EDITOR
-                    EditorPointerInject = default;
-#endif
-                    return;
-                }
+                if (TryPointerSample(out var sample, out bool up) && !up)
+                    GardenDown(sample, PlayPointer.Id);
+                return;
             }
-            else return;
+#endif
+            while (_gardenPress.TryTake(out var position, out int id))
+            {
+                NoteFreshPress(id);
+                if (!PressAllowed(id)) continue;
+                if (PressRainbow.StageHeld()) return;
+                if (_splash || _frozen || _gift != GiftFace.None || _restartAsk != RestartAsk.None
+                    || _ruleTip != RuleTip.None || GamePause.Paused || AdPause.Active) return;
+                PlayPointer.CaptureScreenBottom(position, true, false, id);
+                GardenDown(PlayPointer.PlayBottom, id);
+            }
+        }
+
+        void GardenDown(Vector2 screen, int id)
+        {
+            if (!PlayPointer.Inside(PlayPointer.At))
+            {
+#if UNITY_EDITOR
+                EditorPointerInject = default;
+#endif
+                return;
+            }
+            // A distinct physical down ends the previous gesture's repeat guard.
+            // The glove retains its own release latch and duplicate-edge checks.
+            _nextTap = 0f;
+            if (TryDrawnGlove(PlayPointer.At, false, id)) return;
+            if (OverlayOwnsPress(PlayPointer.At, false))
+            {
+#if UNITY_EDITOR
+                EditorPointerInject = default;
+#endif
+                return;
+            }
             if (GardenHudAct(screen)) return;
             // Informational leaf and pest lessons eat the press before a stamp,
             // the hud, or a branch move. Restart is exempt inside the helper.
@@ -4388,13 +4417,13 @@ namespace FlockFive
             if (OstrichIntroBlocking()) return;
             var cam = _garden.Cam != null ? _garden.Cam : Camera.main;
             if (cam == null) return;
-                var world = (Vector2)cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0f));
-                var drawn = OnScreenGlove();
-                var fate = GardenPressFate(screen, PhoneArea.H, default, default, drawn, false, _gloveVis && _cueBranch >= 0);
-                _gloveRouted = fate == PressFate.Glove;
-                if (_gloveRouted && _cueAimWorld.sqrMagnitude > 0.01f)
-                    world = _cueAimWorld;
-            _gloveEdgeId = PressIdNow();
+            var world = (Vector2)cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0f));
+            var drawn = OnScreenGlove();
+            var fate = GardenPressFate(screen, PhoneArea.H, default, default, drawn, false, _gloveVis && _cueBranch >= 0);
+            _gloveRouted = fate == PressFate.Glove;
+            if (_gloveRouted && _cueAimWorld.sqrMagnitude > 0.01f)
+                world = _cueAimWorld;
+            _gloveEdgeId = id;
             HandleTap(world);
         }
 
@@ -5672,6 +5701,12 @@ namespace FlockFive
             return 1;
         }
 
+        static float FlightStep()
+        {
+            return GardenFlight.Step(ParadeStep(), AdPause.UnscaledDelta,
+                GamePause.Paused || GamePause.TutorHold || AdPause.Active);
+        }
+
         IEnumerator Hop(int from, int to, int run, int fromCount, int toCount, BirdColor col)
         {
             int gen = _motionGen;
@@ -5709,14 +5744,11 @@ namespace FlockFive
             }
             run = flying;
             float t = 0f;
-            const float dur = 0.48f;
+            const float dur = GardenFlight.Hop;
             while (t < dur)
             {
                 if (gen != _motionGen) yield break;
-                float step = ParadeStep();
-                if (step <= 0f && !GamePause.Paused && !AdPause.Active)
-                    step = AdPause.UnscaledDelta;
-                t += step;
+                t = GardenFlight.Advance(t, FlightStep(), dur);
                 float u = Mathf.SmoothStep(0f, 1f, t / dur);
                 for (int i = 0; i < run; i++)
                 {
@@ -5725,9 +5757,8 @@ namespace FlockFive
                     if (movers[i] == null) yield break;
                     movers[i].transform.position = p;
                 }
-                yield return null;
+                if (t < dur) yield return null;
             }
-
         }
 
         IEnumerator Collect(int branch, int combo = 1)
@@ -5825,9 +5856,9 @@ namespace FlockFive
                 yield return CollectVsSparrow(birds, n, feeder, mouth, view, col, fightHaste, step, fightFly, combo, flock, branch, scoreClear, slot);
             else
             {
-                const float beat = 0.12f;
-                const float stagger = 0.05f;
-                const float flyDur = 0.45f;
+                const float beat = GardenFlight.Cheer;
+                const float stagger = GardenFlight.Stagger;
+                const float flyDur = GardenFlight.Collect;
                 var order = new int[n];
                 for (int i = 0; i < n; i++) order[i] = i;
                 for (int a = 0; a < n; a++)
@@ -5866,7 +5897,7 @@ namespace FlockFive
                 while (bt < beat)
                 {
                     if (gen != _motionGen) yield break;
-                    bt += Time.deltaTime;
+                    bt += FlightStep();
                     float u = Mathf.SmoothStep(0f, 1f, bt / beat);
                     for (int i = 0; i < n; i++)
                     {
@@ -7053,8 +7084,13 @@ namespace FlockFive
         IEnumerator FlyHit(Transform tr, Vector3 dest, float delay, float dur, int pop, FeederView feeder, int[] landed)
         {
             int gen = _motionGen;
-            if (delay > 0f) yield return new WaitForSeconds(delay);
-            if (gen != _motionGen) yield break;
+            float t = -delay;
+            while (t <= 0f)
+            {
+                if (gen != _motionGen) yield break;
+                t = GardenFlight.Advance(t, FlightStep(), dur);
+                if (t <= 0f) yield return null;
+            }
             if (tr == null)
             {
                 NoteLanded(landed);
@@ -7084,8 +7120,7 @@ namespace FlockFive
                 sr.sortingOrder = FlockSort.Flight(pop);
             }
             bool scored = false;
-            float t = 0f;
-            while (t < dur)
+            while (true)
             {
                 if (gen != _motionGen) yield break;
                 if (tr == null)
@@ -7093,7 +7128,6 @@ namespace FlockFive
                     NoteLanded(landed);
                     yield break;
                 }
-                t += Time.deltaTime;
                 float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
                 tr.position = Quad(start, ctrl, dest, u);
                 tr.localScale = crest * Mathf.Lerp(1f, 0.80f, u);
@@ -7112,7 +7146,9 @@ namespace FlockFive
                     scored = true;
                     FeederArrivalFx.Play(feeder, pop + 1, false, FeederFxQuiet);
                 }
+                if (t >= dur) break;
                 yield return null;
+                t = GardenFlight.Advance(t, FlightStep(), dur);
             }
             if (gen != _motionGen) yield break;
             if (tr == null)
@@ -8017,10 +8053,13 @@ namespace FlockFive
         {
             if (_garden.Branches == null) return -1;
             bool sending = _sel >= 0;
+            // Compare visible birds against the closest seat, too. In a packed
+            // column the bird below can be within 1.05 of the upper seat.
+            // Sending still uses only pads, so an empty row gets equal weight.
+            float best = float.PositiveInfinity;
             int idx = -1;
             if (!sending)
             {
-                float bestBird = 1.05f * 1.05f;
                 for (int b = 0; b < _garden.Branches.Length; b++)
                 {
                     var v = _garden.Branches[b];
@@ -8032,34 +8071,28 @@ namespace FlockFive
                         if (v.Birds[s] == null || !v.Birds[s].enabled) continue;
                         if (v.Birds[s].transform.parent != v.transform) continue;
                         float d = ((Vector2)v.Birds[s].transform.position - world).sqrMagnitude;
-                        if (d < bestBird) { bestBird = d; idx = v.Index; }
+                        if (d < 1.05f * 1.05f && d < best) { best = d; idx = v.Index; }
                     }
                 }
-                if (idx >= 0) return idx;
             }
 
-            float pad = sending ? 3.25f : 2.45f;
-            float best = pad * pad;
+            // Give outside edges another 0.35-0.40 units. Only the nearest
+            // pad can use the extra allowance for an empty destination.
+            float pad = sending ? 3.60f : 2.85f;
+            float reach = pad;
             for (int i = 0; i < _garden.Branches.Length; i++)
             {
                 var v = _garden.Branches[i];
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
                 var st = _board.Branches[v.Index];
                 if (st.Broken || st.AdLocked || !OstrichTurn.Tappable(_board, v.Index)) continue;
-                float reach = st.Empty && sending ? 3.45f : pad;
                 float d = v.NearestPadSqr(world);
-                if (d < reach * reach && d < best) { best = d; idx = v.Index; }
+                if (d >= best) continue;
+                best = d;
+                idx = v.Index;
+                reach = st.Empty && sending ? 3.80f : pad;
             }
-            var overlap = Physics2D.OverlapCircleAll(world, sending ? 2.6f : 1.85f);
-            for (int i = 0; i < overlap.Length; i++)
-            {
-                var v = overlap[i].GetComponentInParent<BranchView>();
-                if (v == null || _board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                if (!OstrichTurn.Tappable(_board, v.Index)) continue;
-                float d = v.NearestPadSqr(world);
-                if (d < best) { best = d; idx = v.Index; }
-            }
-            return idx;
+            return best < reach * reach ? idx : -1;
         }
 
         // Resume delivers the pointer that was down when the app left. Eat it
@@ -8187,10 +8220,9 @@ namespace FlockFive
             return int.MinValue;
         }
 
-        static void NoteFreshPress()
+        static void NoteFreshPress(int id)
         {
             if (!_exitPointerHeld) return;
-            int id = PressIdNow();
             if (id == int.MinValue) return;
             if (DropExitOnPress(_exitPointerHeld, _exitPointerId, id, _exitPointerFrame, Time.frameCount))
                 ClearLevelExit();
@@ -8426,7 +8458,8 @@ namespace FlockFive
         static bool Pressed(out Vector2 screen)
         {
             screen = default;
-            NoteFreshPress();
+            int freshId = PressIdNow();
+            NoteFreshPress(freshId);
 #if UNITY_EDITOR
             var trace = new EditorPressTrace
             {
@@ -8442,7 +8475,7 @@ namespace FlockFive
 #endif
             if (_app != null && _app._splash && _app._homeGate.Active)
             {
-                int pressId = PressIdNow();
+                int pressId = freshId;
                 bool down = pressId != int.MinValue;
                 int upId;
                 bool up = PressReleased(out upId);
@@ -8486,15 +8519,7 @@ namespace FlockFive
                 return true;
             }
 #endif
-            if (GateNow < _sceneInputUntil) return false;
-            if (GateNow < _resumeInputUntil)
-            {
-                int rid = PressIdNow();
-                if (rid == int.MinValue) rid = PlayPointer.MouseId;
-                if (_app != null && _app.ResumeHolds(rid)) return false;
-            }
-            if (StartupInputHeld) return false;
-            if (_app != null && _app.LessonGuardUp()) return false;
+            if (!PressAllowed(freshId)) return false;
             // The finger wins over a synthesized mouse. On Android the mouse click
             // can sit at a stale point while the touch is the poker button.
             if (FreshTouchPress(out screen)) return true;
@@ -8507,6 +8532,19 @@ namespace FlockFive
                 return true;
             }
             return false;
+        }
+
+        static bool PressAllowed(int rid)
+        {
+            if (GateNow < _sceneInputUntil) return false;
+            if (GateNow < _resumeInputUntil)
+            {
+                if (rid == int.MinValue) rid = PlayPointer.MouseId;
+                if (_app != null && _app.ResumeHolds(rid)) return false;
+            }
+            if (StartupInputHeld) return false;
+            if (_app != null && _app.LessonGuardUp()) return false;
+            return true;
         }
 
         static bool FreshTouchPress(out Vector2 screen)
