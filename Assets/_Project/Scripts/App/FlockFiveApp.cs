@@ -8053,13 +8053,37 @@ namespace FlockFive
         {
             if (_garden.Branches == null) return -1;
             bool sending = _sel >= 0;
+            // Compare visible birds against the closest seat, too. In a packed
+            // column the bird below can be within 1.05 of the upper seat.
+            // Sending still uses only pads, so an empty row gets equal weight.
+            // This pass keeps its own OstrichTurn.Tappable check, as the bird
+            // pass did before the column search. A sleeping full match is not
+            // Tappable; #296 can widen this check and the pad check below.
+            float best = float.PositiveInfinity;
+            int idx = -1;
+            if (!sending)
+            {
+                for (int b = 0; b < _garden.Branches.Length; b++)
+                {
+                    var birdView = _garden.Branches[b];
+                    if (birdView == null || !birdView.gameObject.activeInHierarchy) continue;
+                    if (_board.Branches[birdView.Index].Broken || _board.Branches[birdView.Index].AdLocked) continue;
+                    if (!OstrichTurn.Tappable(_board, birdView.Index)) continue;
+                    for (int s = 0; s < BranchState.Cap; s++)
+                    {
+                        if (birdView.Birds[s] == null || !birdView.Birds[s].enabled) continue;
+                        if (birdView.Birds[s].transform.parent != birdView.transform) continue;
+                        float birdDist = ((Vector2)birdView.Birds[s].transform.position - world).sqrMagnitude;
+                        if (birdDist < 1.05f * 1.05f && birdDist < best) { best = birdDist; idx = birdView.Index; }
+                    }
+                }
+            }
+
             float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
             float nearestY = float.PositiveInfinity;
             int row = -1;
-            float best = float.PositiveInfinity;
             float pad = sending ? 3.60f : 2.85f;
             float reach = pad;
-            int idx = -1;
             foreach (var v in _garden.Branches)
             {
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
