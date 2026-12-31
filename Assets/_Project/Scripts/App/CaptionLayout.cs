@@ -200,9 +200,9 @@ namespace FlockFive
             "Tap a matching or empty branch.";
 
         // First garden, the place step. Five birds make a flock. Four do not.
-        // Two lines. The old second row wrapped to a third and grew the bar.
+        // One line (Brandon, Dec 31): the two-line plate grew the shared bar and squeezed the rows.
         public const string FirstClearLine =
-            "Tap a matching branch.\nFive of one color clears!";
+            "Match five of one color!";
 
         public const string YoursLine = "It's yours.";
 
@@ -841,12 +841,26 @@ namespace FlockFive
             // so "Bees earn album cards." stays one row instead of spilling into the next.
             float open = Mathf.Max(inset, full - 56f);
             if (open > full - 28f) open = Mathf.Max(inset, full - 28f);
-            if (KeepsAuthor(style, text, inset, font)) return inset;
-            if (KeepsAuthor(style, text, open, font)) return open;
+            if (KeepsAuthor(style, text, inset, font)) return BeeColumn(screenW, style, text, font, inset);
+            if (KeepsAuthor(style, text, open, font)) return BeeColumn(screenW, style, text, font, open);
             var fit = FitBanner(style, text, open, font, BannerLineCap(full));
             if (fit.Lines >= 1 && fit.Lines <= BannerMaxLines && ShownFits(style, fit.Shown, open, font))
-                return open;
-            return open;
+                return BeeColumn(screenW, style, text, font, open);
+            return BeeColumn(screenW, style, text, font, open);
+        }
+
+        // 412 px phones: "Remove birds to clear." is 379.1 px at the shrunk bees size,
+        // and the measure column is 379.0. LineFits allows +0.5, so the fit keeps two
+        // rows, but CalcHeight wraps that row and the shared plate grows to about three
+        // rows (145.77). Open the column just enough for the authored rows, never past
+        // the screen, and leave the font and the words alone.
+        static float BeeColumn(float screenW, GUIStyle style, string text, int font, float width)
+        {
+            if (text != BeePestLine) return width;
+            float need = WidestRow(style, text, font) + 4f;
+            if (need <= width) return width;
+            float full = screenW < 8f ? 8f : screenW;
+            return need < full ? need : full;
         }
 
         static bool KeepsAuthor(GUIStyle style, string text, float maxW, int font)
