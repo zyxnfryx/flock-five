@@ -5,9 +5,11 @@ namespace FlockFive
 {
     public sealed partial class FlockFiveApp
     {
-        // Build 83 items 10d-10i. The home REWARD popup plays, then holds until a tap:
-        // big green 2X (rewarded ad, the same prize again) over a smaller Collect.
-        // No ad available (not loaded, cooldown, grace): one green Collect only.
+        // Build 83 items 10d-10i. The home REWARD popup plays, then holds until a tap.
+        // Critique gate Dec 31 (Magi 2-of-3): the wide top button is the wood Collect, and the
+        // smaller bright-green 2X COINS (rewarded ad, the same prize again) sits beneath it,
+        // labeled with the doubled amount. Daily Bonus keeps the old shared order.
+        // No ad available (not loaded, cooldown, grace): one wood Collect only.
         public const string RewardDoubleWord = "2X";
         public const string RewardCollectWord = "Collect";
         // Stage-clear 2X pays the coin prize again. Cards on that board are not doubled.
@@ -65,7 +67,28 @@ namespace FlockFive
             if (s < 1f) s = 1f;
             float w = Mathf.Min(face.width * 0.86f, screenW * 0.78f);
             if (w < 160f) w = Mathf.Min(screenW * 0.78f, 160f);
-            return OfferButtons(face.center.x, face.yMax + 26f * s, w, s, hasAd);
+            var lay = OfferButtons(face.center.x, face.yMax + 26f * s, w, s, hasAd);
+            // Win screen only. Same rows, heights and gap as the shared offer, but the lower
+            // button is wider (still narrower than Collect) so "2X COINS $25 → $50" stays readable.
+            if (lay.HasSecondary)
+            {
+                float sw = w * WinDoubleWidthFrac;
+                lay.Secondary = new Rect(face.center.x - sw * 0.5f, lay.Secondary.y, sw, lay.Secondary.height);
+            }
+            return lay;
+        }
+
+        // Lower 2X width as a share of the wide Collect. Shared OfferButtons uses 0.62.
+        public const float WinDoubleWidthFrac = 0.86f;
+        public const float WinMinTapPt = 48f;
+        public const float WinMinGapPt = 12f;
+
+        // "2X COINS $25 → $50": the prize Collect pays, then the prize after the 2X ad.
+        // basePay is the owed stage prize (_rewardRepeatAmt), the same amount the 2X ad repeats.
+        public static string WinDoubleLabel(string coinsWord, int basePay)
+        {
+            if (basePay <= 0) return coinsWord;
+            return coinsWord + " " + Money.Format(basePay) + " \u2192 " + Money.Format(basePay * 2);
         }
 
         bool RewardAdNow()
@@ -107,6 +130,7 @@ namespace FlockFive
             {
                 if (end.PayDouble && _rewardChoice == 0 && RewardedGrant.Earned)
                 {
+                    WinChoiceMetrics.NoteDoubleEarned();
                     RewardedGrant.Flush();
                     _rewardTookDouble = true;
                     _rewardAdMiss = false;
@@ -116,7 +140,11 @@ namespace FlockFive
             }
             if (end.PayDouble)
             {
-                if (RewardedGrant.Earned) RewardedGrant.Flush();
+                if (RewardedGrant.Earned)
+                {
+                    WinChoiceMetrics.NoteDoubleEarned();
+                    RewardedGrant.Flush();
+                }
                 else CourtesyRepeatPay();
                 if (end.Stay)
                 {
@@ -273,7 +301,11 @@ namespace FlockFive
             float t = _streakSlide * (beat.SeqDur > 0.05f ? beat.SeqDur : 0.05f);
             if (t < beat.ChoiceAt - 0.001f || RewardPayBusy()) { _rewardChoiceBorn = -1f; IdleRewardPress(); return; }
             _rewardAtHold = true;
-            if (_rewardChoiceBorn < 0f) _rewardChoiceBorn = AdPause.Unscaled;
+            if (_rewardChoiceBorn < 0f)
+            {
+                _rewardChoiceBorn = AdPause.Unscaled;
+                WinChoiceMetrics.NoteShow();
+            }
             float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((AdPause.Unscaled - _rewardChoiceBorn) / 0.22f));
 
             // Decide 2X vs Collect first (the owed pay is the 2X prize), then show, then wait.
@@ -316,9 +348,13 @@ namespace FlockFive
                 _homeSamples, canBegin, pointerLive, Time.frameCount);
             var keep = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, a);
-            DrawOfferChoice(lay, hasAd, press.PrimaryHeld, press.SecondaryHeld, a, s, RewardCollectWord, RewardCoinsDoubleWord);
+            DrawWinOfferChoice(lay, hasAd, press.PrimaryHeld, press.SecondaryHeld, a, s, WinDoubleLabel(RewardCoinsDoubleWord, _rewardRepeatAmt));
             GUI.color = keep;
-            if (press.Action == RewardChoiceInput.Tap.Watch && !_rewardWatchBusy) StartCoroutine(WatchRewardRepeat());
+            if (press.Action == RewardChoiceInput.Tap.Watch && !_rewardWatchBusy)
+            {
+                WinChoiceMetrics.NoteDoubleTap();
+                StartCoroutine(WatchRewardRepeat());
+            }
             else if (press.Action == RewardChoiceInput.Tap.Collect) _rewardChoice = 2;
         }
 
@@ -360,6 +396,44 @@ namespace FlockFive
                 DrawPopupWord(sf, collectWord, _choiceWord, s);
             }
             else DrawPopupWord(face, collectWord, _choiceWord, s);
+        }
+
+        // Stage-clear REWARD choice only (critique gate Dec 31, Magi 2-of-3). Collect is the wide
+        // wood button on top; 2X COINS is the smaller bright-green button below,
+        // labeled with the doubled amount. No ad: the single wide wood Collect. Daily Bonus still paints
+        // through DrawOfferChoice above, unchanged.
+        // priHeld / secHeld are the held states of the top and bottom slots.
+        void DrawWinOfferChoice(OfferButtonsLayout lay, bool hasAd, bool priHeld, bool secHeld, float a, float s, string doubleLabel)
+        {
+            if (_choiceWord == null)
+                _choiceWord = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            var top = DrawPopupButton(lay.Primary, priHeld, PopupTint.Wood);
+            DrawPopupWord(top, RewardCollectWord, _choiceWord, s);
+            if (!hasAd) return;
+
+            var secR = lay.Secondary;
+            float pk = 1f;
+            if (!secHeld)
+            {
+                pk = PushButton.PulseK(AdPause.Unscaled, WatchAdPulse, WatchAdPulsePeriod);
+                secR = PushButton.Scaled(secR, pk);
+            }
+            var face = DrawPopupButton(secR, secHeld, PopupTint.Green);
+            PushButton.DrawRectSheen(LastPlateRect, PushButton.SheenU(AdPause.Unscaled * 0.5f), 0.55f * a, PopupCornerPx);
+            var m0 = PushButton.BeginPulse(secR.center, pk);
+            face = PushButton.ScaledAbout(face, secR.center, 1f / pk);
+            // The lower button is narrower than the old wide 2X, and the film mark would take
+            // about 40% of it, so the doubled amount gets the whole padded face on one line.
+            var lab = new Rect(face.x + face.width * PopupWordPadX, face.y + face.height * PopupWordPadY,
+                face.width * (1f - 2f * PopupWordPadX), face.height * (1f - 2f * PopupWordPadY));
+            int cap = Mathf.Max(18, Mathf.RoundToInt(34f * s));
+            _choiceWord.wordWrap = false;
+            _choiceWord.alignment = TextAnchor.MiddleCenter;
+            _choiceWord.fontStyle = FontStyle.Bold;
+            _choiceWord.fontSize = FitFont(_choiceWord, doubleLabel, lab.width, lab.height, 14, cap);
+            int ink = Mathf.Clamp(Mathf.RoundToInt(_choiceWord.fontSize * 0.16f), 2, 8);
+            StampOutlined(lab, doubleLabel, _choiceWord, Color.white, 0, ink);
+            PushButton.EndPulse(m0);
         }
 
         public const float WatchAdPulse = 0.03f;
@@ -467,6 +541,92 @@ namespace FlockFive
             yield return Ads.Rewarded(Ads.PlacementRewardRepeat, amt, false);
             _rewardWatchBusy = false;
             ApplyWatchEnd(gen, RewardChoiceInput.FinishWatch(RewardedGrant.Earned));
+        }
+    }
+
+    // Local win-screen counters for the Dec 31 critique gate. The repo has no analytics
+    // pipeline (no Unity Analytics service, no custom events), so these go to AdLog (the
+    // on-device 60-line ring shown in the ad test suite) and to PlayerPrefs counters.
+    // No SDK and no network.
+    public static class WinChoiceMetrics
+    {
+        public const string ShowsKey = "flockfive.metric.winshows";
+        public const string TapsKey = "flockfive.metric.win2xtaps";
+        public const string EarnedKey = "flockfive.metric.win2xearned";
+        public const string InstallKey = "flockfive.metric.installday";
+        public const string Day1Key = "flockfive.metric.d1";
+        const string LoginDayKey = "flockfive.login.day";
+        const string DayFmt = "yyyyMMdd";
+
+        public static int Shows => PlayerPrefs.GetInt(ShowsKey, 0);
+        public static int DoubleTaps => PlayerPrefs.GetInt(TapsKey, 0);
+        public static int DoubleEarned => PlayerPrefs.GetInt(EarnedKey, 0);
+        // -1 not decided yet, 0 no day-1 return, 1 first open on the next calendar day after install.
+        public static int Day1 => PlayerPrefs.GetInt(Day1Key, -1);
+
+        static void Bump(string key)
+        {
+            PlayerPrefs.SetInt(key, PlayerPrefs.GetInt(key, 0) + 1);
+            PlayerPrefs.Save();
+        }
+
+        static string Rates()
+        {
+            int shows = Shows, taps = DoubleTaps, earned = DoubleEarned;
+            string tapRate = shows > 0 ? ((float)taps / shows).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
+            string doneRate = taps > 0 ? ((float)earned / taps).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
+            return "shows=" + shows + " 2xtaps=" + taps + " 2xearned=" + earned
+                + " taps/show=" + tapRate + " earned/tap=" + doneRate + " d1=" + Day1;
+        }
+
+        public static void NoteShow()
+        {
+            Bump(ShowsKey);
+            AdLog.Add("win choice shown  " + Rates());
+        }
+
+        public static void NoteDoubleTap()
+        {
+            Bump(TapsKey);
+            AdLog.Add("win 2X tapped  " + Rates());
+        }
+
+        public static void NoteDoubleEarned()
+        {
+            Bump(EarnedKey);
+            AdLog.Add("win 2X ad completed  " + Rates());
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void BootOpen()
+        {
+            NoteOpen(System.DateTime.Now, PlayerPrefs.HasKey(LoginDayKey));
+        }
+
+        // First launch of a build with this counter stamps the install day. A device that
+        // already had a login day before that is an older install, so its day-1 is unknown (-1).
+        public static void NoteOpen(System.DateTime now, bool hadLoginDay)
+        {
+            string today = now.ToString(DayFmt, System.Globalization.CultureInfo.InvariantCulture);
+            string install = PlayerPrefs.GetString(InstallKey, "");
+            if (string.IsNullOrEmpty(install))
+            {
+                PlayerPrefs.SetString(InstallKey, hadLoginDay ? "prior" : today);
+                PlayerPrefs.Save();
+                AdLog.Add("win metrics install day " + (hadLoginDay ? "prior" : today) + "  " + Rates());
+                return;
+            }
+            if (install == "prior" || Day1 >= 0) { AdLog.Add("win metrics open  " + Rates()); return; }
+            System.DateTime day0;
+            if (!System.DateTime.TryParseExact(install, DayFmt, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out day0))
+                return;
+            double gap = (now.Date - day0.Date).TotalDays;
+            if (gap < 0.5) { AdLog.Add("win metrics open  " + Rates()); return; }
+            bool d1 = gap < 1.5;
+            PlayerPrefs.SetInt(Day1Key, d1 ? 1 : 0);
+            PlayerPrefs.Save();
+            AdLog.Add("day-1 return " + (d1 ? "yes" : "no") + "  " + Rates());
         }
     }
 }

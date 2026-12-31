@@ -109,7 +109,7 @@ namespace FlockFive.Editor
             string daily = File.ReadAllText(Path.Combine(root, "_Project/Scripts/App/FlockFiveApp.DailyBonus.cs"));
             string app = File.ReadAllText(Path.Combine(root, "_Project/Scripts/App/FlockFiveApp.cs"));
             Check("watch-ad-line-gone", choice.IndexOf("WATCH AD") < 0 && choice.IndexOf("WatchAdWord") < 0, "");
-            Check("reward-draws-coins-word", choice.Contains("DrawOfferChoice(lay, hasAd, press.PrimaryHeld, press.SecondaryHeld, a, s, RewardCollectWord, RewardCoinsDoubleWord)"), "");
+            Check("reward-draws-coins-word", choice.Contains("DrawWinOfferChoice(lay, hasAd, press.PrimaryHeld, press.SecondaryHeld, a, s, WinDoubleLabel(RewardCoinsDoubleWord, _rewardRepeatAmt))"), "");
             Check("reward-draws-film", choice.Contains("DrawFilmPlayMark(mark.Icon)"), "");
             Check("shared-film-gap", choice.Contains("FilmOfferGapMin") && choice.Contains("FilmOfferGapFrac"), "");
             Check("daily-keeps-short-2x", daily.Contains("DrawOfferChoice(") && daily.IndexOf("RewardCoinsDoubleWord") < 0, "");
