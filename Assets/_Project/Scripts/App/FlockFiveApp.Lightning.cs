@@ -10,6 +10,8 @@ namespace FlockFive
     public sealed partial class FlockFiveApp
     {
         readonly bool[] _offerBurned = new bool[WorldBuilder.GiftCount];
+        readonly Vector3[] _burnAim = new Vector3[WorldBuilder.GiftCount];
+        readonly bool[] _burnAimOn = new bool[WorldBuilder.GiftCount];
         int _lightningStrikes;
         bool _lightningRolled;
         int _lightningGarden;
@@ -31,9 +33,14 @@ namespace FlockFive
             _lightningChance = LightningStrike.GardenEligible(garden) ? LightningStrike.ChanceFor(LightningStrike.Since) : 0f;
             _lightningRoll = Random.value;
             _fireArmed = false;
-            for (int i = 0; i < _offerBurned.Length; i++) _offerBurned[i] = false;
+            for (int i = 0; i < _offerBurned.Length; i++)
+            {
+                _offerBurned[i] = false;
+                _burnAimOn[i] = false;
+            }
             _lightningStrikes = 0;
             _lightningRolled = false;
+            ClearBurnMarks();
         }
 
         // One roll per wet window. Dry resets it. Force is the capture hook:
@@ -71,13 +78,19 @@ namespace FlockFive
             LightningStrike.Burn(_board.Branches[index]);
             int ord = BonusBranches.Ordinal(_board, index);
             if ((uint)ord < (uint)_offerBurned.Length) _offerBurned[ord] = true;
+            var aim = LightningStrike.AimPoint(view.transform.position, view.Wood != null, view.Wood != null ? view.Wood.bounds : default);
+            if ((uint)ord < (uint)_burnAim.Length)
+            {
+                _burnAim[ord] = aim;
+                _burnAimOn[ord] = true;
+            }
             _lightningStrikes++;
             LightningStrike.NotePlay();
             if (!force) LightningStrike.MarkStruck();
             // b119 (Brandon): the bolt lands first, on the middle of the wood, then the limb ignites
             // GardenStorm.IgniteDelay later, so the strike reads as the cause of the fire.
-            var aim = LightningStrike.AimPoint(view.transform.position, view.Wood != null, view.Wood != null ? view.Wood.bounds : default);
-            ArmFireLesson(view.transform.position);
+            // Lesson arrow sits on the wood center, the same point the bolt already aims at.
+            ArmFireLesson(aim);
             GardenStorm.StrikeAt(aim);
             StartCoroutine(IgniteAfterBolt(view, _garden.Root));
             RefreshBonusSigns();
@@ -86,13 +99,63 @@ namespace FlockFive
 
         IEnumerator IgniteAfterBolt(BranchView view, Transform root)
         {
+            int gen = _motionGen;
             float t = 0f;
             while (t < GardenStorm.IgniteDelay)
             {
                 yield return null;
                 t += Time.deltaTime;
             }
+            if (gen != _motionGen) yield break;
             if (view != null) view.BeginScorch(root);
+            // The limb burns, then BreakAway drops it. Leave the scorch once the wood is gone.
+            float wait = 0f;
+            float drop = BranchView.ScorchSeconds + 0.64f;
+            while (wait < drop)
+            {
+                yield return null;
+                if (gen != _motionGen) yield break;
+                wait += Time.deltaTime;
+            }
+            if (gen != _motionGen) yield break;
+            ReapplyBurnMarks();
+        }
+
+        // Same persistence as LightningStrike.ApplyBurns: a restart rebuilds the board from
+        // _offerBurned, then this puts the static scorch back where the limb was.
+        internal void ReapplyBurnMarks()
+        {
+            if (_garden.Root == null || _board == null) return;
+            BurnMark.Clear(_garden.Root);
+            for (int i = 0; i < _board.Branches.Count; i++)
+            {
+                var st = _board.Branches[i];
+                if (st == null || !st.Burned) continue;
+                var view = ViewFor(i);
+                int ord = BonusBranches.Ordinal(_board, i);
+                Vector3 center;
+                if ((uint)ord < (uint)_burnAimOn.Length && _burnAimOn[ord])
+                    center = _burnAim[ord];
+                else
+                {
+                    Vector3 pivot = view != null ? view.transform.position : Vector3.zero;
+                    bool hasWood = view != null && view.Wood != null && view.gameObject.activeInHierarchy;
+                    var wood = hasWood ? view.Wood.bounds : default;
+                    center = LightningStrike.AimPoint(pivot, hasWood, wood);
+                    if ((uint)ord < (uint)_burnAim.Length)
+                    {
+                        _burnAim[ord] = center;
+                        _burnAimOn[ord] = true;
+                    }
+                }
+                bool mirror = view != null && view.FromRight;
+                BurnMark.Place(_garden.Root, center, mirror);
+            }
+        }
+
+        void ClearBurnMarks()
+        {
+            if (_garden.Root != null) BurnMark.Clear(_garden.Root);
         }
 
         BranchView ViewFor(int index)
