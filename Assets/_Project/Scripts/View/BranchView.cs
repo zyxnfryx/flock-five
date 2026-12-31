@@ -247,9 +247,37 @@ namespace FlockFive
             else if (Wood != null && sleeping) Wood.color = new Color(0.78f, 0.74f, 0.92f);
         }
 
+
+        public void ResetSelectionScale()
+        {
+            for (int i = 0; i < BranchState.Cap; i++)
+            {
+                if (Birds[i] == null) continue;
+                var idle = Birds[i].GetComponent<BirdIdle>();
+                if (idle == null || Mathf.Approximately(idle.SelectionScale, 1f)) continue;
+                idle.SelectionScale = 1f;
+                Birds[i].transform.localScale = idle.RestScale;
+            }
+        }
+
+        public void SetKeepInFront(bool on)
+        {
+            for (int i = 0; i < BranchState.Cap; i++)
+            {
+                if (Birds[i] == null) continue;
+                var idle = Birds[i].GetComponent<BirdIdle>();
+                if (idle == null) continue;
+                idle.KeepInFront = on;
+                if (on) FlockSort.Apply(Birds[i], FlockSort.Lift + 1);
+                else if (idle.Lift <= 0.05f)
+                    FlockSort.Apply(Birds[i], idle.Shrouded ? FlockSort.Shroud : FlockSort.Perch);
+            }
+        }
+
         public void SetReady(bool on)
         {
             if (_sleeping) on = false;
+            if (!on) ResetSelectionScale();
             Highlight(on);
             int run = on ? ReadyRun() : 0;
             for (int i = 0; i < BranchState.Cap; i++)
@@ -266,6 +294,7 @@ namespace FlockFive
                 bool tip = on && i >= _count - run && i < _count;
                 idle.Lift = tip ? 1.15f : 0f;
                 idle.Flapping = tip;
+                if (!tip) idle.SettleShownLift();
                 // Lift draws the selection aura. Skip the extra feathers when rain and a scrap
                 // are already filling the screen.
                 if (tip && !RainScrap())
@@ -299,11 +328,60 @@ namespace FlockFive
             return n;
         }
 
+        SpriteRenderer _branchGlow;
+        SpriteRenderer _branchGlowSoft;
+        bool _branchGlowOn;
+        public bool BranchGlowActive => _branchGlowOn && _branchGlow != null && _branchGlow.enabled;
+
         public void Highlight(bool on)
         {
             if (Wood == null) return;
-            if (_sleeping) { Wood.color = new Color(0.78f, 0.74f, 0.92f); return; }
+            if (_sleeping) { Wood.color = new Color(0.78f, 0.74f, 0.92f); SetBranchGlow(false); return; }
             Wood.color = on ? new Color(1f, 0.82f, 0.15f) : Color.white;
+            SetBranchGlow(on);
+        }
+
+        // Soft warm glow on the selected branch itself. Birds keep their own
+        // sprites and scale. The glow sits behind the wood and clears on deselect.
+        void SetBranchGlow(bool on)
+        {
+            _branchGlowOn = on && !_sleeping;
+            if (!_branchGlowOn)
+            {
+                if (_branchGlow != null) _branchGlow.enabled = false;
+                if (_branchGlowSoft != null) _branchGlowSoft.enabled = false;
+                return;
+            }
+            if (Wood == null || Wood.sprite == null) return;
+            if (_branchGlow == null)
+            {
+                _branchGlow = MakeBranchGlow("BranchGlow");
+                _branchGlowSoft = MakeBranchGlow("BranchGlowSoft");
+            }
+            SyncBranchGlow(_branchGlow, new Color(1f, 0.78f, 0.40f, 0.55f), new Vector3(1.06f, 1.28f, 1f));
+            SyncBranchGlow(_branchGlowSoft, new Color(1f, 0.70f, 0.32f, 0.28f), new Vector3(1.14f, 1.62f, 1f));
+        }
+
+        SpriteRenderer MakeBranchGlow(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(Wood.transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingLayerID = Wood.sortingLayerID;
+            sr.sortingOrder = Wood.sortingOrder - 1;
+            return sr;
+        }
+
+        void SyncBranchGlow(SpriteRenderer glow, Color color, Vector3 scale)
+        {
+            if (glow == null || Wood == null) return;
+            glow.sprite = Wood.sprite;
+            glow.flipX = Wood.flipX;
+            glow.color = color;
+            glow.transform.localPosition = Vector3.zero;
+            glow.transform.localRotation = Quaternion.identity;
+            glow.transform.localScale = scale;
+            glow.enabled = true;
         }
 
         void Awake()

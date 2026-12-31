@@ -15,6 +15,9 @@ namespace FlockFive
         public Vector3 RestLocal;
         public Vector3 RestScale = new Vector3(0.42f, 0.42f, 1f);
         public float Lift;
+        // The row above a selected flock draws in front, so a lifted bird cannot hide it.
+        public bool KeepInFront;
+        public float SelectionScale = 1f;
         public bool Frozen;
         public bool Flapping;
         public float FlapMul = 1f;
@@ -430,7 +433,7 @@ namespace FlockFive
                 // On the bark, a seated flutter or ruffle keeps the rest frame.
                 // Anywhere else, wing frames. A still rest pose is only a perched bird.
                 bool airborne = Frozen || _liftShown > 0.05f || (Flapping && _flutterUntil <= 0f);
-                wings = UseFlyingPose(onPerch, fly && airborne);
+                wings = UseFlyingPose(onPerch, fly && airborne) && !SelectionRestPose;
                 // BirdFrame steps poses at t*16, so t = Time.time * FlapRate gives
                 // 16*FlapRate poses/sec (rest,_1,_2,_1 = 4 poses per wingbeat); with the _3/_4
                 // in-betweens BirdFrame doubles that to 8 poses per beat at the same beat rate.
@@ -459,7 +462,7 @@ namespace FlockFive
                     // Shroud darkens the body. The "!" hop does not tint it.
                     UnityEngine.Color tint = Shrouded ? ShroudTint : UnityEngine.Color.white;
                     if (_sr.color != tint) _sr.color = tint;
-                    int order = Shrouded ? FlockSort.Shroud : (Lift > 0.05f ? FlockSort.Lift : FlockSort.Perch);
+                    int order = Shrouded ? FlockSort.Shroud : (KeepInFront ? FlockSort.Lift + 1 : (Lift > 0.05f ? FlockSort.Lift : FlockSort.Perch));
                     FlockSort.Apply(_sr, order);
                 }
                 else
@@ -517,7 +520,7 @@ namespace FlockFive
                 return;
             }
             HideBang();
-            float wantLift = Sleeping ? -0.16f : Lift;
+            float wantLift = ShownLiftTarget();
             _liftShown = Mathf.MoveTowards(_liftShown, wantLift, 4.2f * Time.deltaTime);
             float scale = mood.Scale;
             if (Sleeping)
@@ -546,8 +549,8 @@ namespace FlockFive
             transform.localRotation = Quaternion.Euler(0f, 0f, look + mood.Lean + _rxRot);
             float squash = fly ? mood.Squash : mood.Squash * 0.7f;
             transform.localScale = new Vector3(
-                RestScale.x * scale * (1f + beat * squash) * _rxSx,
-                RestScale.y * scale * (1f - beat * squash * 0.8f) * _rxSy,
+                RestScale.x * scale * (1f + beat * squash) * _rxSx * SelectionScale,
+                RestScale.y * scale * (1f - beat * squash * 0.8f) * _rxSy * SelectionScale,
                 1f);
         }
 
@@ -574,6 +577,35 @@ namespace FlockFive
         public bool CanReact => isActiveAndEnabled && !Frozen && !Shrouded && !Sleeping;
 
         const float FlapRate = 1.25f;
+
+        // Selection still marks Lift at 1.15 so the aura and coach keep working.
+        // The drawn rise is capped below half the row pitch, so a selected flock
+        // does not cover the branch or birds above it.
+        public const float SelectionLiftShare = 0.45f;
+        // Rest-pose birds nearly fill the row pitch. Opaque tops sit about 0.08
+        // below the next row's opaque bottoms, so the drawn selection rise stays
+        // under that clearance. 0.45 of the pitch still overlaps the row above.
+        public const float SelectionLiftClearance = 0.06f;
+        // Selection lift leaves the perch, which would swap in the wide wing
+        // frames. Those frames clip the right edge and reach the row above.
+        public bool SelectionRestPose => Lift >= 1f && !Frozen;
+
+        public float ShownLiftTarget()
+        {
+            if (Sleeping) return -0.16f;
+            if (Lift >= 1f)
+                return Mathf.Min(Lift, SelectionLiftClearance);
+            return Lift;
+        }
+
+        // Snap the drawn rise to the current target. Used when a selection ends
+        // so the previous flock is back on its branch even before the next frame.
+        public void SettleShownLift()
+        {
+            _liftShown = ShownLiftTarget();
+            if (Frozen || Shrouded) return;
+            transform.localPosition = new Vector3(RestLocal.x + _rxDx, RestLocal.y + _liftShown + _rxDy, RestLocal.z);
+        }
 
         // Selected run (BranchView.SetReady lifts tip birds to Lift 1.15) draws
         // PlaceSelect. The silhouette ring below is unused; celebrations do not call it.
