@@ -2001,6 +2001,13 @@ namespace FlockFive
                 else if (!_restarting && !Ads.IsShowing)
                     HoldTutorPause(true);
             }
+            else if (_pestCue == PestCueFire)
+            {
+                if (_splash || _won || !PestCueAlive())
+                    PestIntroHide();
+                else if (!_restarting && !Ads.IsShowing)
+                    HoldTutorPause(true);
+            }
             else if (!PestStageFree())
                 PestIntroHide();
 
@@ -3878,8 +3885,12 @@ namespace FlockFive
         // Half width of the solid shape at 'down' px below the flat top (0 = top edge). Straight sides to the shoulder,
         // then a straight taper to a point at CoachArrowHeight. 0 outside the shape.
         public static float CoachArrowHalfWidth(float down, float k)
+            => CoachArrowHalfWidth(down, k, CoachArrowHeight * k);
+
+        public static float CoachArrowHalfWidth(float down, float k, float h)
         {
-            float h = CoachArrowHeight * k, sh = CoachArrowShoulder * k, hw = CoachArrowWidth * k * 0.5f;
+            float scale = h / Mathf.Max(0.0001f, CoachArrowHeight);
+            float sh = CoachArrowShoulder * scale, hw = CoachArrowWidth * scale * 0.5f;
             if (down < 0f || down > h) return 0f;
             if (down <= sh) return hw;
             return hw * (h - down) / Mathf.Max(0.0001f, h - sh);
@@ -3902,25 +3913,41 @@ namespace FlockFive
             float k = Mathf.Clamp(s, 1f, 2f);
             float bob = CoachArrowBobOffset(AdPause.Unscaled, k);
             var tip = new Vector2(target.center.x, target.y + Mathf.Min(target.height * 0.35f, 60f * k) + bob);
+            float h = CoachArrowHeight * k;
+            if (_pestCue == PestCueFire && _fireArrowH > 1f)
+            {
+                tip = _fireArrowTip;
+                tip.y += bob;
+                h = _fireArrowH;
+                float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+                float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+                var plate = FireLessonPlate(fieldW, fieldH, PhoneArea.Safe);
+                var scorch = BurnMark.GuiRect(fieldW, fieldH, _fireAim);
+                float scorchTop = scorch.height > 2f ? scorch.yMin : tip.y + 8f;
+                if (tip.y > scorchTop - 4f) tip.y = scorchTop - 4f;
+                if (tip.y - h < plate.yMax + 2f) tip.y = plate.yMax + 2f + h;
+            }
             var prevC = GUI.color;
             float rim = 2.5f * k;
             GUI.color = new Color(0.10f, 0.06f, 0.02f, 0.92f);
-            CoachArrowFill(tip, k, rim);
+            CoachArrowFill(tip, k, rim, h);
             GUI.color = new Color(1f, 0.86f, 0.30f, 1f);
-            CoachArrowFill(tip, k, 0f);
+            CoachArrowFill(tip, k, 0f, h);
             GUI.color = prevC;
         }
 
         // Solid fill as stacked 1 px strips (OnGUI has no triangles); grow pads the outline pass on every side.
         static void CoachArrowFill(Vector2 tip, float k, float grow)
+            => CoachArrowFill(tip, k, grow, CoachArrowHeight * k);
+
+        static void CoachArrowFill(Vector2 tip, float k, float grow, float h)
         {
-            float h = CoachArrowHeight * k;
             float top = tip.y - h;
             int rows = Mathf.CeilToInt(h + grow * 2f);
             for (int i = 0; i < rows; i++)
             {
                 float down = i - grow;
-                float hw = CoachArrowHalfWidth(Mathf.Clamp(down + 0.5f, 0f, h), k) + grow;
+                float hw = CoachArrowHalfWidth(Mathf.Clamp(down + 0.5f, 0f, h), k, h) + grow;
                 if (hw <= 0f) continue;
                 GUI.DrawTexture(new Rect(tip.x - hw, top + down, hw * 2f, 1.25f), Texture2D.whiteTexture);
             }
@@ -7424,6 +7451,8 @@ namespace FlockFive
             var safe = PhoneArea.Safe;
             var pill = PaintTipRect(fieldW, fieldH, safe, spot);
             pill = GrowTipPlate(pill, fieldW, fieldH, safe, spot, text);
+            if (CaptionLayout.IsFireLine(text))
+                pill = FireLessonPlate(fieldW, fieldH, safe);
             pill = LiftDrawnUnlockPokerPlate(pill, fieldW, fieldH, spot);
             if (!_tipTail)
             {
@@ -7484,7 +7513,13 @@ namespace FlockFive
                 var words = spot == "poker.hold"
                     ? new Rect(pill.x + pad, pill.y, colW, pill.height)
                     : new Rect(pill.x + (pill.width - colW) * 0.5f, pill.y, colW, pill.height);
-                if (DismissBird.Shows(shown))
+                if (DismissBird.Shows(shown) && CaptionLayout.IsFireLine(shown))
+                {
+                    // Fire plate: bird sits under the second line, centered. Lift the words
+                    // if that seat would cover the caption. The plate height stays put.
+                    words = DismissBird.LiftForUnderBird(words, plate, drawPx, shown);
+                }
+                else if (DismissBird.Shows(shown))
                 {
                     // b126: keep every letter on the plate. Slide the words clear of the corner bird,
                     // and when that is not enough re-fit them one notch narrower (never clip a letter).
@@ -7511,6 +7546,8 @@ namespace FlockFive
                 }
                 var prevC = GUI.color;
                 GUI.color = Color.white;
+                // Bird sits on the plate, then the words paint over it so the corner stays readable.
+                DismissBird.DrawAt(shown, words, plate, drawPx, fade, PlayClock.Now);
                 StampBannerText(words, shown, st, fade, true, ring, true);
                 GUI.color = prevC;
                 KeepCaptionOnTop(1, plate, words, shown, drawPx, fade, ring);
@@ -7568,7 +7605,6 @@ namespace FlockFive
             if (_capRepainting) return;
             // b126: the one tap-to-continue cue. Drawn on top of the finished plate; the plate is never resized for it.
             if (TapCue.ForCaption(shown)) { TapCue.DrawAt(plate, px, fade, PlayClock.Now); TapCueFrame = Time.frameCount; }
-            DismissBird.DrawAt(shown, text, plate, px, fade, PlayClock.Now);
             _capTop = new CaptionPaint { Frame = Time.frameCount, Kind = kind, Plate = plate, Text = text, Shown = shown, Px = px, Ring = ring, Fade = fade };
         }
 
@@ -8410,7 +8446,51 @@ namespace FlockFive
         // two rows fit the inner width. A longer wrap grows inside the clear band.
         public static Rect TipPlate(float fieldW, float fieldH, Rect safe, string spot, string text)
         {
-            return GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+            var plate = GrowTipPlate(TipFrame(fieldW, fieldH, safe, spot), fieldW, fieldH, safe, spot, text);
+            if (CaptionLayout.IsFireLine(text))
+                plate = FireLessonPlate(fieldW, fieldH, safe);
+            return plate;
+        }
+
+        // Fire caption, lifted above the gift/scorch row so the struck limb stays visible.
+        // Phones keep the shared 3-row band height so both lesson lines fit at the class cap.
+        public static Rect FireLessonPlate(float fieldW, float fieldH, Rect safe)
+        {
+            int k = TipPill.PointScale(fieldW, fieldH);
+            if (k > 1)
+            {
+                int was = TipPill.Evaluating;
+                TipPill.Evaluating = k;
+                try
+                {
+                    return TipPill.FromPoints(FireLessonPlate(fieldW / k, fieldH / k, TipPill.ToPoints(safe, k)), k);
+                }
+                finally { TipPill.Evaluating = was; }
+            }
+            var band = TipFrame(fieldW, fieldH, safe, "coach.line");
+            float h = TipPill.PhoneField(fieldW) ? TipPill.PhoneBandHeight(fieldH) : band.height;
+            if (h < 8f) h = band.height;
+            // iPad garden plate is two lines tall. The fire bird sits under the second
+            // line, so this plate grows just enough for that seat. Phones already have
+            // the 3-row band.
+            if (!TipPill.PhoneField(fieldW))
+            {
+                int cap = TipPill.IpadGardenCap;
+                string shown = CaptionLayout.HeadlineGap(CaptionLayout.FireLine);
+                float need = DismissBird.CaptionInkHeight(cap, shown)
+                    + Mathf.Max(4f, cap * DismissBird.GapEm)
+                    + DismissBird.Size(cap)
+                    + 8f;
+                if (h < need) h = need;
+            }
+            CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out _, out _, out float giftTop, out _);
+            float y = giftTop - 8f - h;
+            float top = safe.height > 2f ? safe.yMin + 4f : 4f;
+            if (y < top) y = top;
+            // Keep the plate above the gift row even if the HUD clamp would push it down.
+            if (y + h > giftTop - 8f) y = giftTop - 8f - h;
+            if (y < 4f) y = 4f;
+            return TipPill.Snap(new Rect(band.x, y, band.width, h));
         }
 
         public static Rect GrowTipPlate(Rect plate, float fieldW, float fieldH, Rect safe, string spot, string text)
@@ -8855,6 +8935,9 @@ namespace FlockFive
                 DrawRestGlove(s);
             DrawCoachGlove(s);
             DrawFireArrow(s);
+            // Caption plate and words paint after the arrow so the lesson text stays readable.
+            if (_pestCue == PestCueFire && CaptionLayout.IsFireLine(_cueLine))
+                DrawTipFamily(_cueLine, EaseOutCubic(_coachFade), "coach.line");
         }
 
         // Move a caption off a dialog. Above, then below, then a thin strip in the free gap.
@@ -10355,6 +10438,15 @@ namespace FlockFive
                 }
                 ApplyPestCue();
             }
+            else if (_pestCue == PestCueFire)
+            {
+                if (!PestCueAlive())
+                {
+                    PestIntroHide();
+                    return;
+                }
+                ApplyPestCue();
+            }
             else _pestHeld = 0f;
             if (_ruleTip != RuleTip.None)
             {
@@ -11720,9 +11812,9 @@ namespace FlockFive
                 _firePlateUntil = GateNow + BeePlateSeconds;
             else
                 _firePlateUntil = -1f;
-            // The bee lesson does not freeze the garden. The sparrow still does.
+            // The bee lesson does not freeze the garden. Sparrow and lightning do.
             // The ostrich lesson stays live and the shared veil gates the tap.
-            if (kind == PestCueSparrow) HoldTutorPause(true);
+            if (kind == PestCueSparrow || kind == PestCueFire) HoldTutorPause(true);
             _coachFade = 0f;
             _gloveReady = false;
             _gloveWiggle = 0f;
@@ -11861,17 +11953,54 @@ namespace FlockFive
 
         Vector2 _fireArrowGui;
         bool _fireArrowOn;
+        Vector2 _fireArrowTip;
+        float _fireArrowH;
 
-        // Painted with the tutorial overlay. The target is a tall box on the burned limb; CoachArrowAt tips its
-        // arrow at 35% of the box height below the top, so the tip lands just above the wood.
+        // Painted with the tutorial overlay. CoachArrowAt tips the arrow at 35% of the
+        // box height, so the box is seated to land that tip on the burned limb's center.
         void DrawFireArrow(float s)
         {
             if (!_fireArrowOn || _pestCue != PestCueFire) return;
             float k = Mathf.Clamp(s, 1f, 2f);
             float h = 100f * k;
-            var target = new Rect(_fireArrowGui.x - 40f * k, _fireArrowGui.y - 0.35f * h - 16f * k, 80f * k, h);
+            float tipDrop = Mathf.Min(h * 0.35f, 60f * k);
+            var target = new Rect(_fireArrowGui.x - 40f * k, _fireArrowGui.y - tipDrop, 80f * k, h);
+            float fieldW = PhoneArea.W > 2f ? PhoneArea.W : 402f;
+            float fieldH = PhoneArea.H > 2f ? PhoneArea.H : 874f;
+            var plate = FireLessonPlate(fieldW, fieldH, PhoneArea.Safe);
+            var scorch = BurnMark.GuiRect(fieldW, fieldH, _fireAim);
+            float scorchTop = scorch.height > 2f ? scorch.yMin : _fireArrowGui.y - 6f;
+            FireLessonArrowPose(fieldW, fieldH, plate, _fireArrowGui, scorchTop, k, out _fireArrowTip, out _fireArrowH);
             CoachArrowAt(target, s);
         }
+
+        // Tip stops short of the scorch. Height shrinks so the full arrow stays below the plate.
+        public static void FireLessonArrowPose(float fieldW, float fieldH, Rect plate, Vector2 scorchCenter, float scorchTop, float k, out Vector2 tip, out float height)
+        {
+            if (k < 1f) k = 1f;
+            float topMin = plate.yMax + 3f;
+            float botMax = scorchTop - 4f;
+            float span = Mathf.Max(16f, botMax - topMin);
+            float bob = Mathf.Min(CoachArrowBobAmp * k, span * 0.12f);
+            height = Mathf.Min(CoachArrowHeight * k, Mathf.Max(16f, span - bob * 2f));
+            tip = new Vector2(scorchCenter.x, botMax - bob);
+        }
+
+        public static Rect FireLessonArrowRect(float fieldW, float fieldH, Rect safe, Vector2 scorchCenter, float scorchTop)
+        {
+            var plate = FireLessonPlate(fieldW, fieldH, safe);
+            float k = Mathf.Clamp(DeviceFit.Ui(fieldW, fieldH), 1f, 2f);
+            FireLessonArrowPose(fieldW, fieldH, plate, scorchCenter, scorchTop, k, out var tip, out float h);
+            float span = Mathf.Max(16f, (scorchTop - 4f) - (plate.yMax + 3f));
+            float bob = Mathf.Min(CoachArrowBobAmp * k, span * 0.12f);
+            float hw = CoachArrowWidth * (h / CoachArrowHeight) * 0.5f + 3f;
+            float top = tip.y - bob - h;
+            float bot = tip.y + bob;
+            return new Rect(tip.x - hw, top, hw * 2f, bot - top);
+        }
+
+        // Fire lesson only. Other pest cues keep the shared halo.
+        public static bool FireCueUsesHalo => false;
 
         void PlacePestGlove(float dt)
         {
@@ -11885,6 +12014,17 @@ namespace FlockFive
                 CoachHideGlow();
                 return;
             }
+            // b113: the fire lesson uses the shared look-at ARROW (CoachArrowAt), never the glove. The glove state
+            // stays hidden, so no hand is drawn and no focus-target tap leaks; any tap still just continues.
+            // The shared pale halo stays off here so the scorch reads as burned wood, not a glow.
+            if (_pestCue == PestCueFire)
+            {
+                _gloveVis = false;
+                CoachHideGlow();
+                _fireArrowGui = gui;
+                _fireArrowOn = true;
+                return;
+            }
             CoachEnsureGlow();
             float pulse = 0.5f + 0.5f * Mathf.Sin(AdPause.Unscaled * (Mathf.PI * 2f / 1.35f));
             float breathe = 0.94f + 0.08f * pulse;
@@ -11895,15 +12035,6 @@ namespace FlockFive
             _coachGlow.transform.localScale = new Vector3(2.3f * breathe, 2.3f * breathe, 1f);
             _coachGlow.color = new Color(1f, 0.91f, 0.46f, a);
             float handS = DeviceFit.Ui();
-            // b113: the fire lesson uses the shared look-at ARROW (CoachArrowAt), never the glove. The glove state
-            // stays hidden, so no hand is drawn and no focus-target tap leaks; any tap still just continues.
-            if (_pestCue == PestCueFire)
-            {
-                _gloveVis = false;
-                _fireArrowGui = gui;
-                _fireArrowOn = true;
-                return;
-            }
             _glovePestKind = _pestCue;
             if (GardenGlove(gui, dt, handS, FnPestTap()))
             {
