@@ -4466,6 +4466,14 @@ namespace FlockFive
         int _downPointer = int.MinValue;
         int _downControl = -2;
 
+        bool _gloveEarlyRelease;
+
+        // Garden coach glove only. Hive, gift, and HUD keep their own rules.
+        bool CoachGloveTapThrough()
+        {
+            return !_splash && _coach && _cueForce && _gloveVis && !_cueGift;
+        }
+
         void DropGlovePress()
         {
             _glovePressLatched = false;
@@ -5183,6 +5191,29 @@ namespace FlockFive
                     StampGlove("mouse-with-touch", windowGui, onGlove, hud != 0, false);
                     return true;
                 }
+                // WebGL can deliver the GUI mouse down first, then the queued touch
+                // down. If the glove has animated off the palm by then, that echo
+                // down is still the same contact and must not drop the latch.
+                if (_glovePressLatched && _glovePressId == PlayPointer.MouseId && pointerId >= 0)
+                {
+                    StampGlove("touch-with-mouse", windowGui, onGlove, hud != 0, false);
+                    return true;
+                }
+                // The release arrived before this queued down. If that release was
+                // on the coach glove, finish the hop now and swallow this down.
+                if (_gloveEarlyRelease && CoachGloveTapThrough())
+                {
+                    _gloveEarlyRelease = false;
+                    if (!GloveMayAct(true, false, _turnGate.Busy))
+                    {
+                        StampGlove("may-act", windowGui, onGlove, hud != 0, false);
+                        return true;
+                    }
+                    _gloveRouted = true;
+                    StampGlove("early-release", windowGui, onGlove, hud != 0, true);
+                    HandleTap(CueBranchWorld());
+                    return true;
+                }
                 // A new press ends the previous one, even in the same frame, and
                 // even when this down is on Home. Otherwise the old mouse echo
                 // eats the next hop and the cue looks like it never re-armed.
@@ -5224,6 +5255,15 @@ namespace FlockFive
                 // A mouse up that is not this glove press is not a hop.
                 // On a button it stays that button. Anywhere else it is dropped.
                 bool button = onHud || hud != 0;
+                // A short tap can release before Update consumes the queued down.
+                // On the coach glove that release is the tap, so remember it and
+                // hop when the down arrives.
+                if (!button && onGlove && CoachGloveTapThrough())
+                {
+                    _gloveEarlyRelease = true;
+                    StampGlove("early-release-wait", windowGui, onGlove, false, false);
+                    return true;
+                }
                 StampGlove(button ? "no-glove" : "no-press", windowGui, onGlove, button, false);
                 return !button;
             }
