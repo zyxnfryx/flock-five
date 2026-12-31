@@ -5537,10 +5537,7 @@ namespace FlockFive
                 if (dy > 0.05f && dy < best) { best = dy; above = i; }
             }
             if (above >= 0)
-            {
                 _garden.Branches[above].SetKeepInFront(true);
-                selected.FitSelectionUnder(_garden.Branches[above]);
-            }
         }
 
         void Select(int hit)
@@ -8091,6 +8088,71 @@ namespace FlockFive
             return idx;
         }
 
+
+        int HitVisiblePerchedBird(Vector2 world)
+        {
+            if (_garden.Branches == null) return -1;
+            int idx = -1;
+            float best = float.PositiveInfinity;
+            for (int b = 0; b < _garden.Branches.Length; b++)
+            {
+                var view = _garden.Branches[b];
+                if (view == null || !view.gameObject.activeInHierarchy) continue;
+                var st = _board.Branches[view.Index];
+                if (st.Broken || st.AdLocked) continue;
+                // Sleeping rows stay on the existing Tappable rule. #296 can widen it.
+                if (!OstrichTurn.Tappable(_board, view.Index)) continue;
+                for (int s = 0; s < BranchState.Cap; s++)
+                {
+                    var bird = view.Birds[s];
+                    if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                    if (bird.transform.parent != view.transform) continue;
+                    var idle = bird.GetComponent<BirdIdle>();
+                    if (idle != null && idle.Frozen) continue;
+                    if (!VisibleBirdContains(bird, world)) continue;
+                    float d = ((Vector2)bird.transform.position - world).sqrMagnitude;
+                    if (d < best) { best = d; idx = view.Index; }
+                }
+            }
+            return idx;
+        }
+
+        static bool VisibleBirdContains(SpriteRenderer bird, Vector2 world)
+        {
+            var sprite = bird.sprite;
+            if (sprite == null || sprite.texture == null || !sprite.texture.isReadable)
+                return bird.bounds.Contains(new Vector3(world.x, world.y, bird.bounds.center.z));
+            var rect = sprite.rect;
+            int x0 = Mathf.RoundToInt(rect.x);
+            int y0 = Mathf.RoundToInt(rect.y);
+            int w = Mathf.RoundToInt(rect.width);
+            int h = Mathf.RoundToInt(rect.height);
+            var pixels = sprite.texture.GetPixels32();
+            int tw = sprite.texture.width;
+            int minX = w, minY = h, maxX = -1, maxY = -1;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (pixels[(y0 + y) * tw + (x0 + x)].a <= 16) continue;
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            if (maxX < minX) return false;
+            float ppu = sprite.pixelsPerUnit;
+            var pivot = sprite.pivot;
+            Vector3 local = bird.transform.InverseTransformPoint(new Vector3(world.x, world.y, bird.transform.position.z));
+            float px = local.x * ppu + pivot.x;
+            float py = local.y * ppu + pivot.y;
+            if (bird.flipX) px = pivot.x - local.x * ppu;
+            int ix = Mathf.FloorToInt(px);
+            int iy = Mathf.FloorToInt(py);
+            return ix >= minX && iy >= minY && ix <= maxX && iy <= maxY;
+        }
+
         int HitBranch(Vector2 world)
         {
             if (_garden.Branches == null) return -1;
@@ -8167,6 +8229,10 @@ namespace FlockFive
                 idx = v.Index;
                 reach = st.Empty && sending ? 3.80f : pad;
             }
+            // A tap on a perched bird's visible body selects that bird's row,
+            // even when the head sits nearer the branch line above.
+            int visibleBird = HitVisiblePerchedBird(world);
+            if (visibleBird >= 0) return visibleBird;
             if (world.y >= bottom && world.y <= top) return row;
             return best < reach * reach ? idx : -1;
         }

@@ -229,83 +229,6 @@ namespace FlockFive
             }
         }
 
-        // Shrink a selected bird only when its lifted body would still meet the
-        // bird above it. Phone rows have a little clearance; the tighter iPad
-        // pitch does not, even at rest.
-        public void FitSelectionUnder(BranchView upper)
-        {
-            if (upper == null) return;
-            for (int s = 0; s < BranchState.Cap; s++)
-            {
-                if (Birds[s] == null) continue;
-                var settled = Birds[s].GetComponent<BirdIdle>();
-                if (settled != null) settled.SettleShownLift();
-            }
-            for (int i = 0; i < BranchState.Cap; i++)
-            {
-                var bird = Birds[i];
-                if (bird == null || !bird.enabled) continue;
-                var idle = bird.GetComponent<BirdIdle>();
-                if (idle == null) continue;
-                SpriteRenderer match = null;
-                float best = 0.35f;
-                for (int j = 0; j < BranchState.Cap; j++)
-                {
-                    var other = upper.Birds[j];
-                    if (other == null || !other.enabled) continue;
-                    float dx = Mathf.Abs(other.transform.position.x - bird.transform.position.x);
-                    if (dx < best) { best = dx; match = other; }
-                }
-                if (match == null) { continue; }
-                var lifted = OpaqueBounds(bird);
-                var above = OpaqueBounds(match);
-                float limit = above.min.y - 0.012f;
-                if (lifted.max.y < limit) continue;
-                float pivot = bird.transform.position.y;
-                float extent = lifted.max.y - pivot;
-                float allowed = limit - pivot;
-                if (extent <= 0.001f || allowed <= 0.001f) continue;
-                float scale = Mathf.Clamp(allowed / extent, 0.55f, 1f);
-                idle.SelectionScale = scale;
-                var rest = idle.RestScale;
-                bird.transform.localScale = new Vector3(rest.x * scale, rest.y * scale, rest.z);
-            }
-        }
-
-        static Bounds OpaqueBounds(SpriteRenderer bird)
-        {
-            var sprite = bird.sprite;
-            if (sprite == null || sprite.texture == null || !sprite.texture.isReadable)
-                return bird.bounds;
-            var rect = sprite.rect;
-            int x0 = Mathf.RoundToInt(rect.x);
-            int y0 = Mathf.RoundToInt(rect.y);
-            int w = Mathf.RoundToInt(rect.width);
-            int h = Mathf.RoundToInt(rect.height);
-            var pixels = sprite.texture.GetPixels32();
-            int tw = sprite.texture.width;
-            int minY = h, maxY = -1;
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (pixels[(y0 + y) * tw + (x0 + x)].a <= 16) continue;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
-                }
-            }
-            if (maxY < minY) return bird.bounds;
-            float ppu = sprite.pixelsPerUnit;
-            float ly0 = (minY - sprite.pivot.y) / ppu;
-            float ly1 = (maxY + 1 - sprite.pivot.y) / ppu;
-            var tr = bird.transform;
-            var a = tr.TransformPoint(new Vector3(0f, ly0, 0f));
-            var b = tr.TransformPoint(new Vector3(0f, ly1, 0f));
-            var bounds = new Bounds(a, Vector3.zero);
-            bounds.Encapsulate(b);
-            return bounds;
-        }
-
         public void SetKeepInFront(bool on)
         {
             for (int i = 0; i < BranchState.Cap; i++)
@@ -374,11 +297,60 @@ namespace FlockFive
             return n;
         }
 
+        SpriteRenderer _branchGlow;
+        SpriteRenderer _branchGlowSoft;
+        bool _branchGlowOn;
+        public bool BranchGlowActive => _branchGlowOn && _branchGlow != null && _branchGlow.enabled;
+
         public void Highlight(bool on)
         {
             if (Wood == null) return;
-            if (_sleeping) { Wood.color = new Color(0.78f, 0.74f, 0.92f); return; }
+            if (_sleeping) { Wood.color = new Color(0.78f, 0.74f, 0.92f); SetBranchGlow(false); return; }
             Wood.color = on ? new Color(1f, 0.82f, 0.15f) : Color.white;
+            SetBranchGlow(on);
+        }
+
+        // Soft warm glow on the selected branch itself. Birds keep their own
+        // sprites and scale. The glow sits behind the wood and clears on deselect.
+        void SetBranchGlow(bool on)
+        {
+            _branchGlowOn = on && !_sleeping;
+            if (!_branchGlowOn)
+            {
+                if (_branchGlow != null) _branchGlow.enabled = false;
+                if (_branchGlowSoft != null) _branchGlowSoft.enabled = false;
+                return;
+            }
+            if (Wood == null || Wood.sprite == null) return;
+            if (_branchGlow == null)
+            {
+                _branchGlow = MakeBranchGlow("BranchGlow");
+                _branchGlowSoft = MakeBranchGlow("BranchGlowSoft");
+            }
+            SyncBranchGlow(_branchGlow, new Color(1f, 0.78f, 0.40f, 0.55f), new Vector3(1.06f, 1.28f, 1f));
+            SyncBranchGlow(_branchGlowSoft, new Color(1f, 0.70f, 0.32f, 0.28f), new Vector3(1.14f, 1.62f, 1f));
+        }
+
+        SpriteRenderer MakeBranchGlow(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(Wood.transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingLayerID = Wood.sortingLayerID;
+            sr.sortingOrder = Wood.sortingOrder - 1;
+            return sr;
+        }
+
+        void SyncBranchGlow(SpriteRenderer glow, Color color, Vector3 scale)
+        {
+            if (glow == null || Wood == null) return;
+            glow.sprite = Wood.sprite;
+            glow.flipX = Wood.flipX;
+            glow.color = color;
+            glow.transform.localPosition = Vector3.zero;
+            glow.transform.localRotation = Quaternion.identity;
+            glow.transform.localScale = scale;
+            glow.enabled = true;
         }
 
         void Awake()
