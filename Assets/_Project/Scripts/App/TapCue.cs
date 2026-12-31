@@ -279,6 +279,74 @@ namespace FlockFive
             return r;
         }
 
+        // Garden 3 fire plate: the gold bird sits under the second caption line,
+        // centered on the words, instead of the shared lower-right corner.
+        public static float CaptionInkHeight(int px, string shown)
+        {
+            float line = Mathf.Max(12f, px * 1.2f);
+            if (CaptionLayout.IsFireLine(shown))
+                return line * 2f + line * CaptionLayout.FireGapKeep;
+            int rows = 1;
+            if (!string.IsNullOrEmpty(shown))
+            {
+                rows = 0;
+                var parts = shown.Split('\n');
+                for (int i = 0; i < parts.Length; i++)
+                    if (parts[i].Length > 0) rows++;
+                if (rows < 1) rows = 1;
+            }
+            return line * rows;
+        }
+
+        public static float CaptionInkBottom(Rect text, int px, string shown)
+        {
+            float inkH = CaptionInkHeight(px, shown);
+            if (inkH > text.height) inkH = text.height;
+            return text.center.y + inkH * 0.5f;
+        }
+
+        public static Rect UnderCaption(Rect plate, Rect text, int px, string shown)
+        {
+            if (plate.width < 16f || plate.height < 16f) return default;
+            float inset = 2f;
+            float size = Size(px);
+            float room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+            if (room < SizeMinPx - 0.5f)
+            {
+                inset = 1f;
+                room = Mathf.Min(plate.width - inset * 2f, plate.height - inset * 2f);
+                if (room < SizeMinPx - 0.5f) return default;
+            }
+            if (size > room) size = room;
+            float gap = Mathf.Max(4f, px * GapEm);
+            float x = plate.center.x - size * 0.5f;
+            if (text.width > 2f) x = text.center.x - size * 0.5f;
+            if (x < plate.x + inset) x = plate.x + inset;
+            if (x + size > plate.xMax - inset) x = plate.xMax - inset - size;
+            float y = CaptionInkBottom(text, px, shown) + gap;
+            if (y + size > plate.yMax - inset) y = plate.yMax - inset - size;
+            if (y < plate.y + inset) y = plate.y + inset;
+            return new Rect(x, y, size, size);
+        }
+
+        // Keep the second line clear of the bird without shrinking the plate.
+        // Words stay MiddleCenter, so a shorter box lifts the ink.
+        public static Rect LiftForUnderBird(Rect words, Rect plate, int px, string shown)
+        {
+            if (words.width < 2f || plate.height < 16f) return words;
+            var slot = UnderCaption(plate, words, px, shown);
+            if (slot.width < 2f) return words;
+            float gap = Mathf.Max(4f, px * GapEm);
+            float inkBottom = CaptionInkBottom(words, px, shown);
+            if (inkBottom + gap <= slot.y + 0.5f) return words;
+            float overflow = inkBottom + gap - slot.y;
+            float nextH = words.height - overflow * 2f;
+            float minH = CaptionInkHeight(px, shown) + 4f;
+            if (nextH < minH) nextH = minH;
+            if (nextH >= words.height - 0.5f) return words;
+            return new Rect(words.x, plate.y, words.width, nextH);
+        }
+
         // Inset the words so they stay clear of the corner icon.
         public static Rect FitText(Rect text, Rect slot, int px)
         {
@@ -337,7 +405,7 @@ namespace FlockFive
         public static void DrawAt(string shown, Rect text, Rect plate, int px, float fade, float time)
         {
             if (fade < 0.04f || !Shows(shown)) return;
-            var slot = IconRect(plate, text, px);
+            var slot = CaptionLayout.IsFireLine(shown) ? UnderCaption(plate, text, px, shown) : IconRect(plate, text, px);
             var frame = Frame(slot, time);
             if (frame.width < 2f) return;
             var spr = Sprite();
