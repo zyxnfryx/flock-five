@@ -34,7 +34,7 @@ public static class CaptionStyles
     public static readonly Dictionary<string, Spot> Banner = new Dictionary<string, Spot>
     {
         // spot id          banner   drop
-        { "adopt.greet",    new Spot(true, 8f, 1f) }, // 'Look, a bird followed you home!' — solid, down over VIP / No Ads
+        { "adopt.greet",    new Spot(true, 8f, 1f) }, // 'Look, a bird followed you home!' — solid. Painted seat is the bottom band (Brandon 2026-12-05).
         { "home.intro",     new Spot(true) },     // other home narration lines
         { "coach.line",     new Spot(true) },     // in-garden coach lines (level lessons)
         { "coach.rule",     new Spot(true, ink: 1f) }, // b120: first-time rule tips. Solid plate; 0.86 left 412's dark type on the garden.
@@ -48,6 +48,7 @@ public static class CaptionStyles
         { "badger.pick",    new Spot(false, abovePower: true, maxLines: 2, textPt: 17f) }, // b128: 'Your pick. / Tap a power-up first.' snug, two lines, just above the power row (off the fighters)
         { "poker.back",     new Spot(true) },     // b124: first-hand 'Tap the back button' full-width banner over the bet controls' seat
         { "poker.table",    new Spot(false) },    // poker table lessons (would cover the cards)
+        { "poker.hold",     new Spot(false) },    // b125: 'Tap a card to hold it, then tap Draw.' off the dealt fan and the held row
         { "album.coach",    new Spot(false) },    // album card (popup)
         { "offer.clearads", new Spot(false) },    // Clear Ads offer (popup)
         { "vip.welcome",    new Spot(false) },    // VIP welcome (popup)

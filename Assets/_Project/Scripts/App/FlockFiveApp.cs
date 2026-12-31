@@ -139,6 +139,7 @@ namespace FlockFive
         bool _scatterBusy;
         bool _pestGuardNoted;
         bool _pestsArmed;
+        GardenPressInput _gardenPress;
         float _nextTap;
 #if UNITY_EDITOR
         bool _finalePreview;
@@ -512,6 +513,9 @@ namespace FlockFive
             public int CarryId;
             public bool FreshDown;
             public int FreshId;
+            // Frame the gate opened on. The press that left the level can still report
+            // its down on that frame; a down on any later frame is a new press.
+            public int ArmedFrame;
         }
 
         public static HomeGate BeginHomeGate(bool carriedDown, int carriedId)
@@ -522,8 +526,26 @@ namespace FlockFive
                 CarryHeld = carriedDown,
                 CarryId = carriedDown ? carriedId : -2,
                 FreshDown = false,
-                FreshId = -2
+                FreshId = -2,
+                ArmedFrame = Time.frameCount
             };
+        }
+
+        // b125 (Inspector round 3 on e3d0d1ab, Daily Claim swallowed as home-gate for 30 s to 3 min):
+        // the carried finger's release can be missed. On WebGL the IMGUI MouseUp for a touch
+        // can land on a frame whose Input System touch is no longer in the Ended phase, so the
+        // release resolves to the mouse id and never matches the carried touch id, and nothing
+        // on the Daily wheel polls Pressed() to drop the stale carry. Every later tap (Claim
+        // included) was then eaten until a focus change or some other path cleared it.
+        // A pointer cannot start a new press while the carried one is still down on the same
+        // id, and a different finger is a new gesture too, so a down on a later frame than the
+        // gate opened ends the carry and counts as the fresh press. The 4-argument form keeps
+        // the old rule (no frame known).
+        public static bool HomeGateAllows(ref HomeGate g, bool down, bool up, int id, int nowFrame)
+        {
+            if (g.Active && g.CarryHeld && down && nowFrame != g.ArmedFrame)
+                g.CarryHeld = false;
+            return HomeGateAllows(ref g, down, up, id);
         }
 
         public static bool HomeGateAllows(ref HomeGate g, bool down, bool up, int id)
@@ -586,6 +608,7 @@ namespace FlockFive
         void OnEnable()
         {
             ClaimAppSlot();
+            if (Application.isPlaying) _gardenPress = new GardenPressInput();
             // Play mode. A re-enabled instance must not keep a dismiss guard.
             _lessonGuardUntil = 0f;
             if (_app == this)
@@ -597,6 +620,8 @@ namespace FlockFive
 
         void OnDisable()
         {
+            _gardenPress?.Dispose();
+            _gardenPress = null;
             if (RewardedGrant.TryApply == ApplyRewardedTicket)
                 RewardedGrant.TryApply = null;
             if (_app != this) return;
@@ -983,6 +1008,22 @@ namespace FlockFive
             ShowSplash();
         }
 
+        // Retire ownership before destroying views. A late continuation must
+        // never unlock a new garden's branches, even at the same indices.
+        void RetireGardenMotion()
+        {
+            _motionGen++;
+            _gardenPress?.EndFrame();
+            _locked.Clear();
+            _collecting = false;
+            _collectDepth = 0;
+            _wakeBranch = -1;
+            _solvedMerging = false;
+            _turnGate.Reset();
+            EndPest();
+            GardenFit.ClearBusy();
+        }
+
         void ShowSplash()
         {
             ClearSwallowedGlove();
@@ -1001,10 +1042,20 @@ namespace FlockFive
             CancelRewardGap();
             _gardenScoring = false;
             _gardenStampAt = -1f;
-            _collectDepth = 0;
-            _turnGate.Reset();
+            RetireGardenMotion();
             StopOstrichEntrance();
-            GardenFit.ClearBusy();
+            _restarting = false;
+            _coachReset = default;
+            _coachResetVerb = CoachResetVerb.None;
+            _coachResetWant = false;
+            _restartFrom = -1;
+            _holdRuleForLesson = false;
+            _coach = _adHand = _hiveLevelLive = false;
+            _gloveRouted = false;
+            ClearCaptionForWipe();
+            _restartAsk = RestartAsk.None;
+            _clearOffer = false;
+            _nextTap = _swallowTapsUntil = 0f;
             _leafIntro = false;
             PestSchedule.SetTutorialPause(false);
             NoteHiveIntroLeft();
@@ -1022,6 +1073,7 @@ namespace FlockFive
             _freezeOffer = false;
             _iceCoating = false;
             _sel = -1;
+            ClearLiftExceptSelection();
             StopPests();
             PestSchedule.Watch(null, null);
             _lessonGuardUntil = 0f;
@@ -1053,6 +1105,10 @@ namespace FlockFive
                 SettleUnshownStreakPay();
             Invite.Warm();
             BirdPoker.Boot();
+            PokerUnlock.Boot();
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            PokerUnlock.ApplyInspectFromUrl(Application.absoluteURL);
+#endif
             ArmStreakSlide();
             CloseAvatarRename();
             ArmAdopt();
@@ -1080,7 +1136,8 @@ namespace FlockFive
             _solvedMerging = false;
             _lessonGuardUntil = 0f;
             SetAutoResolveSpeed(1f);
-            GardenFit.ClearBusy();
+            RetireGardenMotion();
+            _turnGate.Reset();
             DismissStreakSign();
             // Board never opened: still one credit. A pay beat that already ran is a no-op.
             SettleUnshownStreakPay();
@@ -1091,17 +1148,13 @@ namespace FlockFive
             _won = false;
             _finaleHold = false;
             _sel = -1;
+            ClearLiftExceptSelection();
             _pestsArmed = false;
             _combo = 0;
             _comboUntil = -99f;
             SfxLibrary.CloseCombo();
             ClearComboShows();
-            _collecting = false;
-            _collectDepth = 0;
-            _turnGate.Reset();
             _gardenScoring = false;
-            EndPest();
-            _locked.Clear();
             _levelBees.Clear();
             _incomingHalo.Clear();
             _levelHive = false;
@@ -4106,6 +4159,12 @@ namespace FlockFive
 
         void UpdateBody()
         {
+            try { TickFrame(); }
+            finally { _gardenPress?.EndFrame(); }
+        }
+
+        void TickFrame()
+        {
             FlushGiftSignQueue();
             ClearSwallowedOnCancel();
             ArmSceneInputSettle();
@@ -4114,6 +4173,7 @@ namespace FlockFive
             MaybeSmokeLaunch();
 #if UNITY_WEBGL && DEVELOPMENT_BUILD
             MaybeDevLevelSkip();
+            MaybeDevForceWelcome();
 #endif
             PollHomeAtt();
             TickSettingsMotion();
@@ -4171,7 +4231,7 @@ namespace FlockFive
                     // Stamp here. OnGUI may not have run yet. The same press
                     // stamped again from TakeGuiPointer is a no-op.
                     NotePointerEdges(offerRelease, PlayPointer.At);
-                    // The X lives inside Restart. Owning it here stops the press
+                    // Owning the X here stops the press
                     // from calling ActRestart before OnGUI. The release closes.
                     if (OverlayOwnsPress(PlayPointer.At, offerRelease))
                     {
@@ -4284,6 +4344,7 @@ namespace FlockFive
             // even if the tutor pause did not catch this frame.
             if (_ruleTip != RuleTip.None)
             {
+                RuleTipFadeTick();
                 if (TickRuleHold()) return;
                 if (Pressed(out var ruleTap))
                 {
@@ -4303,28 +4364,46 @@ namespace FlockFive
                 if (edge || RulePointerHeld()) return;
                 _ruleEatGesture = false;
             }
-            if (TryPointerSample(out var screen, out bool pressRelease))
+#if UNITY_EDITOR
+            if (EditorPointerInject.On || _gardenPress == null)
             {
-                if (!PlayPointer.Inside(PlayPointer.At))
-                {
-#if UNITY_EDITOR
-                    EditorPointerInject = default;
-#endif
-                    return;
-                }
-                if (pressRelease) return;
-                int gloveId = PressIdNow();
-                if (gloveId == int.MinValue) gloveId = PlayPointer.MouseId;
-                if (TryDrawnGlove(PlayPointer.At, false, gloveId)) return;
-                if (OverlayOwnsPress(PlayPointer.At, false))
-                {
-#if UNITY_EDITOR
-                    EditorPointerInject = default;
-#endif
-                    return;
-                }
+                if (TryPointerSample(out var sample, out bool up) && !up)
+                    GardenDown(sample, PlayPointer.Id);
+                return;
             }
-            else return;
+#endif
+            while (_gardenPress.TryTake(out var position, out int id))
+            {
+                NoteFreshPress(id);
+                if (!PressAllowed(id)) continue;
+                if (PressRainbow.StageHeld()) return;
+                if (_splash || _frozen || _gift != GiftFace.None || _restartAsk != RestartAsk.None
+                    || _ruleTip != RuleTip.None || GamePause.Paused || AdPause.Active) return;
+                PlayPointer.CaptureScreenBottom(position, true, false, id);
+                GardenDown(PlayPointer.PlayBottom, id);
+            }
+        }
+
+        void GardenDown(Vector2 screen, int id)
+        {
+            if (!PlayPointer.Inside(PlayPointer.At))
+            {
+#if UNITY_EDITOR
+                EditorPointerInject = default;
+#endif
+                return;
+            }
+            // A distinct physical down ends the previous gesture's repeat guard.
+            // The glove retains its own release latch and duplicate-edge checks.
+            _nextTap = 0f;
+            if (TryDrawnGlove(PlayPointer.At, false, id)) return;
+            if (OverlayOwnsPress(PlayPointer.At, false))
+            {
+#if UNITY_EDITOR
+                EditorPointerInject = default;
+#endif
+                return;
+            }
             if (GardenHudAct(screen)) return;
             // Informational leaf and pest lessons eat the press before a stamp,
             // the hud, or a branch move. Restart is exempt inside the helper.
@@ -4340,13 +4419,13 @@ namespace FlockFive
             if (OstrichIntroBlocking()) return;
             var cam = _garden.Cam != null ? _garden.Cam : Camera.main;
             if (cam == null) return;
-                var world = (Vector2)cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0f));
-                var drawn = OnScreenGlove();
-                var fate = GardenPressFate(screen, PhoneArea.H, default, default, drawn, false, _gloveVis && _cueBranch >= 0);
-                _gloveRouted = fate == PressFate.Glove;
-                if (_gloveRouted && _cueAimWorld.sqrMagnitude > 0.01f)
-                    world = _cueAimWorld;
-            _gloveEdgeId = PressIdNow();
+            var world = (Vector2)cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0f));
+            var drawn = OnScreenGlove();
+            var fate = GardenPressFate(screen, PhoneArea.H, default, default, drawn, false, _gloveVis && _cueBranch >= 0);
+            _gloveRouted = fate == PressFate.Glove;
+            if (_gloveRouted && _cueAimWorld.sqrMagnitude > 0.01f)
+                world = _cueAimWorld;
+            _gloveEdgeId = id;
             HandleTap(world);
         }
 
@@ -4824,12 +4903,12 @@ namespace FlockFive
         int HudControl(Vector2 play)
         {
             HudShaken(out var restart, out _);
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHit, out var restartHit);
             var gear = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             // In the garden the gear is not drawn and must not steal a tap.
             if (GearOwnsPoint(play, gear, home, HomeGear.Shown(HomeGearNow()))) return 3;
-            if (home.width > 2f && home.Contains(play)) return 1;
-            if (restart.width > 2f && restart.Contains(play)) return 2;
+            if (homeHit.width > 2f && homeHit.Contains(play)) return 1;
+            if (restartHit.width > 2f && restartHit.Contains(play)) return 2;
             return 0;
         }
 
@@ -5090,9 +5169,9 @@ namespace FlockFive
             if (onGlove || (releaseEdge && _glovePressLatched))
             {
                 HudShaken(out var restart, out _);
-                var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+                GardenCornerHits(restart, out var home, out var homeHit, out var restartHit);
                 var gear = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-                onHud = HudBeatsGlove(windowGui, home, restart, gear, HomeGear.Shown(HomeGearNow()));
+                onHud = HudBeatsGlove(windowGui, homeHit, restartHit, gear, HomeGear.Shown(HomeGearNow()));
             }
             if (!releaseEdge)
             {
@@ -5344,6 +5423,7 @@ namespace FlockFive
                     {
                         _garden.Branches[_sel].SetReady(false);
                         _sel = -1;
+                        ClearLiftExceptSelection();
                     }
                     _garden.Feeders[feeder].Poke();
                     DropRouted("feeder");
@@ -5364,6 +5444,7 @@ namespace FlockFive
                 {
                     _garden.Branches[_sel].SetReady(false);
                     _sel = -1;
+                    ClearLiftExceptSelection();
                 }
                 DropRouted("miss");
                 return;
@@ -5393,6 +5474,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
                 DropRouted("unselect");
                 return;
             }
@@ -5431,11 +5513,39 @@ namespace FlockFive
             _garden.Branches[hit].Shake();
         }
 
+        // A previous selection lift must not stay drawn after the selection moves
+        // or clears. Only the current selection keeps its ready lift.
+        void ClearLiftExceptSelection()
+        {
+            if (_garden.Branches == null) return;
+            for (int i = 0; i < _garden.Branches.Length; i++)
+            {
+                if (_garden.Branches[i] == null) continue;
+                _garden.Branches[i].SetKeepInFront(false);
+                if (i == _sel) continue;
+                _garden.Branches[i].SetReady(false);
+            }
+            if (_sel < 0 || _sel >= _garden.Branches.Length || _garden.Branches[_sel] == null) return;
+            var selected = _garden.Branches[_sel];
+            int above = -1;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < _garden.Branches.Length; i++)
+            {
+                var v = _garden.Branches[i];
+                if (v == null || i == _sel || v.FromRight != selected.FromRight) continue;
+                float dy = v.transform.position.y - selected.transform.position.y;
+                if (dy > 0.05f && dy < best) { best = dy; above = i; }
+            }
+            if (above >= 0)
+                _garden.Branches[above].SetKeepInFront(true);
+        }
+
         void Select(int hit)
         {
             if (_sel >= 0 && _sel != hit) _garden.Branches[_sel].SetReady(false);
             _sel = hit;
             _garden.Branches[hit].SetReady(true);
+            ClearLiftExceptSelection();
             if (_board.Branches[hit].Tip.HasValue)
                 Sfx.Chirp(_board.Branches[hit].Tip.Value.Color);
         }
@@ -5474,17 +5584,14 @@ namespace FlockFive
                 if (ticket == 0) yield break; // a move is already resolving: no banking
                 _turnTicket = ticket;
             }
-            // Commit the birds before the first wait. One step of this routine
-            // has already landed the hop; what it yields is only the flight.
-            var core = DoMoveCore(from, to);
+            // Commit before the first wait. Disposing this outer iterator must
+            // also unwind the core's branch locks before releasing the turn.
             try
             {
-                if (core.MoveNext())
-                {
-                    yield return core.Current;
+                var core = DoMoveCore(from, to);
+                using (core as System.IDisposable)
                     while (core.MoveNext())
                         yield return core.Current;
-                }
             }
             finally { if (ticket != 0) _turnGate.End(ticket); }
         }
@@ -5502,6 +5609,7 @@ namespace FlockFive
                 yield break;
             _garden.Branches[from].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             if (Locked(from) || Locked(to) || !_board.CanMove(from, to, out int run))
             {
                 Sfx.Deny();
@@ -5511,16 +5619,33 @@ namespace FlockFive
 
             int fromCount = _board.Branches[from].Count;
             int toCount = _board.Branches[to].Count;
-            int wanted = _board.Branches[from].TipRun();
             var hopCol = _board.Branches[from].Tip.Value.Color;
+            if (!_board.TryMove(from, to, out run)) yield break;
             Lock(from);
             Lock(to);
-            ArmPests();
-            _board.TryMove(from, to, out run);
-            yield return Hop(from, to, run, fromCount, toCount, hopCol);
+            bool landed = false;
+            try
+            {
+                ArmPests();
+                // Step the visual here so a failed frame unwinds the lock owner.
+                var hop = Hop(from, to, run, fromCount, toCount, hopCol);
+                while (hop.MoveNext()) yield return hop.Current;
+                landed = true;
+            }
+            finally
+            {
+                if (gen == _motionGen)
+                {
+                    Unlock(from);
+                    Unlock(to);
+                    if (!landed)
+                    {
+                        if (_locked.Count == 0) _cueFreeze = false;
+                        SyncAll(); // TryMove already committed the seats.
+                    }
+                }
+            }
             if (gen != _motionGen) yield break;
-            Unlock(from);
-            Unlock(to);
             if (_board != null && _board.Ostrich != null && _board.Ostrich.Alive)
             {
                 // The views catch up to the hop, then the ostrich's pecks are played, not teleported.
@@ -5610,6 +5735,12 @@ namespace FlockFive
             return 1;
         }
 
+        static float FlightStep()
+        {
+            return GardenFlight.Step(ParadeStep(), AdPause.UnscaledDelta,
+                GamePause.Paused || GamePause.TutorHold || AdPause.Active);
+        }
+
         IEnumerator Hop(int from, int to, int run, int fromCount, int toCount, BirdColor col)
         {
             int gen = _motionGen;
@@ -5647,21 +5778,21 @@ namespace FlockFive
             }
             run = flying;
             float t = 0f;
-            const float dur = 0.48f;
+            const float dur = GardenFlight.Hop;
             while (t < dur)
             {
                 if (gen != _motionGen) yield break;
-                t += ParadeStep();
+                t = GardenFlight.Advance(t, FlightStep(), dur);
                 float u = Mathf.SmoothStep(0f, 1f, t / dur);
                 for (int i = 0; i < run; i++)
                 {
                     var p = Vector3.Lerp(starts[i], ends[i], u);
                     p.y += Mathf.Sin(u * Mathf.PI) * 2.45f;
+                    if (movers[i] == null) yield break;
                     movers[i].transform.position = p;
                 }
-                yield return null;
+                if (t < dur) yield return null;
             }
-
         }
 
         IEnumerator Collect(int branch, int combo = 1)
@@ -5677,6 +5808,7 @@ namespace FlockFive
             {
                 _garden.Branches[branch].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             bool vsHawk = HawkView.Live != null && HawkView.Live.BlockingSlot == slot;
             bool vsSparrow = !vsHawk && SparrowView.Live != null && SparrowView.Live.BlockingSlot == slot;
@@ -5759,9 +5891,9 @@ namespace FlockFive
                 yield return CollectVsSparrow(birds, n, feeder, mouth, view, col, fightHaste, step, fightFly, combo, flock, branch, scoreClear, slot);
             else
             {
-                const float beat = 0.12f;
-                const float stagger = 0.05f;
-                const float flyDur = 0.45f;
+                const float beat = GardenFlight.Cheer;
+                const float stagger = GardenFlight.Stagger;
+                const float flyDur = GardenFlight.Collect;
                 var order = new int[n];
                 for (int i = 0; i < n; i++) order[i] = i;
                 for (int a = 0; a < n; a++)
@@ -5800,7 +5932,7 @@ namespace FlockFive
                 while (bt < beat)
                 {
                     if (gen != _motionGen) yield break;
-                    bt += Time.deltaTime;
+                    bt += FlightStep();
                     float u = Mathf.SmoothStep(0f, 1f, bt / beat);
                     for (int i = 0; i < n; i++)
                     {
@@ -5850,7 +5982,7 @@ namespace FlockFive
                     float lead = 0f;
                     while (lead < FeederArrivalFx.SetLead)
                     {
-                        if (gen != _motionGen) break;
+                        if (gen != _motionGen) yield break;
                         if (!GamePause.Paused) lead += Time.deltaTime;
                         yield return null;
                     }
@@ -5860,34 +5992,15 @@ namespace FlockFive
                 if (feeder != null)
                     yield return RetireFeeder(feeder, slot, gen);
             }
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                if (pest) EndPest();
-                _wakeBranch = -1;
-                yield break;
-            }
+            if (gen != _motionGen) yield break;
             bool pestScored = _pestClearScored;
             if (pest && !pestScored)
                 yield return FinishPest(view, birds, n, branch, vsHawk, gen);
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                if (pest) EndPest();
-                _wakeBranch = -1;
-                yield break;
-            }
+            if (gen != _motionGen) yield break;
             if (_wakeBranch >= 0 && !_gardenScoring)
                 yield return WakeRow(_wakeBranch, gen);
+            if (gen != _motionGen) yield break;
             _wakeBranch = -1;
-            if (gen != _motionGen)
-            {
-                EndCollect();
-                Unlock(branch);
-                yield break;
-            }
             Unlock(branch);
             EndCollect();
             if (pest) EndPest();
@@ -6491,6 +6604,7 @@ namespace FlockFive
             if (_sel >= 0 && _garden.Branches != null && (uint)_sel < (uint)_garden.Branches.Length)
                 _garden.Branches[_sel].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             int fromCount = _board.Branches[from].Count;
             int toCount = _board.Branches[to].Count;
             var col = _board.Branches[from].Birds[0].Color;
@@ -6505,7 +6619,7 @@ namespace FlockFive
             }
             AdLog.Add("solved board: auto-join " + run + " " + col + " limb " + from + " -> " + to);
             yield return Hop(from, to, run, fromCount, toCount, col);
-            if (gen != _motionGen) { _solvedMerging = false; yield break; }
+            if (gen != _motionGen) yield break;
             Unlock(from);
             Unlock(to);
             SyncAll();
@@ -6784,6 +6898,10 @@ namespace FlockFive
             }
             if (!_gardenScoring && _locked.Count > 0) yield break;
             _won = true;
+            // Checkpoint before any popup or finale can suspend the win. Keep the
+            // unpaid badger flag ahead of the unlock, and the coin reveal on home.
+            BadgerSave.SetIfDue(LevelData.DisplayNumber);
+            Purse.SaveGardenClear();
             _finaleHold = true;
             _busy = true;
             StopPests();
@@ -6839,12 +6957,6 @@ namespace FlockFive
             // the rewards popup closes and its coins land (TickPopupQueue).
             _postStagePending = true;
             _rewardTookDouble = false;
-            // Badger flag first, then the unlock, with no yield between: a kill must not
-            // unlock the next garden without the unpaid flag. DisplayNumber is still the
-            // cleared level (RememberClear does not move Index). No-op while the switch is off.
-            BadgerSave.SetIfDue(LevelData.DisplayNumber);
-            LevelData.RememberClear();
-            Purse.AwardClear();
             // Sparrow, hawk, and a plain clear all arrive here.
             // The homepage sign spends this clear and plays the coins.
             PlayClearReward();
@@ -7008,8 +7120,13 @@ namespace FlockFive
         IEnumerator FlyHit(Transform tr, Vector3 dest, float delay, float dur, int pop, FeederView feeder, int[] landed)
         {
             int gen = _motionGen;
-            if (delay > 0f) yield return new WaitForSeconds(delay);
-            if (gen != _motionGen) yield break;
+            float t = -delay;
+            while (t <= 0f)
+            {
+                if (gen != _motionGen) yield break;
+                t = GardenFlight.Advance(t, FlightStep(), dur);
+                if (t <= 0f) yield return null;
+            }
             if (tr == null)
             {
                 NoteLanded(landed);
@@ -7039,8 +7156,7 @@ namespace FlockFive
                 sr.sortingOrder = FlockSort.Flight(pop);
             }
             bool scored = false;
-            float t = 0f;
-            while (t < dur)
+            while (true)
             {
                 if (gen != _motionGen) yield break;
                 if (tr == null)
@@ -7048,7 +7164,6 @@ namespace FlockFive
                     NoteLanded(landed);
                     yield break;
                 }
-                t += Time.deltaTime;
                 float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
                 tr.position = Quad(start, ctrl, dest, u);
                 tr.localScale = crest * Mathf.Lerp(1f, 0.80f, u);
@@ -7067,7 +7182,9 @@ namespace FlockFive
                     scored = true;
                     FeederArrivalFx.Play(feeder, pop + 1, false, FeederFxQuiet);
                 }
+                if (t >= dur) break;
                 yield return null;
+                t = GardenFlight.Advance(t, FlightStep(), dur);
             }
             if (gen != _motionGen) yield break;
             if (tr == null)
@@ -7131,6 +7248,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             StillBirds(true);
             if (_garden.Ice != null) yield return _garden.Ice.Coat();
@@ -7230,13 +7348,12 @@ namespace FlockFive
                 TickCoachReset(true, false);
                 yield break;
             }
-            _motionGen++;
+            RetireGardenMotion();
+            int gen = _motionGen;
             _restarting = true;
             StopOstrichEntrance();
             if (_garden.Ostrich != null) _garden.Ostrich.BeginEntrance();
-            _solvedMerging = false;
             SetAutoResolveSpeed(1f);
-            GardenFit.ClearBusy();
             // Cut the caption and glove this frame, before the flock moves.
             TickCoachReset(true, false);
             _busy = true;
@@ -7262,23 +7379,22 @@ namespace FlockFive
             if (_sel >= 0 && _garden.Branches != null && _sel < _garden.Branches.Length && _garden.Branches[_sel] != null)
                 _garden.Branches[_sel].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             _combo = 0;
             _comboUntil = -99f;
             SfxLibrary.CloseCombo();
             ClearComboShows();
-            _collecting = false;
-            _collectDepth = 0;
             _gardenScoring = false;
             _won = false;
-            EndPest();
-            _locked.Clear();
             HaltBreaks();
             // Own every visible bird before any yield, including ones already in the air
             // and silhouettes under bees or leaves, so a limb break or hop cannot hide them.
             var flock = ClaimFlock();
             if (_garden.Ice != null)
                 yield return _garden.Ice.Shatter(_garden.Root);
+            if (gen != _motionGen) yield break;
             yield return FlyOffAll(flock);
+            if (gen != _motionGen) yield break;
             if (_seed != null) _board = _seed.Clone();
             ResetHopTrail();
             PestReset.Apply(_board);
@@ -7293,6 +7409,7 @@ namespace FlockFive
                     if (_garden.Feeders[i] != null) _garden.Feeders[i].SnapHome();
             }
             SyncAll(true);
+            ReapplyBurnMarks();
             // The refreshed board is now seated on its perches. Keep its birds, bees,
             // leaves and feeders unseen until SnapBirdsHome has moved them offscreen,
             // so the new board never flashes before the fly-in.
@@ -7302,8 +7419,11 @@ namespace FlockFive
             // board. Drain it here so SnapBirdsHome moves the flock offscreen
             // before anything renders. The veil stays as a backstop.
             var fit = GardenFit.Tween(_garden, _board, true);
-            while (fit.MoveNext()) yield return fit.Current;
+            while (gen == _motionGen && fit.MoveNext()) yield return fit.Current;
+            if (gen != _motionGen) yield break;
+            ReapplyBurnMarks();
             yield return SnapBirdsHome();
+            if (gen != _motionGen) yield break;
             VeilBoard(false);
             HoldDecor(false);
             Conserve("restart");
@@ -7923,6 +8043,7 @@ namespace FlockFive
         void RestorePerch()
         {
             _sel = -1;
+            ClearLiftExceptSelection();
             _won = SolvedRule.FinaleDue(_board);
             if (_garden.Branches == null) return;
             for (int i = 0; i < _garden.Branches.Length; i++)
@@ -7969,53 +8090,153 @@ namespace FlockFive
             return idx;
         }
 
+
+        int HitVisiblePerchedBird(Vector2 world)
+        {
+            if (_garden.Branches == null) return -1;
+            int idx = -1;
+            float best = float.PositiveInfinity;
+            for (int b = 0; b < _garden.Branches.Length; b++)
+            {
+                var view = _garden.Branches[b];
+                if (view == null || !view.gameObject.activeInHierarchy) continue;
+                var st = _board.Branches[view.Index];
+                if (st.Broken || st.AdLocked) continue;
+                // Sleeping rows stay on the existing Tappable rule. #296 can widen it.
+                if (!OstrichTurn.Tappable(_board, view.Index)) continue;
+                for (int s = 0; s < BranchState.Cap; s++)
+                {
+                    var bird = view.Birds[s];
+                    if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                    if (bird.transform.parent != view.transform) continue;
+                    var idle = bird.GetComponent<BirdIdle>();
+                    if (idle != null && idle.Frozen) continue;
+                    if (!VisibleBirdContains(bird, world)) continue;
+                    float d = ((Vector2)bird.transform.position - world).sqrMagnitude;
+                    if (d < best) { best = d; idx = view.Index; }
+                }
+            }
+            return idx;
+        }
+
+        static bool VisibleBirdContains(SpriteRenderer bird, Vector2 world)
+        {
+            var sprite = bird.sprite;
+            if (sprite == null || sprite.texture == null || !sprite.texture.isReadable)
+                return bird.bounds.Contains(new Vector3(world.x, world.y, bird.bounds.center.z));
+            var rect = sprite.rect;
+            int x0 = Mathf.RoundToInt(rect.x);
+            int y0 = Mathf.RoundToInt(rect.y);
+            int w = Mathf.RoundToInt(rect.width);
+            int h = Mathf.RoundToInt(rect.height);
+            var pixels = sprite.texture.GetPixels32();
+            int tw = sprite.texture.width;
+            int minX = w, minY = h, maxX = -1, maxY = -1;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (pixels[(y0 + y) * tw + (x0 + x)].a <= 16) continue;
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            if (maxX < minX) return false;
+            float ppu = sprite.pixelsPerUnit;
+            var pivot = sprite.pivot;
+            Vector3 local = bird.transform.InverseTransformPoint(new Vector3(world.x, world.y, bird.transform.position.z));
+            float px = local.x * ppu + pivot.x;
+            float py = local.y * ppu + pivot.y;
+            if (bird.flipX) px = pivot.x - local.x * ppu;
+            int ix = Mathf.FloorToInt(px);
+            int iy = Mathf.FloorToInt(py);
+            return ix >= minX && iy >= minY && ix <= maxX && iy <= maxY;
+        }
+
         int HitBranch(Vector2 world)
         {
             if (_garden.Branches == null) return -1;
             bool sending = _sel >= 0;
+            // Compare visible birds against the closest seat, too. In a packed
+            // column the bird below can be within 1.05 of the upper seat.
+            // Sending still uses only pads, so an empty row gets equal weight.
+            // This pass keeps its own OstrichTurn.Tappable check, as the bird
+            // pass did before the column search. A sleeping full match is not
+            // Tappable; #296 can widen this check and the pad check below.
+            float best = float.PositiveInfinity;
             int idx = -1;
             if (!sending)
             {
-                float bestBird = 1.05f * 1.05f;
                 for (int b = 0; b < _garden.Branches.Length; b++)
                 {
-                    var v = _garden.Branches[b];
-                    if (v == null || !v.gameObject.activeInHierarchy) continue;
-                    if (_board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                    if (!OstrichTurn.Tappable(_board, v.Index)) continue;
+                    var birdView = _garden.Branches[b];
+                    if (birdView == null || !birdView.gameObject.activeInHierarchy) continue;
+                    if (_board.Branches[birdView.Index].Broken || _board.Branches[birdView.Index].AdLocked) continue;
+                    if (!OstrichTurn.Tappable(_board, birdView.Index)) continue;
                     for (int s = 0; s < BranchState.Cap; s++)
                     {
-                        if (v.Birds[s] == null || !v.Birds[s].enabled) continue;
-                        if (v.Birds[s].transform.parent != v.transform) continue;
-                        float d = ((Vector2)v.Birds[s].transform.position - world).sqrMagnitude;
-                        if (d < bestBird) { bestBird = d; idx = v.Index; }
+                        if (birdView.Birds[s] == null || !birdView.Birds[s].enabled) continue;
+                        if (birdView.Birds[s].transform.parent != birdView.transform) continue;
+                        float birdDist = ((Vector2)birdView.Birds[s].transform.position - world).sqrMagnitude;
+                        if (birdDist < 1.05f * 1.05f && birdDist < best) { best = birdDist; idx = birdView.Index; }
                     }
                 }
-                if (idx >= 0) return idx;
             }
 
-            float pad = sending ? 3.25f : 2.45f;
-            float best = pad * pad;
-            for (int i = 0; i < _garden.Branches.Length; i++)
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            float nearestY = float.PositiveInfinity;
+            int row = -1;
+            float pad = sending ? 3.60f : 2.85f;
+            float reach = pad;
+            foreach (var v in _garden.Branches)
             {
-                var v = _garden.Branches[i];
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
                 var st = _board.Branches[v.Index];
                 if (st.Broken || st.AdLocked || !OstrichTurn.Tappable(_board, v.Index)) continue;
-                float reach = st.Empty && sending ? 3.45f : pad;
+                var center = v.transform.position;
+                float side = world.x * center.x;
+                if (side < 0f) continue;
+
+                // Between rows, compare the wood centers. Raised birds and sloping
+                // seats shift the midpoint. Empty limbs extend the column but
+                // can only win as destinations. Centerline taps use pads below.
+                if (side > 0f && Mathf.Abs(world.x - center.x) <= WorldBuilder.WoodHalf)
+                {
+                    bottom = Mathf.Min(bottom, center.y);
+                    top = Mathf.Max(top, center.y);
+                    float dy = Mathf.Abs(world.y - center.y);
+                    // Allow for screen/world roundoff at a tie. Keep the first row.
+                    if ((sending || !st.Empty) && dy < nearestY - 0.00001f)
+                    {
+                        nearestY = dy;
+                        row = v.Index;
+                    }
+                }
+
+                // Outside the column span retain the bird and pad reach limits.
                 float d = v.NearestPadSqr(world);
-                if (d < reach * reach && d < best) { best = d; idx = v.Index; }
+                if (!sending)
+                {
+                    foreach (var bird in v.Birds)
+                    {
+                        if (bird == null || !bird.enabled || bird.transform.parent != v.transform) continue;
+                        float birdDist = ((Vector2)bird.transform.position - world).sqrMagnitude;
+                        if (birdDist < 1.05f * 1.05f && birdDist < d) d = birdDist;
+                    }
+                }
+                if (d >= best) continue;
+                best = d;
+                idx = v.Index;
+                reach = st.Empty && sending ? 3.80f : pad;
             }
-            var overlap = Physics2D.OverlapCircleAll(world, sending ? 2.6f : 1.85f);
-            for (int i = 0; i < overlap.Length; i++)
-            {
-                var v = overlap[i].GetComponentInParent<BranchView>();
-                if (v == null || _board.Branches[v.Index].Broken || _board.Branches[v.Index].AdLocked) continue;
-                if (!OstrichTurn.Tappable(_board, v.Index)) continue;
-                float d = v.NearestPadSqr(world);
-                if (d < best) { best = d; idx = v.Index; }
-            }
-            return idx;
+            // A tap on a perched bird's visible body selects that bird's row,
+            // even when the head sits nearer the branch line above.
+            int visibleBird = HitVisiblePerchedBird(world);
+            if (visibleBird >= 0) return visibleBird;
+            if (world.y >= bottom && world.y <= top) return row;
+            return best < reach * reach ? idx : -1;
         }
 
         // Resume delivers the pointer that was down when the app left. Eat it
@@ -8143,10 +8364,9 @@ namespace FlockFive
             return int.MinValue;
         }
 
-        static void NoteFreshPress()
+        static void NoteFreshPress(int id)
         {
             if (!_exitPointerHeld) return;
-            int id = PressIdNow();
             if (id == int.MinValue) return;
             if (DropExitOnPress(_exitPointerHeld, _exitPointerId, id, _exitPointerFrame, Time.frameCount))
                 ClearLevelExit();
@@ -8382,7 +8602,8 @@ namespace FlockFive
         static bool Pressed(out Vector2 screen)
         {
             screen = default;
-            NoteFreshPress();
+            int freshId = PressIdNow();
+            NoteFreshPress(freshId);
 #if UNITY_EDITOR
             var trace = new EditorPressTrace
             {
@@ -8398,7 +8619,7 @@ namespace FlockFive
 #endif
             if (_app != null && _app._splash && _app._homeGate.Active)
             {
-                int pressId = PressIdNow();
+                int pressId = freshId;
                 bool down = pressId != int.MinValue;
                 int upId;
                 bool up = PressReleased(out upId);
@@ -8421,7 +8642,7 @@ namespace FlockFive
                 trace.UpId = upId;
                 trace.EventId = id;
 #endif
-                if (!HomeGateAllows(ref _app._homeGate, down, up, id))
+                if (!HomeGateAllows(ref _app._homeGate, down, up, id, Time.frameCount))
                 {
 #if UNITY_EDITOR
                     trace.CarryAfter = _app._homeGate.CarryHeld;
@@ -8442,15 +8663,7 @@ namespace FlockFive
                 return true;
             }
 #endif
-            if (GateNow < _sceneInputUntil) return false;
-            if (GateNow < _resumeInputUntil)
-            {
-                int rid = PressIdNow();
-                if (rid == int.MinValue) rid = PlayPointer.MouseId;
-                if (_app != null && _app.ResumeHolds(rid)) return false;
-            }
-            if (StartupInputHeld) return false;
-            if (_app != null && _app.LessonGuardUp()) return false;
+            if (!PressAllowed(freshId)) return false;
             // The finger wins over a synthesized mouse. On Android the mouse click
             // can sit at a stale point while the touch is the poker button.
             if (FreshTouchPress(out screen)) return true;
@@ -8463,6 +8676,19 @@ namespace FlockFive
                 return true;
             }
             return false;
+        }
+
+        static bool PressAllowed(int rid)
+        {
+            if (GateNow < _sceneInputUntil) return false;
+            if (GateNow < _resumeInputUntil)
+            {
+                if (rid == int.MinValue) rid = PlayPointer.MouseId;
+                if (_app != null && _app.ResumeHolds(rid)) return false;
+            }
+            if (StartupInputHeld) return false;
+            if (_app != null && _app.LessonGuardUp()) return false;
+            return true;
         }
 
         static bool FreshTouchPress(out Vector2 screen)
@@ -8518,6 +8744,16 @@ namespace FlockFive
         {
             var safe = PhoneArea.Safe;
             CornerAnchor.Garden(PhoneArea.W, PhoneArea.H, safe, out scale, out top, out bot, out restart, out hive);
+        }
+
+        // Seat plus the caption under it. Callers pass the shaken seat.
+        static void GardenCornerHits(Rect restartSeat, out Rect homeSeat, out Rect homeHit, out Rect restartHit)
+        {
+            homeSeat = CornerAnchor.TopBarHome(restartSeat, PhoneArea.W, PhoneArea.Safe);
+            float w = PhoneArea.W;
+            float h = PhoneArea.H;
+            homeHit = homeSeat.width > 2f ? CornerAnchor.CornerHit(homeSeat, w, h, "Home") : default;
+            restartHit = restartSeat.width > 2f ? CornerAnchor.CornerHit(restartSeat, w, h, "Restart") : default;
         }
 
         // Hits and the world hive. The OnGUI buttons stay unshaken inside the
@@ -8791,14 +9027,14 @@ namespace FlockFive
             }
             // b131: Restart lives in the top bar (above top), so it is checked before the top-bar swallow.
             // A lesson caption must not swallow Home or Restart. The tap acts.
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHitRect, out var restartHitRect);
             var gearHit = SettingsGearRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
             // TakeGuiPointer already opened the gear. Do not also read this point as Home.
             // A point nearer the Home plate is Home, even when it sits inside the gear hit.
             if (GearOwnsPoint(gui, gearHit, home, HomeGear.Shown(HomeGearNow())))
                 return true;
             bool homeHit, restartHit;
-            if (GardenHudPoint(screen, PhoneArea.H, home, restart, out homeHit, out restartHit))
+            if (GardenHudPoint(screen, PhoneArea.H, homeHitRect, restartHitRect, out homeHit, out restartHit))
             {
                 if (homeHit)
                 {
@@ -8824,8 +9060,8 @@ namespace FlockFive
             }
             // b103: while a garden lesson glove is up, Hive only counts under the glove.
             if (CueGloveOwnsHud() && HiveReachable() && hive.Contains(gui))
-                return !GloveTapHits(screen) ? true : HudGloveTap(screen, restart, hive, gui);
-            var claim = HudClaim(gui, restart, hive, HiveReachable(), top);
+                return !GloveTapHits(screen) ? true : HudGloveTap(screen, restartHitRect, hive, gui);
+            var claim = HudClaim(gui, restartHitRect, hive, HiveReachable(), top);
             // b131: the top of a feeder bulb reaches into the top-bar band. Outside Restart, a feeder tap wins.
             if (claim == HudTap.TopBar && FeederUnder(screen)) return false;
             switch (claim)
@@ -9087,7 +9323,7 @@ namespace FlockFive
                     return;
                 }
                 if (!AdoptLookOwnsTap(play)
-                    && !HomeGateAllows(ref _homeGate, down, release, id))
+                    && !HomeGateAllows(ref _homeGate, down, release, id, Time.frameCount))
                 {
                     GUIUtility.hotControl = 0;
                     FinishPointerClaim(_tapWho ?? "home-gate", tapEdge ? tapEv : null);
@@ -9331,29 +9567,36 @@ namespace FlockFive
             HudLayout(out float s, out _, out _, out var restart, out _);
             var restartIcon = CornerAnchor.RestartIcon(restart);
             var arrow = SpriteCatalog.Restart;
-            GUI.BeginGroup(restart);
-            var restartLocal = new Rect(restartIcon.x - restart.x, restartIcon.y - restart.y, restartIcon.width, restartIcon.height);
-            if (arrow != null && arrow.texture != null)
-                GUI.DrawTexture(restartLocal, arrow.texture, ScaleMode.ScaleToFit, true);
-            else
-                GUI.Box(restartLocal, "↩");
-            GUI.EndGroup();
-            var restartLab = GuiPool.Label(GuiSlot.SettingsLink);
-            restartLab.fontStyle = FontStyle.Bold;
-            restartLab.alignment = TextAnchor.LowerCenter;
-            restartLab.wordWrap = false;
-            restartLab.clipping = TextClipping.Overflow;
-            restartLab.fontSize = CornerAnchor.RestartWordPx(s);
-            StampOutlined(restart, "Restart", restartLab, new Color(1f, 0.96f, 0.86f, 1f), 1, 1);
             var hudEv = Event.current;
             bool hudDown = hudEv != null && hudEv.type == EventType.MouseDown && hudEv.button == 0;
             bool hudUp = hudEv != null && hudEv.type == EventType.MouseUp && hudEv.button == 0;
             var hudAt = hudEv != null ? PlayPointer.Gui(hudEv) : restart.center;
-            var home = CornerAnchor.TopBarHome(restart, PhoneArea.W, PhoneArea.Safe);
+            GardenCornerHits(restart, out var home, out var homeHit, out _);
             bool homeHeld = false;
             if (home.width > 2f)
-                FeedResumeHudButton(1, home, hudAt, hudDown, hudUp, out homeHeld);
+                FeedResumeHudButton(1, homeHit, hudAt, hudDown, hudUp, out homeHeld);
+            if (restart.width > 2f)
+                DrawRoundedFace(restart, false, PopupTint.Gold, true);
+            if (arrow != null && arrow.texture != null)
+                GUI.DrawTexture(restartIcon, arrow.texture, ScaleMode.ScaleToFit, true);
+            else
+                GUI.Box(restartIcon, "↩");
+            DrawCornerCaption(restart, "Restart", GuiPool.Label(GuiSlot.SettingsLink));
             DrawGardenHome(home, homeHeld);
+        }
+
+        // Cream word under the gold tile, dark outline, 15 pt scale.
+        void DrawCornerCaption(Rect button, string word, GUIStyle st)
+        {
+            if (button.width < 2f || string.IsNullOrEmpty(word) || st == null) return;
+            var label = CornerAnchor.CornerLabelRect(button, word, PhoneArea.W, PhoneArea.H);
+            int px = CornerAnchor.CornerLabelFontPx(PhoneArea.H);
+            st.fontStyle = FontStyle.Bold;
+            st.alignment = TextAnchor.MiddleCenter;
+            st.wordWrap = false;
+            st.clipping = TextClipping.Overflow;
+            st.fontSize = px;
+            StampOutlined(label, word, st, new Color(1f, 0.96f, 0.86f, 1f), 1, CornerAnchor.RestartWordRing(px));
         }
 
         void PaintAfterPointer()
@@ -9581,6 +9824,8 @@ namespace FlockFive
         float SplashPokerGoal()
         {
             if (LevelData.NextPlay < 1) return 0f;
+            // Reward: the medal stays hidden until the first honey badger win.
+            if (!PokerUnlock.Unlocked) return 0f;
             if (_pokerIntro && !_pokerIntroLive) return 0f;
             return 1f;
         }
@@ -9649,6 +9894,16 @@ namespace FlockFive
             // The pig is gone. Its slot stays, full size, so the icons under it
             // do not move. The coin row is centered on this rect.
             if (id == RailPig)
+            {
+                var slot = new Rect(cx - size * 0.5f, y, size, size);
+                if (visual) _railRect[id] = slot;
+                else _railSeat[id] = slot;
+                y += size + gap;
+                return;
+            }
+            // Locked Bird Poker keeps the seat under the hive. The medal is not
+            // drawn and not clickable; the coin row and hive stay where they are.
+            if (id == RailPoker && LevelData.NextPlay >= 1 && !PokerUnlock.Unlocked)
             {
                 var slot = new Rect(cx - size * 0.5f, y, size, size);
                 if (visual) _railRect[id] = slot;
@@ -11155,9 +11410,11 @@ namespace FlockFive
         {
             float size = 101.2f * Mathf.Clamp(s, 1f, 1.35f) * DeviceFit.ControlK();
             // iPad fix: cap the medal in points so it stops growing with the screen.
-            // Points from Screen.dpi: 1x point is ~163 dpi on iPhone, ~132 dpi on iPad (pillar mode).
-            // Falls back to s if dpi is unknown.
-            float ptPx = Screen.dpi > 1f ? Screen.dpi / (PhoneArea.Pillar ? 132f : 163f) : Mathf.Max(1f, s);
+            // b126 (Brandon, Option 1): points come from the field, not the host Screen.dpi.
+            // Raw dpi is the monitor's in the Mac editor (~254) and varies by browser, so the
+            // same field laid out differently per host. PointScale is the field's whole pixels
+            // per point: 1 at 402x874 / 360x780 / iPad 820, 3 at 1206x2622, 2 on a 2x iPad.
+            float ptPx = TipPill.PointScale(PhoneArea.W, PhoneArea.H);
             size = Mathf.Min(size, BackMedalMaxPt * ptPx);
             size = Mathf.Max(size, 44f * ptPx, 44f);
             float x = Mathf.Max(16f, safe.xMin + 10f);
@@ -11321,6 +11578,9 @@ namespace FlockFive
             _rewardChoice = 0;
             _rewardRepeatAmt = 0;
             _rewardHasAd = -1;
+            _rewardAdMiss = false;
+            _rewardWatchBusy = false;
+            _rewardWatchGen++;
         }
 
         void StepStreakReward()
@@ -11384,7 +11644,7 @@ namespace FlockFive
         void DrawHomeCoinBalance(float s)
         {
             var icon = HomeCoinIconRect(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            DrawCoinBalance(s, icon.xMax, icon.center.y);
+            DrawCoinBalance(s, icon.xMax, icon.center.y, HomeCoinTextLeft(PhoneArea.W, PhoneArea.H, PhoneArea.Safe));
             if (AdPause.Unscaled >= _coinTipUntil) return;
             var tip = GuiPool.Label(GuiSlot.SettingsLink);
             tip.fontStyle = FontStyle.Bold;
@@ -11441,17 +11701,17 @@ namespace FlockFive
             if (until > _coinTipUntil) _coinTipUntil = until;
         }
 
-        void DrawCoinBalance(float s, float rightX, float centerY)
+        void DrawCoinBalance(float s, float rightX, float centerY, float textLeft = 0f)
         {
             float icon = CoinBalanceIcon(s);
             _homeCoinR = new Rect(rightX - icon, centerY - icon * 0.5f, icon, icon);
             var ir = new Rect(rightX - icon, centerY - icon * 0.5f, icon, icon);
-            DrawCoinCluster(ir, s, CoinBalanceType);
+            DrawCoinCluster(ir, s, CoinBalanceType, textLeft);
         }
 
         // Amount matches the coin times typeScale, then shrinks on width only.
         // Home and poker go through DrawCoinBalance (CoinBalanceType); the badger page passes 0.86.
-        void DrawCoinCluster(Rect iconR, float s, float typeScale = 1f)
+        void DrawCoinCluster(Rect iconR, float s, float typeScale = 1f, float textLeft = 0f)
         {
             var coinSpr = SpriteCatalog.Coin;
             string coins = Money.Format(CoinsDrawn());
@@ -11470,7 +11730,11 @@ namespace FlockFive
             var content = _coinClusterContent;
             content.text = coins;
             float leftLimit = Mathf.Max(16f, PhoneArea.Safe.xMin + 16f);
-            float maxW = Mathf.Max(36f, iconR.x - 8f * s - leftLimit);
+            if (textLeft > leftLimit) leftLimit = textLeft;
+            // Room for glyphs plus their outline on both sides, ending CoinAmountAir short of the coin.
+            float air = CoinAmountAir(s);
+            int rimHi = CoinAmountRimPx(Mathf.Max(14, Mathf.RoundToInt(iconR.height * typeScale)));
+            float maxW = Mathf.Max(36f, iconR.x - air - rimHi * 2f - leftLimit);
             int key = coins.GetHashCode() ^ (coins.Length * 104729) ^ (Mathf.RoundToInt(maxW) * 17) ^ (Mathf.RoundToInt(iconR.height * typeScale) * 131);
             if (key != _coinKey || _coinPx < 14)
             {
@@ -11487,8 +11751,13 @@ namespace FlockFive
             else
                 st.fontSize = _coinPx;
             var size = st.CalcSize(content);
-            var coinR = new Rect(iconR.x - 8f * s - size.x, iconR.center.y - size.y * 0.5f, size.x + 4f, size.y);
             int dark = Mathf.Max(2, Mathf.RoundToInt(st.fontSize * 0.12f));
+            // MiddleRight: the last glyph ends at the rect's right edge minus the style's
+            // right padding. The outline (2 white + dark) paints past that, so the glyphs stop
+            // CoinAmountAir + the outline short of the coin and the painted ink keeps real air.
+            float glyphRight = iconR.x - air - (2 + dark);
+            float rectRight = glyphRight + (st.padding != null ? st.padding.right : 0);
+            var coinR = new Rect(rectRight - size.x, iconR.center.y - size.y * 0.5f, size.x, size.y);
             StampOutlined(coinR, coins, st, new Color(0.22f, 0.10f, 0.03f), 2, dark);
             if (coinSpr != null && coinSpr.texture != null)
                 DrawIdleCoin(iconR, coinSpr.texture);
@@ -11738,8 +12007,179 @@ namespace FlockFive
         // The lamp breathe stays on the frame and must not reach this rect.
         // b87 reward popup text: warm cream for the word, warm gold for the amount.
         public const float RewardButtonsReserve = 190f;
+        // Safe-area inspect (59/34) used to shrink this card until "1 card collected"
+        // painted as an ~8 px smear. Keep a readable rest height on every phone.
+        public const float RewardCardMinH = 148f;
+        public const int RewardWordMinPx = 16;
+        public const int RewardAmtMinPx = 22;
+        public const int RewardCardsMinPx = 14;
+        public const int RewardMissMinPx = 14;
         public static readonly Color RewardCream = new Color(1f, 0.93f, 0.74f, 1f);
         public static readonly Color RewardGold = new Color(1f, 0.84f, 0.40f, 1f);
+
+        public struct RewardBoardSeat
+        {
+            public float RestW;
+            public float RestH;
+            public float RestX;
+            public float RestY;
+            public float TopLimit;
+            public float BotLimit;
+            public float Scale;
+        }
+
+        public struct RewardCardBands
+        {
+            public Rect Word;
+            public Rect Amount;
+            public Rect Cards;
+            public Rect Miss;
+            public bool CardsShown;
+        }
+
+        // Resting REWARD card for a window, including 59/34 inspect insets.
+        // playW/playH are the PhoneArea column (iPad pillars to 9:16).
+        public static RewardBoardSeat LayoutRewardBoard(
+            float playW, float playH, Rect safe, Rect playBloom, float wide, float s)
+        {
+            if (s < 1f) s = 1f;
+            float titleBottom = TopHudBox(playH, safe, 0f) + (56f * 2f + 4f) * s;
+            float gap = 10f * s;
+            bool safeOk = safe.width > 2f && safe.height > 2f;
+            float safeL = safeOk ? safe.xMin : 0f;
+            float safeR = safeOk ? safe.xMax : playW;
+            float leftLimit = safeL + gap;
+            float rightLimit = safeR - gap;
+            if (rightLimit - leftLimit < 120f * s)
+            {
+                leftLimit = safeL + 4f;
+                rightLimit = Mathf.Max(leftLimit + 120f * s, safeR - 4f);
+            }
+            float botPad = playH - playBloom.yMax;
+            float flowerTop = playBloom.y;
+            float topLimit = titleBottom + gap;
+            float botLimit = Mathf.Min(playH - botPad - 6f, flowerTop + playBloom.height * 0.06f);
+            botLimit -= wide * RewardButtonsReserve * s;
+            if (botLimit < topLimit + 88f * s)
+                botLimit = Mathf.Min(playH - botPad - 6f, topLimit + 88f * s);
+
+            const float bandFrac = 0.046f;
+            const float maxPop = 1.06f;
+            const float airGlass = 1.22f;
+            const float restScale = 1.05f;
+            float minH = Mathf.Max(RewardCardMinH, 128f * s);
+            float need = maxPop * (minH + 2f * minH * bandFrac);
+            if (botLimit - topLimit < need)
+            {
+                float floor = safeOk ? safe.yMin : 0f;
+                botLimit = Mathf.Min(playH - floor - 8f, topLimit + need);
+            }
+
+            float faceW = Mathf.Max(120f * s, rightLimit - leftLimit) / maxPop;
+            float faceH = Mathf.Max(72f * s, botLimit - topLimit) / maxPop;
+            float restW = faceW * 0.66f;
+            float restH = faceH * 0.58f;
+            for (int fit = 0; fit < 8; fit++)
+            {
+                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
+                float margin = airGlass * airSz + restW * bandFrac * 0.5f;
+                float floorH = 64f * s;
+                if (faceH - 2f * margin < floorH)
+                {
+                    margin = Mathf.Max(5f * s, (faceH - floorH) * 0.5f);
+                    airSz = Mathf.Max(7f * s, (margin - restW * bandFrac * 0.5f) / airGlass);
+                    margin = airGlass * airSz + restW * bandFrac * 0.5f;
+                }
+                float nextW = Mathf.Max(72f * s, faceW - 2f * margin);
+                float nextH = Mathf.Max(52f * s, faceH - 2f * margin);
+                if (nextW > nextH * 2.15f) nextW = nextH * 2.15f;
+                if (nextH > nextW * 0.90f) nextH = nextW * 0.90f;
+                restW = Mathf.Lerp(restW, nextW, 0.65f);
+                restH = Mathf.Lerp(restH, nextH, 0.65f);
+            }
+            {
+                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
+                float air = airGlass * airSz + restW * bandFrac * 0.5f;
+                float visW = restW + 2f * air;
+                float visH = restH + 2f * air;
+                float squeeze = Mathf.Min(1f, faceW / Mathf.Max(1f, visW), faceH / Mathf.Max(1f, visH));
+                if (squeeze < 0.999f)
+                {
+                    restW *= squeeze;
+                    restH *= squeeze;
+                }
+            }
+            restW *= restScale;
+            restH *= restScale;
+            {
+                float fitK = Mathf.Min(1f,
+                    (rightLimit - leftLimit) / Mathf.Max(1f, maxPop * restW * (1f + 2f * bandFrac)),
+                    (botLimit - topLimit) / Mathf.Max(1f, maxPop * (restH + 2f * restW * bandFrac)));
+                restW *= fitK;
+                restH *= fitK;
+            }
+            if (restH < minH)
+            {
+                float cap = Mathf.Max(minH, (botLimit - topLimit) / maxPop - 2f * restW * bandFrac);
+                restH = Mathf.Min(minH, cap);
+            }
+            float bandPad = restW * bandFrac;
+            float cx = (leftLimit + rightLimit) * 0.5f;
+            float halfVis = (restW * 0.5f + bandPad) * maxPop;
+            float minCx = leftLimit + halfVis;
+            float maxCx = rightLimit - halfVis;
+            cx = maxCx >= minCx ? Mathf.Clamp(cx, minCx, maxCx) : (leftLimit + rightLimit) * 0.5f;
+            float centerY = (topLimit + botLimit) * 0.5f;
+            float visualBottom = centerY + maxPop * (restH * 0.5f + bandPad);
+            if (visualBottom > botLimit) centerY -= visualBottom - botLimit;
+            float visualTop = centerY - maxPop * (restH * 0.5f + bandPad);
+            if (visualTop < topLimit) centerY += topLimit - visualTop;
+            return new RewardBoardSeat
+            {
+                RestW = restW,
+                RestH = restH,
+                RestX = cx - restW * 0.5f,
+                RestY = centerY - restH * 0.5f,
+                TopLimit = topLimit,
+                BotLimit = botLimit,
+                Scale = s
+            };
+        }
+
+        // Inner type bands on the resting card, same seats DrawStreakToast uses.
+        public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards)
+        {
+            return LayoutRewardCardBands(face, s, cards, false);
+        }
+
+        public static RewardCardBands LayoutRewardCardBands(Rect face, float s, int cards, bool missUp)
+        {
+            var bands = new RewardCardBands();
+            if (face.width < 8f || face.height < 8f) return bands;
+            if (s < 1f) s = 1f;
+            float padX = Mathf.Max(8f * s, face.width * 0.055f);
+            float padY = Mathf.Max(4f * s, face.height * 0.04f);
+            var inner = new Rect(face.x + padX, face.y + padY, face.width - padX * 2f, face.height - padY * 2f);
+            float lineH = 18f * s;
+            float padRest = Mathf.Max(4f * s, face.height * 0.04f);
+            float innerRest = Mathf.Max(24f * s, face.height - padRest * 2f);
+            float pipNeed = 20f * s;
+            bool showPips = innerRest >= lineH + 56f * s + pipNeed;
+            float pipH = showPips ? Mathf.Min(pipNeed, inner.height * 0.16f) : 0f;
+            float bodyH = Mathf.Max(8f, inner.height - pipH);
+            float metaH = Mathf.Clamp(bodyH * 0.24f, 26f * s, bodyH * 0.32f);
+            float heroH = bodyH - metaH;
+            float linesTop = inner.y + pipH;
+            bands.Word = RewardWordRect(face, s, showPips);
+            var heroFull = new Rect(inner.x, linesTop + metaH, inner.width, heroH);
+            var seat = LayoutRewardCards(heroFull, cards, s);
+            bands.Amount = seat.Amount;
+            bands.Cards = seat.Cards;
+            // Miss line owns the lower card. Cards stay off while it is showing.
+            bands.CardsShown = seat.Shown && !missUp;
+            bands.Miss = RewardChoiceInput.UnavailableLine(face);
+            return bands;
+        }
 
         // Generic count for the stage-clear board. Names stay off this popup.
         // Null when this clear earned no cards, so the coin line keeps the hero band.
@@ -11792,7 +12232,7 @@ namespace FlockFive
             var shadow = rest; shadow.x += ol * 1.4f; shadow.y += ol * 1.8f;
             DrawPopupTitle(shadow, "REWARD", labelSt, shade, 12, labelHi, 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
             var gold = RewardCream; gold.a = appear * alpha;
-            DrawPopupTitle(rest, "REWARD", labelSt, gold, 12, labelHi, 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
+            DrawPopupTitle(rest, "REWARD", labelSt, gold, RewardWordMinPx, Mathf.Max(labelHi, RewardWordMinPx), 0.92f, 0.90f, 0, -1, 0.16f, 0.001f, openK, pivot);
         }
 
         // Same pad as the live inner block, at scale 1, so the word lands on the
@@ -12159,99 +12599,21 @@ namespace FlockFive
             // then restScale sizes it from there (b59 0.95, b61 1.05: ~10% up on b59).
             // Sparkles ride the brass edge only.
             const float bandFrac = 0.046f;
-            const float maxPop = 1.06f;
-            const float airGlass = 1.22f;    // old bulb glassOut, now just air around the band
             const float restScale = 1.05f;   // ~5% over the build 57 board (b59-60 had 0.95)
 
             // The payout owns the band under the wordmark, inside the safe area.
             // Bottom stops at the play-disc top (the disc starts ~10% into the bloom).
             // Read safe area every pass so a late inset still keeps the card clear.
-            float titleBottom = TopHud() + (56f * 2f + 4f) * s;
-            float gap = 10f * s;
             var safe = PhoneArea.Safe;
-            bool safeOk = safe.width > 2f && safe.height > 2f;
-            float safeL = safeOk ? safe.xMin : 0f;
-            float safeR = safeOk ? safe.xMax : PhoneArea.W;
-            float leftLimit = safeL + gap;
-            float rightLimit = safeR - gap;
-            if (rightLimit - leftLimit < 120f * s)
-            {
-                leftLimit = safeL + 4f;
-                rightLimit = Mathf.Max(leftLimit + 120f * s, safeR - 4f);
-            }
             var playBloom = FlowerPlayRect();
-            float botPad = PhoneArea.H - playBloom.yMax;
-            float flowerTop = playBloom.y;
-            float topLimit = titleBottom + gap;
-            float botLimit = Mathf.Min(PhoneArea.H - botPad - 6f, flowerTop + playBloom.height * 0.06f);
-            // b87 iPad: keep the card AND its 2X / Collect buttons off the LEVEL disc.
-            botLimit -= DeviceFit.Wide() * RewardButtonsReserve * s;
-            if (botLimit < topLimit + 88f * s)
-                botLimit = Mathf.Min(PhoneArea.H - botPad - 6f, topLimit + 88f * s);
-            float faceW = Mathf.Max(120f * s, rightLimit - leftLimit) / maxPop;
-            float faceH = Mathf.Max(72f * s, botLimit - topLimit) / maxPop;
-
-            // Board face: same fit as build 57 (air reserve where the bulb glass was), so a
-            // short band between the wordmark and the play disc still shrinks the air first.
-            float restW = faceW * 0.66f;
-            float restH = faceH * 0.58f;
-            for (int fit = 0; fit < 8; fit++)
-            {
-                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
-                float margin = airGlass * airSz + restW * bandFrac * 0.5f;
-                float floorH = 64f * s;
-                if (faceH - 2f * margin < floorH)
-                {
-                    margin = Mathf.Max(5f * s, (faceH - floorH) * 0.5f);
-                    airSz = Mathf.Max(7f * s, (margin - restW * bandFrac * 0.5f) / airGlass);
-                    margin = airGlass * airSz + restW * bandFrac * 0.5f;
-                }
-                float nextW = Mathf.Max(72f * s, faceW - 2f * margin);
-                float nextH = Mathf.Max(52f * s, faceH - 2f * margin);
-                if (nextW > nextH * 2.15f) nextW = nextH * 2.15f;
-                if (nextH > nextW * 0.90f) nextH = nextW * 0.90f;
-                restW = Mathf.Lerp(restW, nextW, 0.65f);
-                restH = Mathf.Lerp(restH, nextH, 0.65f);
-            }
-            {
-                float airSz = Mathf.Min(restH * 0.36f, restW * 0.22f);
-                float air = airGlass * airSz + restW * bandFrac * 0.5f;
-                float visW = restW + 2f * air;
-                float visH = restH + 2f * air;
-                float squeeze = Mathf.Min(1f, faceW / Mathf.Max(1f, visW), faceH / Mathf.Max(1f, visH));
-                if (squeeze < 0.999f)
-                {
-                    restW *= squeeze;
-                    restH *= squeeze;
-                }
-            }
-            restW *= restScale;
-            restH *= restScale;
-            {
-                // Fit guard for the larger board: brass band and full pop stay inside the band
-                // between the wordmark and the play disc (no-op on iPhone SE / 15 / Pro Max).
-                float fitK = Mathf.Min(1f,
-                    (rightLimit - leftLimit) / Mathf.Max(1f, maxPop * restW * (1f + 2f * bandFrac)),
-                    (botLimit - topLimit) / Mathf.Max(1f, maxPop * (restH + 2f * restW * bandFrac)));
-                restW *= fitK;
-                restH *= fitK;
-            }
-            float bandPad = restW * bandFrac;
+            var seatBoard = LayoutRewardBoard(PhoneArea.W, PhoneArea.H, safe, playBloom, DeviceFit.Wide(), s);
+            float restW = seatBoard.RestW;
+            float restH = seatBoard.RestH;
+            float restX = seatBoard.RestX;
+            float restY = seatBoard.RestY;
+            float bandPad = restW * 0.046f;
             // Soft aura / combo halo as a fraction of the board (replaces old bulb crownFrac).
             float crownFrac = 0.10f;
-
-            float cx = (leftLimit + rightLimit) * 0.5f;
-            float halfVis = (restW * 0.5f + bandPad) * maxPop;
-            float minCx = leftLimit + halfVis;
-            float maxCx = rightLimit - halfVis;
-            cx = maxCx >= minCx ? Mathf.Clamp(cx, minCx, maxCx) : (leftLimit + rightLimit) * 0.5f;
-            float centerY = (topLimit + botLimit) * 0.5f;
-            float visualBottom = centerY + maxPop * (restH * 0.5f + bandPad);
-            if (visualBottom > botLimit) centerY -= visualBottom - botLimit;
-            float visualTop = centerY - maxPop * (restH * 0.5f + bandPad);
-            if (visualTop < topLimit) centerY += topLimit - visualTop;
-            float restX = cx - restW * 0.5f;
-            float restY = centerY - restH * 0.5f;
             var pigC = pig.center;
             float x = Mathf.Lerp(restX, pigC.x - restW * 0.22f, tuck);
             float y = Mathf.Lerp(restY, pigC.y - restH * 0.35f, tuck);
@@ -12351,7 +12713,9 @@ namespace FlockFive
                 st.wordWrap = false;
                 float fitW = Mathf.Max(4f, r.width * widthFrac);
                 float fitH = r.height * 0.62f;
-                st.fontSize = FitFont(st, text, fitW, fitH, 8, hi);
+                int lo = text == CardsCollectedLine(_rewardCards) ? RewardCardsMinPx
+                    : (text != null && text.Length > 0 && text[0] == '$' ? RewardAmtMinPx : 8);
+                st.fontSize = FitFont(st, text, fitW, fitH, lo, Mathf.Max(hi, lo));
                 int dark = Mathf.Clamp(Mathf.RoundToInt(st.fontSize * 0.14f), 2, 6);
                 int light = Mathf.Clamp(Mathf.RoundToInt(st.fontSize * 0.05f), 1, 3);
                 var ink = fill;
@@ -12403,7 +12767,9 @@ namespace FlockFive
                 GUI.color = Color.white;
                 StampFit(hero, amt, heroSt, heroInk, heroHi, 0.66f, heroA);
                 GUI.matrix = prevM;
-                if (cardsSeat.Shown)
+                // Courtesy miss paints on the lower card. Hide the cards line
+                // while that line is up so "1 card collected" cannot sit on it.
+                if (cardsSeat.Shown && !_rewardAdMiss)
                 {
                     int cardsHi = Mathf.Max(14, Mathf.RoundToInt(22f * restScale * s));
                     StampFit(cardsSeat.Cards, CardsCollectedLine(_rewardCards), heroSt, RewardCream, cardsHi, 0.92f, heroA);
@@ -13186,7 +13552,7 @@ namespace FlockFive
             // RailTapRect the glove aims at. Padding that sits on the LEVEL
             // flower is carved out, so a tap there starts the level. A finger
             // just past the icon, off the flower, still opens poker.
-            bool pokerDraw = RailLive(RailPoker);
+            bool pokerDraw = RailLive(RailPoker) && PokerUnlock.Unlocked;
             var pokerR = SplashPokerRect();
             var pokerTap = pokerPadEarly;
             var flower = flowerEarly;
@@ -13467,7 +13833,10 @@ namespace FlockFive
             DrawBadgerSitter(visual.y - rest.y);
             StartupTrace.Lap("L.Level");
             var disc = PushButton.Follow(FlowerDisc(rest, 0f), rest, visual, GuiPixels());
-            DrawFlowerCaption(disc, ease, number);
+            // Reward Choice is a modal over this flower. LEVEL / difficulty
+            // peeking around Collect ("LE…9", "Su…sy") stays hidden while it is up.
+            if (!RewardChoiceButtonsDue())
+                DrawFlowerCaption(disc, ease, number);
             NoteLevelDrawn(gates);
             return fired;
         }
@@ -13564,27 +13933,17 @@ namespace FlockFive
             return FlowerDisc(r, sink);
         }
 
-        // Garden Home. Gold plate, a house above the word. The word keeps the old
-        // size. It sits centered until the house would cover it, then steps to the
-        // bottom of the plate. Not a flat dark square.
+        // Garden Home. Gold plate, a house that fills it, and the word under the tile.
+        // Restart uses the same plate and the same caption under it.
         void DrawGardenHome(Rect home, bool held)
         {
             if (home.width < 2f || home.height < 2f) return;
             var prev = GUI.color;
             GUI.color = Color.white;
             DrawRoundedFace(home, held, PopupTint.Gold, true);
-            CornerAnchor.HomeMark(home, out var icon, out var word);
+            CornerAnchor.HomeMark(home, PhoneArea.W, PhoneArea.H, out var icon, out _);
             DrawHomeGlyph(icon);
-            var homeLab = GuiPool.Label(GuiSlot.InspectX);
-            homeLab.fontStyle = FontStyle.Bold;
-            homeLab.alignment = TextAnchor.MiddleCenter;
-            homeLab.wordWrap = false;
-            homeLab.clipping = TextClipping.Overflow;
-            int px = Mathf.Clamp(Mathf.RoundToInt(home.height * 0.30f), 13, 28);
-            if (px > 12) px -= 1;
-            homeLab.fontSize = px;
-            homeLab.normal.textColor = new Color(0.32f, 0.14f, 0.04f, 1f);
-            StampOutlined(word, "Home", homeLab, new Color(0.32f, 0.14f, 0.04f, 1f), 1, 1);
+            DrawCornerCaption(home, "Home", GuiPool.Label(GuiSlot.InspectX));
             GUI.color = prev;
         }
 
@@ -14323,7 +14682,7 @@ namespace FlockFive
             return px;
         }
 
-        static void StampBannerText(Rect r, string text, GUIStyle st, float alpha, bool bold, int outlinePx = -1)
+        static void StampBannerText(Rect r, string text, GUIStyle st, float alpha, bool bold, int outlinePx = -1, bool evenFade = false)
         {
             if (st == null || string.IsNullOrEmpty(text) || alpha < 0.04f) return;
             var prev = st.fontStyle;
@@ -14340,11 +14699,11 @@ namespace FlockFive
                 float gh = CaptionLayout.BlankRowH(st) * CaptionLayout.GapKeepFor(text);
                 float top = r.center.y - (h1 + gh + h2) * 0.5f;
                 var white = new Color(1f, 1f, 1f, alpha);
-                StampOutlined(new Rect(r.x, top, r.width, h1), head, st, white, 0, ring);
-                StampOutlined(new Rect(r.x, top + h1 + gh, r.width, h2), rest, st, white, 0, ring);
+                StampOutlined(new Rect(r.x, top, r.width, h1), head, st, white, 0, ring, 0.04f, evenFade);
+                StampOutlined(new Rect(r.x, top + h1 + gh, r.width, h2), rest, st, white, 0, ring, 0.04f, evenFade);
             }
             else
-                StampOutlined(r, text, st, new Color(1f, 1f, 1f, alpha), 0, ring);
+                StampOutlined(r, text, st, new Color(1f, 1f, 1f, alpha), 0, ring, 0.04f, evenFade);
             st.fontStyle = prev;
         }
 
@@ -14496,6 +14855,21 @@ namespace FlockFive
 
         // Solid disc of integer offsets from one snapped origin. Cached per radius.
         // The cached GUIContent is the only text object; the loop allocates nothing.
+        // The rim is n overlapping stamps. At alpha a each, the overlap builds toward
+        // solid black while the fill stays at a, so a fading tip read as dark type on a
+        // faint plate (live build 124, "Crowns with crowns...": "This tooltip looks
+        // inverted"). Per-stamp alpha 1 - (1 - a)^(1/n) builds back to about a.
+        // At a = 1 it is 1, so a settled tip paints exactly as before.
+        public static float RimStampAlpha(float a, float px)
+        {
+            a = Mathf.Clamp01(a);
+            if (a >= 0.999f) return 1f;
+            int rad = LabelRim.Radius(px);
+            int n = rad > 0 ? LabelRim.Count(rad) : 1;
+            if (n <= 1) return a;
+            return 1f - Mathf.Pow(1f - a, 1f / n);
+        }
+
         static void Rim(LabelRim.Seat seat, GUIContent text, GUIStyle st, float px)
         {
             int rad = LabelRim.Radius(px);
@@ -14508,20 +14882,20 @@ namespace FlockFive
             }
         }
 
-        static void StampOutlined(Rect r, string text, GUIStyle st, Color fill, int whitePx, int blackPx, float minA = 0.04f)
+        static void StampOutlined(Rect r, string text, GUIStyle st, Color fill, int whitePx, int blackPx, float minA = 0.04f, bool evenFade = false)
         {
             float a = Mathf.Clamp01(fill.a * _imGuiFade);
             if (a < minA) return;
             var body = RimContent(text);
             var seat = LockSeat(r);
             var ro = CardArt.RimOuter;
-            ro.a = a;
+            ro.a = evenFade ? RimStampAlpha(a, whitePx + blackPx) : a;
             Paint(st, ro);
             Rim(seat, body, st, whitePx + blackPx);
             if (whitePx > 0)
             {
                 var ri = CardArt.RimInner;
-                ri.a = a;
+                ri.a = evenFade ? RimStampAlpha(a, whitePx) : a;
                 Paint(st, ri);
                 Rim(seat, body, st, whitePx);
             }
@@ -15054,8 +15428,41 @@ namespace FlockFive
             }
             if (lap.y < minY) lap.y = minY;
             if (lap.y > maxY) lap.y = maxY;
+            lap = AvatarUnderCoins(lap, reach, s, maxY);
             _avatarPos = lap;
             _avatarFaceLeft = face;
+        }
+
+        // b125 (Brandon, build 124 live iPhone, home poker lesson): every twig seat is under the
+        // home.poker plate, so Goldie circles; her lap rose into the coin row and her wings sat
+        // on "$3,800". The flap quad stays under the balance (glyphs and coin) wherever it
+        // shares the balance's columns.
+        public static Rect AvatarCoinKeepOut(float w, float h, Rect safe, float s)
+        {
+            var ink = HomeCoinInk(w, h, safe);
+            var coin = HomeCoinIconRect(w, h, safe);
+            Rect r = ink.width > 2f ? (coin.width > 2f ? UnionRect(ink, coin) : ink) : coin;
+            return r.width > 2f ? PadRect(r, 8f * s) : default;
+        }
+
+        static Vector2 AvatarUnderCoinsAt(Vector2 lap, float reach, Rect keep, float maxY)
+        {
+            if (keep.width < 2f) return lap;
+            if (lap.x + reach <= keep.xMin || lap.x - reach >= keep.xMax) return lap;
+            if (lap.y - reach >= keep.yMax) return lap;
+            float y = keep.yMax + reach;
+            return new Vector2(lap.x, y > maxY ? Mathf.Max(lap.y, maxY) : y);
+        }
+
+        Vector2 AvatarUnderCoins(Vector2 lap, float reach, float s, float maxY) =>
+            AvatarUnderCoinsAt(lap, reach, AvatarCoinKeepOut(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s), maxY);
+
+        public static bool AvatarFlapClearsCoins(Vector2 lap, float reach, float w, float h, Rect safe, float s, float maxY)
+        {
+            var keep = AvatarCoinKeepOut(w, h, safe, s);
+            var p = AvatarUnderCoinsAt(lap, reach, keep, maxY);
+            var quad = new Rect(p.x - reach, p.y - reach, reach * 2f, reach * 2f);
+            return keep.width < 2f || !quad.Overlaps(keep);
         }
 
         // Keep an in-flight glide when the pad is still the target. Otherwise start one.
@@ -15259,7 +15666,12 @@ namespace FlockFive
             _avatarDrawR = drawn;
             _avatarDrew = true;
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
+            // Unlock moment and the pointing glove share the right rail with Goldie's
+            // hover. The name pill stays down until that nudge is seen.
+            if (PokerUnlock.HideGoldieNamePill)
+                _avatarPlateR = default;
+            else
+                _avatarPlateR = DrawAvatarPlate(c, icon, SavedAvatarName(), s, _avatarCol, _avatarFaceLeft, wings, _avatarClock, true);
             // b103 (Brandon): no ambient kit sparkle around the HOME avatar bird. The adopt scene keeps its stars.
         }
 
@@ -15276,7 +15688,9 @@ namespace FlockFive
                 icon + pad * 2f,
                 icon + pad * 2f);
             bool wings = BirdIdle.UseFlyingPose(onPerch, false);
-            var plate = NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
+            var plate = PokerUnlock.HideGoldieNamePill
+                ? default(Rect)
+                : NameTagRect(c, icon, s, _avatarCol, SavedAvatarName(), _avatarFaceLeft, wings, _avatarClock, true);
             if (VeilBlocks(bird) && (plate.width <= 2f || VeilBlocks(plate))) return false;
             bool birdHit = HitHomeFirst(bird, out _);
             bool plateHit = plate.width > 2f && HitHomeFirst(plate, out _);
@@ -15350,7 +15764,7 @@ namespace FlockFive
                 _avatarBlock[n++] = _avatarRenameR;
             bool line = _hiveIntroLive || _pokerIntroLive || (_dailyIntroLive && !_dailyOpen && !_dailyAskOpen);
             if (line)
-                _avatarBlock[n++] = CoachPanelRect(SplashIntroBand(s));
+                _avatarBlock[n++] = HomeIntroTipRect(s);
             if (_welcomeOpen && n < _avatarBlock.Length)
             {
                 WelcomeLayout(s, out var card, out _, out _, out _, out _);
@@ -15369,6 +15783,18 @@ namespace FlockFive
             if (n < _avatarBlock.Length && HomeGloveBox(s, out var glove))
                 _avatarBlock[n++] = glove;
             return n;
+        }
+
+        // b125 (Brandon, build 124 live iPhone): "the bird does not perch after initial create."
+        // The yield blocked the pre-b124 intro seat (SplashIntroBand), which is no longer painted.
+        // At 1206x2622 its padded panel ended at y 1443 and the twig seat is y 1441, so every seat
+        // was hit and Goldie circled through the Daily, poker and hive lessons. She now yields to
+        // the plate that is painted for the live intro (TipFrame of its spot).
+        Rect HomeIntroTipRect(float s)
+        {
+            string spot = _pokerIntroLive ? "home.poker" : _dailyIntroLive ? "home.daily" : "home.anchored";
+            var r = TipFrame(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, spot);
+            return r.width > 2f && r.height > 2f ? r : CoachPanelRect(SplashIntroBand(s));
         }
 
         Vector2 AvatarTutorLook(float s)
@@ -15985,11 +16411,49 @@ namespace FlockFive
             GUI.color = Color.white;
         }
 
-        // Card row centers on the screen. Safe-area insets apply only when left and right match.
-        static void PokerRowSpan(out float x, out float width)
+        // The card row DrawPokerPage seats (held cards slide here). Static so the
+        // hold tip can be measured against the cards the page paints.
+        public static float PokerTableRowY(float w, float h, Rect safe, float s, float below, Rect payTab, float cardH)
         {
-            float sw = Mathf.Max(1f, PhoneArea.W);
-            var safe = PhoneArea.Safe;
+            float bandTop = below;
+            float bandBot = PokerButtonTop(w, h, safe);
+            float rowY = bandTop + Mathf.Max(0f, bandBot - bandTop - cardH) * 0.5f - h * PokerRowLiftFrac;
+            float clearTab = PokerFivesIconBox(payTab, s, w).yMax + 8f * s;
+            if (rowY < clearTab && clearTab + cardH <= bandBot - 8f * s)
+                rowY = clearTab;
+            float maxY = bandBot - cardH - 8f * s;
+            if (rowY > maxY && maxY >= bandTop)
+                rowY = maxY;
+            if (rowY < bandTop) rowY = bandTop;
+            return rowY;
+        }
+
+        // DrawPokerPage's row box for any field.
+        public static Rect PokerTableRow(float w, float h, Rect safe)
+        {
+            if (safe.width < 2f || safe.height < 2f)
+                safe = new Rect(0f, 0f, w, h);
+            float s = DeviceFit.Ui(w, h);
+            var chrome = LayoutPokerChrome(w, h, safe, s);
+            float gap = 2f * s;
+            PokerRowSpanFor(w, safe, out float spanX, out float spanW);
+            float side = 12f * s;
+            float maxRow = Mathf.Max(8f, spanW - side * 2f);
+            float cardW = Mathf.Min(w * 0.205f, 138f * s);
+            cardW = Mathf.Min(cardW, (maxRow - (BirdPoker.HandSize - 1) * gap) / BirdPoker.HandSize);
+            float cardH = cardW * 1.42f;
+            float rowW = BirdPoker.HandSize * cardW + (BirdPoker.HandSize - 1) * gap;
+            float rowX = spanX + (spanW - rowW) * 0.5f;
+            float rowY = PokerTableRowY(w, h, safe, s, chrome.Below, chrome.PayTab, cardH);
+            return new Rect(rowX, rowY, rowW, cardH);
+        }
+
+        // Card row centers on the screen. Safe-area insets apply only when left and right match.
+        static void PokerRowSpan(out float x, out float width) => PokerRowSpanFor(PhoneArea.W, PhoneArea.Safe, out x, out width);
+
+        public static void PokerRowSpanFor(float w, Rect safe, out float x, out float width)
+        {
+            float sw = Mathf.Max(1f, w);
             float left = 0f, right = 0f;
             if (safe.width > 8f && safe.height > 8f)
             {
@@ -16123,8 +16587,15 @@ namespace FlockFive
             bool hand = phase != BirdPoker.Phase.Idle || PokerMotionBusy() || _pokerMotion == PokerMotion.Deal;
             if (PokerPageTutorBlocked() || hand || _pokerPageStep >= 3 || !_pokerTutorAimOk)
             {
-                _gloveVis = false;
-                _gloveReady = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                {
+                    _gloveVis = false;
+                    _gloveReady = false;
+                }
                 _glovePhase = 0f;
                 _tapSent = false;
                 _pokerPageAge = 0f;
@@ -16147,7 +16618,7 @@ namespace FlockFive
             var deal = PokerDealButtonRect();
             var plus = _pokerPlusR;
             var aim = PokerBetGloveAim(plus, deal);
-            var tap = plus.width >= 8f ? plus : deal;
+            var tap = PokerBetGloveTap(plus, deal);
             _pokerTutorAim = aim;
             _pokerTutorTap = tap;
             _pokerTutorAimOk = true;
@@ -16173,6 +16644,8 @@ namespace FlockFive
                 _pokerTutorAimOk = false;
                 return;
             }
+            // b126 (Brandon t490): the glove's seat is already correct. Do not
+            // retarget it; DealPlatformAim is the authored aim.
             _pokerTutorAim = DealPlatformAim(actR);
             _pokerTutorTap = actR;
             _pokerTutorAimOk = true;
@@ -16359,7 +16832,7 @@ namespace FlockFive
                 _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
             bool pin = PokerStepPinned(PokerStepAnchor(line));
             var seat = pin ? r : SeatTutorialCaption(line, s, r.y, r.width, r.height, r.y, r.x);
-            CapSpot(line == PokerBackLine ? "poker.back" : "poker.table");
+            CapSpot(line == PokerBackLine ? "poker.back" : line == PokerHoldLine ? "poker.hold" : "poker.table");
             PaintCoachCaption(line, seat, s, lo, hi, default, false, StandardCaptionSlack, topAlign);
         }
 
@@ -16402,7 +16875,12 @@ namespace FlockFive
                 return false;
             if (PokerPageTutorBlocked() || PokerMotionBusy() || BirdPoker.PhaseNow == BirdPoker.Phase.Dealt || !_pokerDealAimOk)
             {
-                _gloveVis = false;
+                if (_gloveVis && _gloveAlpha > 0.03f
+                    && _gloveAct != TutorGloveAct.FadeOutOnTap
+                    && _gloveAct != TutorGloveAct.Hidden)
+                    GloveStartFadeOut();
+                else if (_gloveAct != TutorGloveAct.FadeOutOnTap)
+                    _gloveVis = false;
                 _glovePhase = 0f;
                 _tapSent = false;
                 return true;
@@ -16413,7 +16891,7 @@ namespace FlockFive
             var dealNow = PokerDealButtonRect();
             var plusNow = _pokerPlusR;
             var aimNow = PokerBetGloveAim(plusNow, dealNow);
-            var tapNow = plusNow.width >= 8f ? plusNow : dealNow;
+            var tapNow = PokerBetGloveTap(plusNow, dealNow);
             _pokerDealAim = aimNow;
             _pokerDealTap = tapNow;
             CoachGloveBelow(aimNow, dt, handS, tapNow);
@@ -16551,6 +17029,8 @@ namespace FlockFive
             // Short rise from just under the medal. The settled hand stays outside
             // the medal. Only that rect counts as the tap.
             var medal = _pokerBackTap.width > 2f ? _pokerBackTap : new Rect(_pokerBackAim.x - 22f, _pokerBackAim.y - 22f, 44f, 44f);
+            // b125 (Inspector round 2): the fingertip presses the button itself, where a tap goes home.
+            _pressCenter = true;
             CoachTapAt(medal, CoachTapLabel(medal), dt, null);
             return true;
         }
@@ -16760,16 +17240,7 @@ namespace FlockFive
             float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, safe);
             var payTab = chrome.PayTab;
             // Equal air between the wordmark and the bet/deal controls. Drop below the PAY TABLE chip when that still fits.
-            float bandTop = below;
-            float bandBot = btnY;
-            float rowY = bandTop + Mathf.Max(0f, bandBot - bandTop - cardH) * 0.5f - PokerRowLiftPx();
-            float clearTab = PokerFivesIconBox(payTab, s).yMax + 8f * s;
-            if (rowY < clearTab && clearTab + cardH <= bandBot - 8f * s)
-                rowY = clearTab;
-            float maxY = bandBot - cardH - 8f * s;
-            if (rowY > maxY && maxY >= bandTop)
-                rowY = maxY;
-            if (rowY < bandTop) rowY = bandTop;
+            float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);
             if (GuiPaint())
             {
                 TickPokerWarm();
@@ -16834,6 +17305,13 @@ namespace FlockFive
                 TitleBottom = below,
                 LogoClear = Mathf.Max(below, halo.yMax)
             };
+            // The achievements chip paints before the tutorial tip so a full-width hold tip, which
+            // may cross the trophy, sits in front of it (Brandon 2026-12-03). The closed PAY TABLE
+            // button paints there too: on iPhone the hold tip may cover it (Brandon 2026-12-04,
+            // t466) and the tip is on top. The opened pay table and the open board stay on top.
+            if (!_pokerStamp) DrawPokerFivesChip(PokerPayTabRect(below, s), s);
+            bool payShut = !_pokerStamp && PokerPayShut();
+            if (payShut) DrawPokerPayTable(below, s);
             DrawPokerPageTutor(s, rowBox, betR, actR, holdCeil, below);
             DrawPokerDealHint(s, rowBox, betR, actR);
             DrawPokerBackHint(s, back, rowBox, below);
@@ -16843,10 +17321,28 @@ namespace FlockFive
             if (_pokerStamp) DrawPokerStampCeremony(s);
             else
             {
-                DrawPokerFivesChip(PokerPayTabRect(below, s), s);
-                DrawPokerPayTable(below, s);
+                if (!payShut) DrawPokerPayTable(below, s);
                 DrawPokerFivesBoard(s);
             }
+        }
+
+        // PAY TABLE is the closed jewel button only (no panel opening, open, or closing).
+        bool PokerPayShut() => _pokerPayAnim <= 0.01f && !_pokerPayOpen;
+
+        // True while the first-visit lesson paints "Tap a card to hold it, then tap Draw."
+        // (same test as DrawPokerPageTutor).
+        bool PokerHoldTipUp() => _pokerPageOn && !PokerPageTutorBlocked() && _pokerPageStep >= 3;
+
+        // A control under the hold tip takes no tap through the tip (Brandon 2026-12-04: on iPhone
+        // the tip covers the closed PAY TABLE button and the achievements trophy). The pad is
+        // still called with the rect it is left, so the IMGUI control ids do not shift.
+        Rect PokerHoldShield(Rect hit)
+        {
+            if (!PokerHoldTipUp()) return hit;
+            float w = PhoneArea.W, h = PhoneArea.H;
+            var safe = PhoneArea.Safe;
+            var band = GrowTipPlate(PaintTipRect(w, h, safe, "poker.hold"), w, h, safe, "poker.hold", PokerHoldLine);
+            return PokerHoldUncovered(hit, PokerHoldCover(w, h, safe, band, out _));
         }
 
 
@@ -16862,7 +17358,7 @@ namespace FlockFive
             }
 
             var tab = PokerPayTabRect(top, s);
-            if (HitPad(tab, out bool tabHeld))
+            if (HitPad(PokerHoldShield(tab), out bool tabHeld))
             {
                 _pokerPayOpen = !_pokerPayOpen;
                 Sfx.Chirp(BirdColor.Gold);
@@ -16884,7 +17380,7 @@ namespace FlockFive
         void DrawPokerPayTable(float top, float s)
         {
             if (!GuiPaint()) return;
-            if (_pokerPayAnim <= 0.01f && !_pokerPayOpen)
+            if (PokerPayShut())
             {
                 DrawPokerPayJewel(PokerPayTabRect(top, s), s);
                 return;
@@ -18099,13 +18595,16 @@ namespace FlockFive
 
         // Fan seat with the hand at rest (no sway).
         Rect PokerFanRestAt(int fanIndex, int fanCount, Rect row, float bump)
+            => PokerFanRestFor(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, fanIndex, fanCount, row, bump);
+
+        public static Rect PokerFanRestFor(float w, float h, Rect safe, int fanIndex, int fanCount, Rect row, float bump)
         {
             float t = fanCount <= 1 ? 0.5f : fanIndex / (float)(fanCount - 1);
             float cardH = row.height * PokerFanScale;
             float cardW = cardH / 1.42f;
             float span = row.width * PokerFanSpan * Mathf.Lerp(0.36f, 1f, (fanCount - 1) / 4f);
             // Shrink the whole fan uniformly if it would clip — never shove ends independently.
-            PokerRowSpan(out float spanX, out float spanW);
+            PokerRowSpanFor(w, safe, out float spanX, out float spanW);
             float pad = spanW * 0.07f;
             float maxSpan = spanW - pad * 2f - cardW;
             if (maxSpan < 8f) maxSpan = 8f;
@@ -18114,9 +18613,9 @@ namespace FlockFive
             float x = x0 + span * t;
             float mid = 1f - Mathf.Abs(t * 2f - 1f);
             // Idle row is centered under the logo. The dealt fan stays just above the deal disc.
-            float sc = DeviceFit.Ui();
-            float btnY = PokerButtonTop(PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
-            float y = btnY - 8f * sc - cardH - mid * 12f + bump - PokerRowLiftPx();
+            float sc = DeviceFit.Ui(w, h);
+            float btnY = PokerButtonTop(w, h, safe);
+            float y = btnY - 8f * sc - cardH - mid * 12f + bump - h * PokerRowLiftFrac;
             if (y < 0f) y = 0f;
             return new Rect(x, y, cardW, cardH);
         }
@@ -22823,6 +23322,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             if (!_frozen) _freezeOffer = false;
             RaiseGiftCard();
@@ -22977,6 +23477,7 @@ namespace FlockFive
             var drawn = CornerCloseRect(DeviceFit.Ui(), TopHud());
             var hit = CloseTapRect(drawn);
             HudShaken(out var restart, out _);
+            restart = CornerAnchor.CornerHit(restart, PhoneArea.W, PhoneArea.H, "Restart");
             if (restart.width < 2f || !hit.Overlaps(restart)) return hit;
             float sz = Mathf.Max(36f, drawn.width);
             float x = drawn.xMax - sz;
@@ -23266,6 +23767,14 @@ namespace FlockFive
             StampOutlined(bodyR, body, title, fill, 0, bodyInk);
         }
 
+        string GiftHeadline()
+        {
+            if (AdRetry.Active && !_keepStreak) return AdRetry.CurrentLine;
+            if (_freezeOffer) return "No more moves, you're frozen!";
+            // The glove tip now sits below Watch, leaving the wood free for the reward.
+            return _adHand ? "+1 Extra Branch" : "Watch AD for an extra branch";
+        }
+
         void DrawGiftOffer(float s)
         {
             if (_gift == GiftFace.Wait)
@@ -23345,10 +23854,6 @@ namespace FlockFive
                 QuietFrameFlowers(card);
             }
 
-            // The Watch-ad tip owns this band. Leave the sign's own sentence off
-            // so the pill is not painted over "Watch AD for an extra branch".
-            if (!(_adHand && !_freezeOffer))
-            {
             var plate = new Rect(
                 card.x + card.width * 0.13f,
                 card.y + card.height * 0.22f,
@@ -23363,11 +23868,7 @@ namespace FlockFive
             GUI.DrawTexture(new Rect(plate.xMax - 5f * s, plate.y + 2f * s, 3f * s, plate.height - 4f * s), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            string head = AdRetry.Active && !_keepStreak
-                ? AdRetry.CurrentLine
-                : (_freezeOffer
-                    ? "No more moves, you're frozen!"
-                    : "Watch AD for an extra branch");
+            string head = GiftHeadline();
             // Inset past the screw bases so the gift headline never sits under a bulb.
             // The freeze sign has no bulbs, so its line uses that same inset on every side.
             float insetX = Mathf.Max(12f * s, plate.width * 0.08f);
@@ -23418,7 +23919,6 @@ namespace FlockFive
                 DrawIceCrystals(card, s, frostA);
             else
                 DrawGiftMarquee(plate, s, t, 1f, -1f, 0f, 10, 0.048f, false, 0.16f, 0f, card);
-            }
 
             if (_freezeOffer)
             {
@@ -23495,7 +23995,7 @@ namespace FlockFive
             if (!_freezeOffer) DrawGiftCloseX(xBtn, xHeld, s);
             if (_adHand)
             {
-                // b111: the unlock banner must not stay up while the card says "Ad not ready".
+                // b111: the unlock banner must not stay up while the card says "Ad not available".
                 // Same snapped TipPill as the garden tips. A leftover scale (pillar pivot,
                 // label rim) was baking a tighter corner on the 820 column.
                 if (!(AdRetry.Active && !AdRetry.Skipped))
@@ -23824,6 +24324,7 @@ namespace FlockFive
             float xSz = Mathf.Max(48f * s, 44f);
             closeX = new Rect(w - Mathf.Max(14f, w - safe.xMax + 8f) - xSz, TopHudBox(h, safe, 0f), xSz, xSz);
             CornerAnchor.Garden(w, h, safe, out _, out _, out _, out var restart, out _);
+            restart = CornerAnchor.CornerHit(restart, w, h, "Restart");
             if (restart.width > 2f && closeX.Overlaps(restart))
             {
                 float sz = Mathf.Max(36f, closeX.width);

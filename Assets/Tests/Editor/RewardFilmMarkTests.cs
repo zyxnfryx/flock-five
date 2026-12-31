@@ -50,6 +50,11 @@ namespace FlockFive.Editor
                 float aspect = full.Icon.width / Mathf.Max(1f, full.Icon.height);
                 bool inside = Contains(face, full.Icon) && Contains(face, full.Label) && Contains(face, snug.Icon);
                 bool ordered = full.Icon.xMax < full.Label.x - 1f && snug.Icon.xMax < snug.Label.x - 1f;
+                float fullGap = full.Label.x - full.Icon.xMax;
+                float snugGap = snug.Label.x - snug.Icon.xMax;
+                bool gapOpen = fullGap > 0f && snugGap > 0f
+                    && fullGap + 0.05f >= FlockFiveApp.FilmOfferGapMin
+                    && snugGap + 0.05f >= FlockFiveApp.FilmOfferGapMin;
                 float innerH = face.height * (1f - 2f * FlockFiveApp.PopupWordPadY);
                 bool oneLine = Mathf.Abs(full.Label.height - innerH) < 0.6f;
                 float fullMid = (full.Icon.xMin + full.Label.xMax) * 0.5f;
@@ -60,9 +65,10 @@ namespace FlockFive.Editor
                 bool wordRoom = full.Label.width >= 16f * 4.8f;
                 bool filmReads = full.Icon.height >= 34f;
                 Check(tag + " film",
-                    inside && ordered && oneLine && centered && sameFilm && wordRoom && filmReads
+                    inside && ordered && gapOpen && oneLine && centered && sameFilm && wordRoom && filmReads
                     && Mathf.Abs(aspect - FilmPlayMark.Aspect) < 0.02f,
                     "icon " + full.Icon.width.ToString("0.0") + "x" + full.Icon.height.ToString("0.0")
+                    + " gap " + fullGap.ToString("0.0")
                     + " label " + full.Label.width.ToString("0.0") + "x" + full.Label.height.ToString("0.0")
                     + " face " + face.width.ToString("0.0") + "x" + face.height.ToString("0.0"));
                 if (sw == 820) padFilm = full.Icon.height;
@@ -70,6 +76,33 @@ namespace FlockFive.Editor
             }
             Check("ipad-mark-larger-than-phone", padFilm > phoneFilm + 8f,
                 "820 " + padFilm.ToString("0.0") + " phone " + phoneFilm.ToString("0.0"));
+            Check("film-strip-slimmer-than-old-bake", FilmPlayMark.Aspect < 1.55f && FilmPlayMark.Aspect > 1.30f,
+                "aspect " + FilmPlayMark.Aspect.ToString("0.00"));
+
+            // Daily Bonus uses the same LayoutFilmOffer path on a wider plate.
+            // 360 is the smallest phone glass; 2X is the short daily word.
+            var dailyDevs = new[] { (360, 780), (402, 874), (412, 915), (820, 1180) };
+            foreach (var (sw, sh) in dailyDevs)
+            {
+                var face = DailyFace(sw, sh);
+                var full = FlockFiveApp.LayoutFilmOffer(face, 0f);
+                var snug = FlockFiveApp.LayoutFilmOffer(face, 48f);
+                string tag = "daily-" + sw + "x" + sh;
+                float gap = snug.Label.x - snug.Icon.xMax;
+                bool inside = Contains(face, full.Icon) && Contains(face, full.Label)
+                    && Contains(face, snug.Icon) && Contains(face, snug.Label);
+                bool ordered = snug.Icon.xMax < snug.Label.x && gap > 0f
+                    && gap + 0.05f >= FlockFiveApp.FilmOfferGapMin;
+                float mid = (snug.Icon.xMin + snug.Label.xMax) * 0.5f;
+                bool centered = Mathf.Abs(mid - face.center.x) < 0.6f;
+                bool filmReads = snug.Icon.height >= 34f;
+                bool slim = snug.Icon.width < snug.Icon.height * 1.55f;
+                Check(tag + " film",
+                    inside && ordered && centered && filmReads && slim,
+                    "icon " + snug.Icon.width.ToString("0.0") + "x" + snug.Icon.height.ToString("0.0")
+                    + " gap " + gap.ToString("0.0")
+                    + " face " + face.width.ToString("0.0") + "x" + face.height.ToString("0.0"));
+            }
 
             string root = Application.dataPath;
             string choice = File.ReadAllText(Path.Combine(root, "_Project/Scripts/App/FlockFiveApp.RewardChoice.cs"));
@@ -78,6 +111,7 @@ namespace FlockFive.Editor
             Check("watch-ad-line-gone", choice.IndexOf("WATCH AD") < 0 && choice.IndexOf("WatchAdWord") < 0, "");
             Check("reward-draws-coins-word", choice.Contains("DrawOfferChoice(lay, hasAd, press.PrimaryHeld, press.SecondaryHeld, a, s, RewardCollectWord, RewardCoinsDoubleWord)"), "");
             Check("reward-draws-film", choice.Contains("DrawFilmPlayMark(mark.Icon)"), "");
+            Check("shared-film-gap", choice.Contains("FilmOfferGapMin") && choice.Contains("FilmOfferGapFrac"), "");
             Check("daily-keeps-short-2x", daily.Contains("DrawOfferChoice(") && daily.IndexOf("RewardCoinsDoubleWord") < 0, "");
             Check("freeze-keeps-plain-play", app.Contains("DrawPlayAdIcon("), "");
             Check("no-ad-unavailable-copy", choice.IndexOf("Ad not available") < 0, "");
@@ -95,6 +129,23 @@ namespace FlockFive.Editor
             float s = Mathf.Max(screenH / 720f, 1f);
             float card = col * cardFrac;
             float w = Mathf.Min(card * 0.86f, col * 0.78f);
+            var btn = FlockFiveApp.OfferButtons(col * 0.5f, 0f, w, s, true).Primary;
+            float ix = btn.width * 0.05f;
+            float iy = btn.height * 0.14f;
+            return new Rect(btn.x + ix, btn.y + iy, Mathf.Max(4f, btn.width - 2f * ix), Mathf.Max(4f, btn.height - 2f * iy));
+        }
+
+        // Daily Bonus plate: StandardPopupWidth math, then OfferButtons at 86% of the card.
+        static Rect DailyFace(int screenW, int screenH)
+        {
+            bool pillar = (float)screenW / screenH > DeviceFit.PhoneAspect + 0.03f;
+            float col = pillar ? Mathf.Round(screenH * DeviceFit.PhoneAspect) : screenW;
+            float s = Mathf.Max(screenH / 720f, 1f);
+            float inset = Mathf.Max(12f * s, 8f);
+            float span = col - inset * 2f;
+            float card = Mathf.Min(span, Mathf.Min(col * 0.88f, 600f * s));
+            if (card < 240f) card = Mathf.Min(240f, span);
+            float w = card * 0.86f;
             var btn = FlockFiveApp.OfferButtons(col * 0.5f, 0f, w, s, true).Primary;
             float ix = btn.width * 0.05f;
             float iy = btn.height * 0.14f;

@@ -19,6 +19,9 @@ namespace FlockFive
         // Honored only with skipOnboarding=1, and it acts only once forceClear
         // has already waited out the wipe and any ostrich entrance.
         public const string ForceRewardsKey = "forceRewards";
+        // DEV-ONLY. Inspect-only. ?forceAdFail=1 with ?forceRewards=1 shows 2X
+        // and then takes the real no-fill path. Release builds never read this.
+        public const string ForceAdFailKey = "forceAdFail";
         // WebGL Development inspect hook only. Not a shipping-path change.
         // ?forceMaxxed=1 draws the open album card as MAXXED so Inspector can
         // see "Tap outside to put back". It does not write the album.
@@ -30,6 +33,10 @@ namespace FlockFive
         // DEV-ONLY. Inspect-only. Not a shipping-path proof.
         // ?forceDaily=1 opens the streak reminder (Yes please / Not now) after the skip loads.
         public const string ForceDailyKey = "forceDaily";
+        // DEV-ONLY. Inspect-only. Not a shipping-path proof.
+        // ?forceWelcome=1 forgets the $1,000 welcome bonus once at boot and offers it through
+        // the real OfferWelcome path, so the Welcome card can be checked from a fresh state.
+        public const string ForceWelcomeKey = "forceWelcome";
         // DEV-ONLY. Inspect-only. ?forcePoker=draw deals one hand and leaves the hold tip up.
         // ?forcePoker=bet leaves the table idle so the bet tip is the plate.
         public const string ForcePokerKey = "forcePoker";
@@ -96,6 +103,9 @@ namespace FlockFive
             // (Begin, displayed, rewarded, flush) because WebGL has no LevelPlay
             // fill. That stub is not a shipping no-fill change.
             public bool ForceRewards;
+            // True with skipOnboarding=1 when the page asked for a no-fill 2X:
+            // ?forceRewards=nofill, or ?forceRewards=1&forceAdFail=1.
+            public bool ForceRewardsNofill;
             // DEV-ONLY. Inspect-only. True only with skipOnboarding=1.
             public bool ForceRestart;
             // DEV-ONLY. Inspect-only. True only with skipOnboarding=1.
@@ -170,6 +180,33 @@ namespace FlockFive
             return QueryInt(url, ForceRewardsKey) == 1;
         }
 
+        // DEV-ONLY. Inspect-only. ?forceRewards=nofill shows 2X, then the tap
+        // takes the real cannot-play path. Release builds never call this.
+        public static bool ForceRewardsNofillFromUrl(string url)
+        {
+            return QueryIs(url, ForceRewardsKey, "nofill");
+        }
+
+        // DEV-ONLY. Inspect-only. ?forceAdFail=1. Combined with forceRewards=1
+        // this is the same no-fill inspect as ?forceRewards=nofill.
+        public static bool ForceAdFailFromUrl(string url)
+        {
+            return QueryInt(url, ForceAdFailKey) == 1;
+        }
+
+        // Offer 2X for either the earned stub (?forceRewards=1) or the no-fill
+        // inspect (?forceRewards=nofill).
+        public static bool ForceRewardsOfferFromUrl(string url)
+        {
+            return ForceRewardsFromUrl(url) || ForceRewardsNofillFromUrl(url);
+        }
+
+        public static bool ForceRewardsNofillPlan(string url)
+        {
+            if (ForceRewardsNofillFromUrl(url)) return true;
+            return ForceRewardsFromUrl(url) && ForceAdFailFromUrl(url);
+        }
+
         // WebGL Development inspect hook only. Not a shipping-path change.
         // True only for ?forceMaxxed=1. Any other value is not a request.
         // The draw site is compiled only for WebGL development builds. This
@@ -197,6 +234,11 @@ namespace FlockFive
         public static bool ForceDailyFromUrl(string url)
         {
             return QueryInt(url, ForceDailyKey) == 1;
+        }
+
+        public static bool ForceWelcomeFromUrl(string url)
+        {
+            return QueryInt(url, ForceWelcomeKey) == 1;
         }
 
         // DEV-ONLY. Inspect-only. Not a shipping-path proof.
@@ -363,7 +405,8 @@ namespace FlockFive
                 ForceNap = skip && ForceNapFromUrl(url),
                 OpenPoker = skip && OpenPokerFromUrl(url),
                 ForceClear = skip && ForceClearFromUrl(url),
-                ForceRewards = skip && ForceRewardsFromUrl(url),
+                ForceRewards = skip && ForceRewardsOfferFromUrl(url),
+                ForceRewardsNofill = skip && ForceRewardsNofillPlan(url),
                 ForceRestart = skip && ForceRestartFromUrl(url),
                 PastBadger = skip && PastBadgerFromUrl(url),
                 ForceDaily = skip && ForceDailyFromUrl(url),

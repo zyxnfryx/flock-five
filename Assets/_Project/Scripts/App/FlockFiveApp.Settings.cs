@@ -733,6 +733,40 @@ namespace FlockFive
         bool _devLevelSkipDone;
         bool _devOnboardingStamped;
         bool _devForceRewards;
+        bool _devForceRewardsNofill;
+        // 0 = not read yet, 1 = armed (still offering), 2 = done or not asked for.
+        int _devForceWelcome;
+
+        // DEV-ONLY. Inspect-only. Not a shipping-path proof. Compiled only for WebGL
+        // development builds, like MaybeDevLevelSkip. ?forceWelcome=1 clears the welcome
+        // bonus prefs once after the first frame, then keeps offering the bonus through the
+        // real OfferWelcome until its own gates let the card queue. Dismissal is unchanged.
+        void MaybeDevForceWelcome()
+        {
+            if (_devForceWelcome == 2) return;
+            if (StartupInputHeld || !AdConsent.FirstFrameReady) return;
+            if (_devForceWelcome == 0)
+            {
+                string url = Application.absoluteURL;
+                if (string.IsNullOrEmpty(url) || !DevLevelSkip.ForceWelcomeFromUrl(url))
+                {
+                    _devForceWelcome = 2;
+                    return;
+                }
+                PlayerPrefs.DeleteKey(WelcomeBonusKey);
+                PlayerPrefs.SetInt(WelcomePendingKey, 1);
+                PlayerPrefs.Save();
+                _devForceWelcome = 1;
+                Debug.Log("FF_DEV_FORCE welcome=armed");
+            }
+            if (_welcomeOpen || _welcomeQueued || PlayerPrefs.GetInt(WelcomeBonusKey, 0) != 0)
+            {
+                _devForceWelcome = 2;
+                Debug.Log("FF_DEV_FORCE welcome=1");
+                return;
+            }
+            OfferWelcome();
+        }
 
         // WebGL Development inspect hook only. Not a shipping-path change.
         // Compiled only for WebGL development builds. Device, iOS, Android,
@@ -868,7 +902,8 @@ namespace FlockFive
                     + " forceNap=" + (plan.ForceNap ? 1 : 0)
                     + " openPoker=" + (plan.OpenPoker ? 1 : 0)
                     + " forceClear=" + (plan.ForceClear ? 1 : 0)
-                    + " forceRewards=" + (plan.ForceRewards ? 1 : 0));
+                    + " forceRewards=" + (plan.ForceRewards ? 1 : 0)
+                    + " forceRewardsNofill=" + (plan.ForceRewardsNofill ? 1 : 0));
             DevLevelSkip.PastBadgerArmed = plan.PastBadger;
             DevLevelSkip.KeepTipsArmed = plan.KeepTips;
             DevLevelSkip.ForceDailyArmed = plan.ForceDaily;
@@ -947,6 +982,7 @@ namespace FlockFive
             if (plan.ForceClear)
             {
                 _devForceRewards = plan.ForceRewards;
+                _devForceRewardsNofill = plan.ForceRewardsNofill;
                 StartCoroutine(DevForceStageClear());
             }
         }
@@ -1286,7 +1322,11 @@ namespace FlockFive
         // and flockfive.noads is not written.
         void ArmDevInspectRewards()
         {
-            Ads.ArmInspectRewardOffer();
+            // ?forceRewards=nofill (or forceRewards=1&forceAdFail=1) still shows
+            // 2X, then the tap takes the real no-fill path. The earned stub stays
+            // on ?forceRewards=1 alone.
+            if (_devForceRewardsNofill) Ads.ArmInspectRewardOfferNoFill();
+            else Ads.ArmInspectRewardOffer();
             var visit = Hive.TakeVisitor();
             _levelBees.Add(visit);
             NoteHiveCue(visit);
@@ -1295,7 +1335,8 @@ namespace FlockFive
             _upgradeTutorDone = false;
             _upgradeTutorKnown = false;
             PlayerPrefs.Save();
-            Debug.Log("FF_DEV_FORCE rewards=1 adReady=" + (Ads.RewardedReady ? 1 : 0)
+            Debug.Log("FF_DEV_FORCE rewards=1 nofill=" + (_devForceRewardsNofill ? 1 : 0)
+                + " adReady=" + (Ads.RewardedReady ? 1 : 0)
                 + " clears=" + Ads.SessionClears
                 + " card=" + visit.Slot
                 + " upgrade=" + (Hive.UpgradesUnlocked ? 1 : 0)

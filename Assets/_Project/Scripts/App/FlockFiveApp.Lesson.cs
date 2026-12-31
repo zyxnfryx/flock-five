@@ -116,6 +116,7 @@ namespace FlockFive
                 CaptionLayout.AlbumHoneyBlock,
                 "Tap the hive to see your bee collection.",
                 "You earned coins!\nTap poker to bet them.",
+                PokerUnlock.UnlockLine,
                 "Tap Daily\nfor a bonus!",
                 "Tap to claim!",
                 CaptionLayout.LeafLine,

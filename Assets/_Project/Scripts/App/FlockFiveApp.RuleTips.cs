@@ -80,6 +80,10 @@ namespace FlockFive
             if (_holdRuleForLesson && _coach) return false;
             RuleTrackFeeders();
             if (_pestCue != 0 || _collecting || _busy || !PestStageFree()) return false;
+            // b125 (Inspector round 2): the level-start crowns tip opened under the LEVEL
+            // rainbow wipe, showed through it for half a second, vanished under the full
+            // cover and came back. It now waits until the wipe has left the stage.
+            if (PressRainbow.StageHeld()) return false;
             var seen = new RuleTips.Seen
             {
                 Kit = RuleSeen(RuleTip.Kit),
@@ -177,6 +181,17 @@ namespace FlockFive
             if (Ads.IsShowing) return;
             if (Pressed(out var screen))
                 TakeRuleTipPress(screen);
+        }
+
+        // b125 (Inspector round 2, 820 Level 1: no crowns tip after Nice!): the tip's fade-in
+        // only ran in the paused tick, and the tutorial heal releases a rule tip's pause a
+        // frame or two after it opens. A tip that follows a dismissed one starts at fade 0, so
+        // on a slow frame the crowns plate stayed invisible until its hold ran out. The plate
+        // now fades in on the unpaused garden tick too (the paused tick already does).
+        void RuleTipFadeTick()
+        {
+            if (_ruleTip == RuleTip.None) return;
+            _coachFade = Mathf.Min(1f, _coachFade + AdPause.UnscaledDelta / TipPill.FadeIn);
         }
 
         // Unscaled wall time. AdPause.UnscaledDelta is 0 during an ad, and the old

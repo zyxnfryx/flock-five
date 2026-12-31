@@ -85,6 +85,27 @@ namespace FlockFive.Editor
             }
         }
 
+        // Fast Mac gate for the coin row: its own suite plus the two that read the coin rects.
+        public static void RunCoinBankOnly()
+        {
+            _suiteFail = 0;
+            _suiteThrew = 0;
+            Application.logMessageReceived += CountSuiteLog;
+            try
+            {
+                using (TestPrefsSandbox.Begin())
+                {
+                    Suite("coin-bank", CoinBankTests.Run);
+                    Suite("build123-drive", Build123DriveTests.Run);
+                    Suite("tip-pill", TipPillTests.Run);
+                }
+            }
+            finally
+            {
+                FinishEditorSuites(false);
+            }
+        }
+
         static string SuiteArg()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -107,6 +128,9 @@ namespace FlockFive.Editor
             Suite("glove-snug", GloveSnugTests.Run);
             Suite("rule-tips", RuleTipTests.Run);
             Suite("reward-choice-input", RewardChoiceInputTests.Run);
+            Suite("build89-adretry", Build89AdRetryTests.Run);
+            Suite("build91", Build91Tests.Run);
+            Suite("build111", Build111Tests.Run);
             Suite("ad-clock-skew", AdClockSkewTests.Run);
             Suite("poker-bet", PokerBetTests.Run);
             Suite("money-compact", MoneyCompactTests.Run);
@@ -142,6 +166,7 @@ namespace FlockFive.Editor
             Suite("build83c3", Build83TestsC3.Run);
             Suite("reward-film-mark", RewardFilmMarkTests.Run);
             Suite("home-rail-priority", HomeRailPriorityTests.Run);
+            Suite("poker-unlock", PokerUnlockTests.Run);
             Suite("home-polish", HomePolishTests.Run);
             Suite("inspector-262", Inspector262Tests.Run);
             Suite("build124", Build124Tests.Run);
@@ -203,10 +228,20 @@ namespace FlockFive.Editor
             Suite("build131-reset", Build131ResetTests.Run);
             Suite("build123-drive", Build123DriveTests.Run);
             Suite("tip-pill", TipPillTests.Run);
+            Suite("coin-bank", CoinBankTests.Run);
+            Suite("native-tips", NativeTipTests.Run);
+            Suite("poker-deal-glove", PokerDealGloveTests.Run);
+            Suite("home-glove-bird", HomeGloveBirdTests.Run);
+            Suite("live124-glove-aim", Live124GloveAimTests.Run);
+            Suite("l1-tip-glove", L1TipGloveTests.Run);
+            Suite("b126-tooltip-nits", B126TooltipNitsTests.Run);
+            Suite("inspector-r2", InspectorRound2Tests.Run);
+            Suite("poker-hold-tip", PokerHoldTipTests.Run);
             Suite("restart-hive-inset", RestartHiveInsetTests.Run);
             Suite("usa-plane-day", UsaPlaneDayTests.Run);
             Suite("build119-fives", Build119FivesBoardTests.Run);
             Suite("build119-playtest", Build119PlaytestTests.Run);
+            Suite("gardens-51-75", Gardens51To75Tests.Run);
         }
 
         // Badger editor suites for this branch. Skips the ostrich suites in RunEditorTests.

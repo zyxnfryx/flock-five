@@ -157,7 +157,11 @@ namespace FlockFive
             PlayerPrefs.Save();
         }
 
-        public static int AwardClear()
+        // Editor reward previews must not advance the player's garden.
+        public static int AwardClear() => AwardClear(false);
+        internal static void SaveGardenClear() => AwardClear(true);
+
+        static int AwardClear(bool advance)
         {
             TickLogin();
             Streak = StreakTier.Next(Streak);
@@ -173,7 +177,8 @@ namespace FlockFive
             PrefGuard.SetInt(PrefOwed, pay);
             PrefGuard.SetInt(PrefStreak, Streak);
             PlayerPrefs.SetInt(PrefStage, 0);
-            PlayerPrefs.Save();
+            if (advance) LevelData.StageNextGarden();
+            SaveProgress();
             return pay;
         }
 
@@ -186,7 +191,7 @@ namespace FlockFive
             Pending = Owed;
             LastWin = Owed;
             PrefGuard.SetInt(PrefOwed, Owed);
-            PlayerPrefs.Save();
+            SaveProgress();
             return true;
         }
 
@@ -200,7 +205,7 @@ namespace FlockFive
             Coins += pay;
             PrefGuard.SetInt(PrefCoins, Coins);
             PrefGuard.SetInt(PrefOwed, 0);
-            PlayerPrefs.Save();
+            SaveProgress();
             return true;
         }
 
@@ -236,7 +241,7 @@ namespace FlockFive
             if (Coins < amount) return false;
             Coins -= amount;
             PrefGuard.SetInt(PrefCoins, Coins);
-            PlayerPrefs.Save();
+            SaveProgress();
             return true;
         }
 
@@ -273,7 +278,21 @@ namespace FlockFive
             if (amount <= 0) return;
             Coins += amount;
             PrefGuard.SetInt(PrefCoins, Coins);
+            SaveProgress();
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void JS_FileSystem_Sync();
+#endif
+
+        static void SaveProgress()
+        {
             PlayerPrefs.Save();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Unity's IDBFS queue batches same-frame writes and serializes in-flight syncs.
+            JS_FileSystem_Sync();
+#endif
         }
 
         // Editor tests restore the coin pref, then pull that value back into the static.

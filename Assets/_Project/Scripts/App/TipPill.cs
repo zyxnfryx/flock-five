@@ -77,6 +77,61 @@ namespace FlockFive
         // Phones (the 360, 402, and 412 windows). The 820 column is wider than this.
         public static bool PhoneField(float fieldW) => fieldW > 0f && fieldW < 520f;
 
+        // Phone class for a field of either kind: point-sized (402x874) or native
+        // pixels (1206x2622). The class thresholds above are in points.
+        public static bool PhoneField(float fieldW, float fieldH)
+        {
+            int k = PointScale(fieldW, fieldH);
+            return PhoneField(fieldW / k);
+        }
+
+        // Live build 124 on iPhone (Brandon, 2026-12-03): the game lays out in native
+        // pixels, so a 1206x2622 phone failed PhoneField (< 520) and every tip fell to
+        // the generic plate seated for wide fields. The class tables here, the phone
+        // band, and the tip tests are in points (402x874, 360x780, 412x915, 820x1180).
+        // PointScale is the whole number of field pixels per point: 1 for a field that
+        // is already in points, 3 for 1206x2622 / 1179x2556 / 1080x2400, 2 for a
+        // 2360-tall iPad pillar. Tips lay out at field / k and scale back up by k.
+        public static int PointScale(float fieldW, float fieldH)
+        {
+            if (fieldW < 2f || fieldH < 2f) return 1;
+            bool tablet = LiveTablet(fieldW, fieldH, out bool known);
+            if (!known) tablet = fieldW / fieldH > 0.54f;
+            // Phones: about 400 points wide. Tablets: the 1180 tall class.
+            float k = tablet ? fieldH / 1180f : fieldW / 400f;
+            int n = Mathf.RoundToInt(k);
+            return n < 2 ? 1 : n;
+        }
+
+        // The live field knows whether it is the iPad pillar. A 750x1334 iPhone SE and
+        // a pillar have the same shape, so shape alone is the fallback for other fields.
+        static bool LiveTablet(float fieldW, float fieldH, out bool known)
+        {
+            known = false;
+            if (!Application.isPlaying) return false;
+            if (Mathf.Abs(fieldW - PhoneArea.W) > 0.5f || Mathf.Abs(fieldH - PhoneArea.H) > 0.5f) return false;
+            known = true;
+            return PhoneArea.Pillar;
+        }
+
+        // Points <-> field pixels. Integer k keeps snapped rects on whole pixels.
+        public static Rect ToPoints(Rect r, int k)
+        {
+            if (k <= 1) return r;
+            float d = k;
+            return new Rect(r.x / d, r.y / d, r.width / d, r.height / d);
+        }
+
+        public static Rect FromPoints(Rect r, int k)
+        {
+            if (k <= 1) return r;
+            return new Rect(r.x * k, r.y * k, r.width * k, r.height * k);
+        }
+
+        // Set while a tip lays out in points, so the few inputs that read the live
+        // device (Screen.dpi in the corner tap floor) answer in points too.
+        public static int Evaluating = 1;
+
         // Full-width phone band. Side inset is inside 12–16. The text pad is the
         // inner margin, so the text box is the band minus that pad on each side.
         public const float PhoneSideInset = 14f;

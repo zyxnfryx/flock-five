@@ -179,7 +179,8 @@ namespace FlockFive
             if (size > gutter) size = gutter;
             float clear = right - feeder;
             if (clear < 0f) clear = 0f;
-            float tap = Mathf.Max(MinTapPx(0f), MinTapPx(Screen.dpi));
+            // A tip laying out in points (TipPill.Evaluating > 1) reads the dpi in points too.
+            float tap = Mathf.Max(MinTapPx(0f), MinTapPx(Screen.dpi / Mathf.Max(1, TipPill.Evaluating)));
             if (size < tap) size = tap < clear ? tap : clear;
             if (size > vert) size = vert;
             if (size < 0f) size = 0f;
@@ -190,19 +191,76 @@ namespace FlockFive
         public const float RestartArtW = 751f;
         public const float RestartArtH = 685f;
 
-        // Word on the plate. Same clamp as the 28b6afaf Home label.
+        // Kept for the 28b6afaf comparison helpers (HomeIconAt28) and older tests.
         public static int HomeWordPx(float buttonSide)
         {
-            // One pixel under the 0.30 plate fraction so "Home" does not touch the rim.
             int px = Mathf.Clamp(Mathf.RoundToInt(buttonSide * 0.30f), 13, 28);
             if (px > 12) px -= 1;
             return px;
         }
 
-        // Word on the swirl. Same formula as the 28b6afaf Restart label.
-        public static int RestartWordPx(float uiScale)
+        // Bold "Restart" runs about 3.45 em (R .72, e/s/a .56, r .39, t .33).
+        public const float RestartWordEm = 3.45f;
+        public const float HomeWordEm = 2.20f;
+
+        // Caption under the tile. 15 pt, then the same point scale as the phone seat.
+        public const float CornerLabelPt = 15f;
+        public const float HomeGlyphFrac = 0.82f;
+        public const float RestartGlyphFrac = 0.82f;
+
+        public static int CornerLabelFontPx(float screenH)
         {
-            return Mathf.Max(8, Mathf.RoundToInt(9f * Mathf.Min(uiScale, 1.15f)));
+            float pt = screenH / 852f;
+            if (pt < 1f) pt = 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(CornerLabelPt * pt));
+        }
+
+        // Kept for Build123DriveTests restart-word-ring-scales (11->1, 27->2).
+        public static int RestartWordPx(float buttonSide)
+        {
+            int px = HomeWordPx(buttonSide);
+            int wide = Mathf.FloorToInt((buttonSide * 0.94f - 2f) / RestartWordEm);
+            if (px > wide) px = wide;
+            return Mathf.Max(8, px);
+        }
+
+        // Outline ring for the corner words. One pixel at point sizes, thicker on native pixels.
+        public static int RestartWordRing(int px) => Mathf.Max(1, Mathf.RoundToInt(px * 0.07f));
+
+        public static float CornerLabelHeight(int fontPx) => fontPx * 1.35f + 4f;
+
+        public static float CornerLabelInk(string word, int fontPx)
+        {
+            if (string.IsNullOrEmpty(word) || fontPx < 1) return 0f;
+            if (word == "Restart") return fontPx * RestartWordEm;
+            if (word == "Home") return fontPx * HomeWordEm;
+            return fontPx * 0.62f * word.Length;
+        }
+
+        // Under the tile, centered on it, then pulled inside the screen.
+        public static Rect CornerLabelRect(Rect button, string word, float screenW, float screenH)
+        {
+            int font = CornerLabelFontPx(screenH);
+            float ink = CornerLabelInk(word, font);
+            float labH = CornerLabelHeight(font);
+            float gap = Mathf.Max(3f, font * 0.18f);
+            float y = button.yMax + gap;
+            float x = button.center.x - ink * 0.5f;
+            if (x < 1f) x = 1f;
+            if (screenW > 2f && x + ink > screenW - 1f) x = Mathf.Max(1f, screenW - 1f - ink);
+            return new Rect(x, y, ink, labH);
+        }
+
+        // Plate plus the caption under it, so a tap on the word still hits the button.
+        public static Rect CornerHit(Rect button, float screenW, float screenH, string word)
+        {
+            if (button.width < 2f) return button;
+            var cap = CornerLabelRect(button, word, screenW, screenH);
+            float x0 = Mathf.Min(button.xMin, cap.xMin);
+            float y0 = Mathf.Min(button.yMin, cap.yMin);
+            float x1 = Mathf.Max(button.xMax, cap.xMax);
+            float y1 = Mathf.Max(button.yMax, cap.yMax);
+            return Rect.MinMaxRect(x0, y0, x1, y1);
         }
 
         static Rect SpriteBox(Rect button, float texW, float texH, float scale)
@@ -220,12 +278,23 @@ namespace FlockFive
             return SpriteBox(button, RestartArtW, RestartArtH, scale);
         }
 
-        // Cover the seat, then a little more, so the swirl is larger than that fit.
+        // Padded fit-inside so the full swirl, arrowhead included, sits on the gold tile.
+        // The old cover * 1.08 draw overflowed the seat and was clipped by GUI.BeginGroup.
         public static Rect RestartIcon(Rect button)
         {
             if (button.width < 2f) return button;
-            float scale = Mathf.Max(button.width / RestartArtW, button.height / RestartArtH) * 1.08f;
+            float inner = Mathf.Min(button.width, button.height) * RestartGlyphFrac;
+            float scale = Mathf.Min(inner / RestartArtW, inner / RestartArtH);
             return SpriteBox(button, RestartArtW, RestartArtH, scale);
+        }
+
+        public static bool IconFitsSeat(Rect icon, Rect button, float slop = 0.05f)
+        {
+            if (icon.width < 2f || icon.height < 2f || button.width < 2f) return false;
+            return icon.xMin >= button.xMin - slop
+                && icon.yMin >= button.yMin - slop
+                && icon.xMax <= button.xMax + slop
+                && icon.yMax <= button.yMax + slop;
         }
 
         // 28b6afaf had no house. The only mark on the plate was the word.
@@ -235,39 +304,26 @@ namespace FlockFive
             return new Rect(button.center.x - side * 0.5f, button.center.y - side * 0.5f, side, side);
         }
 
-        // House above the word. The word starts centered, as before. A house that
-        // fills the plate covers that center, so the word steps to the bottom of
-        // the plate and the house takes the room above it.
-        public static void HomeMark(Rect button, out Rect icon, out Rect word)
+        // House fills the gold tile. The word sits under the tile, not on it.
+        public static void HomeMark(Rect button, float screenW, float screenH, out Rect icon, out Rect word)
         {
-            int px = HomeWordPx(button.height);
-            float inset = 2f;
-            var centered = new Rect(button.x, button.center.y - px * 0.5f, button.width, px);
-            float side = Mathf.Min(button.width, button.height) * 0.86f;
-            var big = new Rect(button.center.x - side * 0.5f, button.y + inset, side, side);
-            if (big.yMax > button.yMax - inset) big.y = button.yMax - inset - side;
-            if (!big.Overlaps(centered) && big.width > HomeIconAt28(button).width)
+            word = CornerLabelRect(button, "Home", screenW, screenH);
+            if (button.width < 2f)
             {
-                icon = big;
-                word = centered;
+                icon = button;
                 return;
             }
-            word = new Rect(button.x, button.yMax - px - inset, button.width, px);
-            float avail = word.yMin - inset - (button.y + inset);
-            if (avail < 4f) avail = 4f;
-            float fit = Mathf.Min(side, avail);
-            icon = new Rect(button.center.x - fit * 0.5f, button.y + inset, fit, fit);
+            float side = Mathf.Min(button.width, button.height) * HomeGlyphFrac;
+            icon = new Rect(button.center.x - side * 0.5f, button.center.y - side * 0.5f, side, side);
         }
 
-        // Lower edge of the seat. Same LowerCenter anchor as the 28b6afaf label.
-        // The larger swirl is painted first, so this word stays readable on it.
-        public static Rect RestartWordRect(Rect button, float uiScale)
+        public static Rect RestartWordRect(Rect button, float screenW, float screenH)
         {
-            int px = RestartWordPx(uiScale);
-            return new Rect(button.x, button.yMax - px, button.width, px);
+            return CornerLabelRect(button, "Restart", screenW, screenH);
         }
 
-        // How far (world Y) to lower feeders and the top branches so they clear the corner buttons.
+        // How far (world Y) to lower feeders and the top branches so they clear the corner
+        // buttons and the caption under Restart (the longer word).
         public static void ContentDrop(float w, float h, float safeTopNorm, out float feederDrop, out float branchDrop)
         {
             feederDrop = 0f;
@@ -278,7 +334,9 @@ namespace FlockFive
             float safeTop = safeTopNorm * h;
             var safe = new Rect(0f, 0f, w, Mathf.Max(2f, h - safeTop));
             Garden(w, h, safe, out _, out _, out _, out var restart, out _);
-            float world = GuiYToWorld(w, h, restart.yMax + 8f);
+            var caption = CornerLabelRect(restart, "Restart", w, h);
+            float clearY = Mathf.Max(restart.yMax + 8f, caption.yMax + 6f);
+            float world = GuiYToWorld(w, h, clearY);
             float tall = TallFor(w, h);
             float crown = WorldBuilder.FeederYNatural(tall, safeTopNorm) + WorldBuilder.FeederCrown;
             if (crown > world) feederDrop = crown - world;

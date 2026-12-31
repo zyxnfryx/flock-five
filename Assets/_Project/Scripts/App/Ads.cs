@@ -301,6 +301,48 @@ namespace FlockFive
             }
             PlayerPrefs.Save();
         }
+
+        // DEV-ONLY. Inspect-only. Shows 2X as offerable, then leaves the stub
+        // off so a tap takes the real no-fill / cannot-play path. Release
+        // builds never compile this.
+        public static void ArmInspectRewardOfferNoFill()
+        {
+            InspectRewardStubArmed = false;
+            SetReadyOverride(1);
+            if (SessionClears < InterstitialGraceClears)
+            {
+                SessionClears = InterstitialGraceClears;
+                PlayerPrefs.SetInt(PrefClears, SessionClears);
+            }
+            if (Cooling(AdClock, _lastAnyAd))
+            {
+                _lastAnyAd = 0;
+                PlayerPrefs.DeleteKey(PrefLastAd);
+            }
+            PlayerPrefs.Save();
+        }
+#endif
+
+#if (DEVELOPMENT_BUILD || UNITY_EDITOR) && !(UNITY_WEBGL && DEVELOPMENT_BUILD)
+        // Editor / non-WebGL development: same no-fill arm, still inspect-only.
+        public static bool InspectRewardStubArmed { get; private set; }
+
+        public static void ArmInspectRewardOfferNoFill()
+        {
+            InspectRewardStubArmed = false;
+            SetReadyOverride(1);
+            if (SessionClears < InterstitialGraceClears)
+            {
+                SessionClears = InterstitialGraceClears;
+                PlayerPrefs.SetInt(PrefClears, SessionClears);
+            }
+            if (Cooling(AdClock, _lastAnyAd))
+            {
+                _lastAnyAd = 0;
+                PlayerPrefs.DeleteKey(PrefLastAd);
+            }
+            PlayerPrefs.Save();
+        }
 #endif
 
         // Drops a displayed-interstitial bit left by another suite. Does not touch VIP.

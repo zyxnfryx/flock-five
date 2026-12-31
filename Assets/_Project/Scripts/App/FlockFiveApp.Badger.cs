@@ -244,6 +244,8 @@ namespace FlockFive
             int flag = _bgFlagDisplay > 0 ? _bgFlagDisplay : BadgerSave.Pending;
             var plan = BadgerPay.Plan(result, flag);
             BadgerPay.Apply(plan);
+            // The first win unlocks Bird Poker. ArmPokerIntro shows the unlock line, then the nudge.
+            if (plan.Won && PokerUnlock.GrantOnBadgerWin()) ArmPokerIntro();
             _home = HomeFace.Splash;
             _bgFight = null;
             _bgLoadout = null;

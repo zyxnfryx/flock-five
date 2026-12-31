@@ -170,7 +170,11 @@ namespace FlockFive.Editor
             string fb = File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.FivesBoard.cs");
             Check("no ★ FIVES chip left (Option A)", !fb.Contains("★ FIVES") && !fb.Contains("PokerFivesChipBox"), "");
             string appRow = File.ReadAllText("Assets/_Project/Scripts/App/FlockFiveApp.cs");
-            Check("card row clears the trophy icon", appRow.Contains("float clearTab = PokerFivesIconBox(payTab, s).yMax + 8f * s;"), "");
+            // b125 (changed): the row math moved into static PokerTableRowY(w, h, safe, ...), which
+            // passes the field width (DrawPokerPage calls it with PhoneArea.W). Same clearance.
+            Check("card row clears the trophy icon", appRow.Contains("float clearTab = PokerFivesIconBox(payTab, s).yMax + 8f * s;")
+                || (appRow.Contains("float clearTab = PokerFivesIconBox(payTab, s, w).yMax + 8f * s;")
+                    && appRow.Contains("float rowY = PokerTableRowY(PhoneArea.W, PhoneArea.H, safe, s, below, payTab, cardH);")), "");
             var sizes = new[] { new Vector2(402f, 874f), new Vector2(820f, 1180f), new Vector2(360f, 780f) };
             bool fits = true; string fd = "";
             foreach (var z in sizes)
