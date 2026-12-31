@@ -169,17 +169,25 @@ namespace FlockFive
         public const string OstrichLine =
             "Ostrich on a feeder!\nMatch three sets.";
 
-        // b113 (Brandon): exact copy, no emoji (the game font does not draw one). The "!" ends the headline, so
-        // HeadlineGap puts the shared visible gap between the two sentences at paint time. Two rows at most.
+        // b113 (Brandon): exact copy, no emoji (the game font does not draw one). The authored newline
+        // ends the headline, so HeadlineGap puts the shared visible gap between the two sentences at
+        // paint time. Two rows at most. The first "!" sits inside the headline ("Look out!").
         public const string FireLine =
-            "Lightning burned it!\nWatch for bad weather.";
+            "Look out! Lightning!\nStorms burn branches.";
 
         // Side padding: the fire column is never wider than this share of the screen (8% each side), so the text
         // is not flush with the edges. A long row shrinks the font (down to 60%) or wraps, it never widens past this.
         public const float FireInsetFrac = 0.84f;
 
         public static bool IsFireLine(string text) =>
-            text == FireLine || (text != null && text == HeadlineGap(FireLine));
+            text == FireLine || (text != null && text == FireLineGapped());
+
+        static string FireLineGapped()
+        {
+            int nl = FireLine.IndexOf('\n');
+            if (nl < 0) return FireLine;
+            return FireLine.Substring(0, nl) + "\n\n" + FireLine.Substring(nl + 1);
+        }
 
         public const string BeePestLine =
             "Bees on a branch!\nRemove birds to clear.";
@@ -493,6 +501,14 @@ namespace FlockFive
         public static string HeadlineGap(string text)
         {
             if (string.IsNullOrEmpty(text)) return text ?? "";
+            // The fire headline carries an inner "!". Split on the authored newline so the
+            // gap sits between the two lesson sentences, not after "Look out!".
+            if (text == FireLine || text == FireLineGapped())
+            {
+                if (text.IndexOf("\n\n", System.StringComparison.Ordinal) >= 0) return text;
+                int nl = text.IndexOf('\n');
+                if (nl > 0) return text.Substring(0, nl) + "\n\n" + text.Substring(nl + 1);
+            }
             int split = FirstSentenceEnd(text);
             if (split < 0) return text;
             int body = split + 1;
