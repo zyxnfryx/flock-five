@@ -7409,6 +7409,7 @@ namespace FlockFive
                     if (_garden.Feeders[i] != null) _garden.Feeders[i].SnapHome();
             }
             SyncAll(true);
+            ReapplyBurnMarks();
             // The refreshed board is now seated on its perches. Keep its birds, bees,
             // leaves and feeders unseen until SnapBirdsHome has moved them offscreen,
             // so the new board never flashes before the fly-in.
@@ -7420,6 +7421,7 @@ namespace FlockFive
             var fit = GardenFit.Tween(_garden, _board, true);
             while (gen == _motionGen && fit.MoveNext()) yield return fit.Current;
             if (gen != _motionGen) yield break;
+            ReapplyBurnMarks();
             yield return SnapBirdsHome();
             if (gen != _motionGen) yield break;
             VeilBoard(false);

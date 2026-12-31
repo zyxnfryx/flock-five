@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 
 namespace FlockFive.Editor
@@ -35,6 +36,8 @@ namespace FlockFive.Editor
                 Lesson(Check);
                 Caption(Check);
                 Wiring(Check);
+                TimeStop(Check);
+                FireBird(Check);
                 DevSkip(Check);
             }
             catch (System.Exception ex)
@@ -200,13 +203,13 @@ namespace FlockFive.Editor
         {
             string line = CaptionLayout.FireLine;
             Check("copy-is-exact-text",
-                line == "Lightning burned it!\nWatch for bad weather."
+                line == "Look out! Lightning!\nStorms burn branches."
                 && line.IndexOf('\uD83D') < 0 && line.IndexOf('\uD83D') < 0,
                 "[" + line.Replace("\n", " / ") + "]");
             int rows = line.Split('\n').Length;
             Check("copy-two-lines-max", rows == 2 && rows <= CaptionLayout.BannerMaxLines, "rows=" + rows);
             string gapped = CaptionLayout.HeadlineGap(line);
-            Check("visible-gap-between-sentences", gapped == "Lightning burned it!\n\nWatch for bad weather."
+            Check("visible-gap-between-sentences", gapped == "Look out! Lightning!\n\nStorms burn branches."
                 && CaptionLayout.IsFireLine(gapped) && CaptionLayout.IsFireLine(line), "[" + gapped.Replace("\n", "|") + "]");
             Check("fire-caption-roomier-gap", CaptionLayout.GapKeepFor(gapped) > CaptionLayout.HeadlineGapKeep
                 && Mathf.Abs(CaptionLayout.GapKeepFor("One.\n\nTwo.") - CaptionLayout.HeadlineGapKeep) < 1e-5f, "keep " + CaptionLayout.FireGapKeep);
@@ -230,12 +233,223 @@ namespace FlockFive.Editor
                 Check("copy-fits-padded-" + (int)w + "x" + (int)h, ok, "lines " + fit.Lines + " font " + fit.Font + "/" + px
                     + " [" + (fit.Shown ?? "").Replace("\n", " / ") + "]");
             }
+            // Real TipPill at the four portrait windows. Authored rows stay whole at the class cap.
+            var pills = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            for (int i = 0; i < pills.Length; i++)
+            {
+                int winW = pills[i].x, winH = pills[i].y;
+                PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                DeviceFit.TestWindow = fieldW / (float)fieldH;
+                var safe = new Rect(0f, 0f, fieldW, fieldH);
+                var pill = FlockFiveApp.TipFrame(fieldW, fieldH, safe, "coach.line");
+                int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                float pad = FlockFiveApp.TipTextPad(fieldW, fieldH, safe, "coach.line");
+                float inner = TipPill.InnerWidth(pill, pad);
+                var style = FlockFiveApp.CoachCaptionStyle();
+                string shown = TipPill.Shown(style, line, inner, cap);
+                bool fits = CaptionLayout.ShownFits(style, shown, inner, cap)
+                    && TipPill.CountLines(shown) == 2
+                    && shown.IndexOf("Look out! Lightning!", System.StringComparison.Ordinal) >= 0
+                    && shown.IndexOf("Storms burn branches.", System.StringComparison.Ordinal) >= 0;
+                Check("copy-fits-pill-" + winW, fits, "inner " + inner.ToString("0.0") + " cap " + cap
+                    + " [" + (shown ?? "").Replace("\n", " / ") + "]");
+            }
+        }
+
+        // In-session rebuild (Restart / SnapRound) reapplies the burn from _offerBurned.
+        // A Load / page reload / Home re-entry calls ResetLightning and starts the garden fresh.
+        // The scorch is present exactly when the live board still has that burn.
+        static void ScorchFollowsBurn(System.Action<string, bool, string> Check)
+        {
+            var seed = EmptyGift();
+            var live = seed.Clone();
+            var flags = new bool[2];
+            LightningStrike.Burn(live.Branches[0]);
+            flags[0] = true;
+            var root = new GameObject("scorch-follow-burn").transform;
+            try
+            {
+                bool burned = live.Branches[0].Burned;
+                if (BurnMark.Wanted(burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-present-while-burned",
+                    burned && BurnMark.Count(root) == 1 && BurnMark.Wanted(burned),
+                    "burned=" + burned + " marks=" + BurnMark.Count(root));
+
+                // Same rule as SnapRound: clone the seed, then reapply the saved burn flags.
+                var saved = (bool[])flags.Clone();
+                var rebuilt = seed.Clone();
+                LightningStrike.ApplyBurns(rebuilt, saved);
+                BurnMark.Clear(root);
+                if (BurnMark.Wanted(rebuilt.Branches[0].Burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-reapplied-with-burn",
+                    rebuilt.Branches[0].Burned && rebuilt.Branches[0].Broken
+                    && BurnMark.Count(root) == 1
+                    && BurnMark.Wanted(rebuilt.Branches[0].Burned) == rebuilt.Branches[0].Burned,
+                    "burned=" + rebuilt.Branches[0].Burned + " marks=" + BurnMark.Count(root));
+
+                // Load / page reload: ResetLightning clears the flags and the garden starts fresh.
+                var fresh = seed.Clone();
+                var cleared = new bool[2];
+                LightningStrike.ApplyBurns(fresh, cleared);
+                BurnMark.Clear(root);
+                if (BurnMark.Wanted(fresh.Branches[0].Burned))
+                    BurnMark.Place(root, new Vector3(1.2f, -7.52f, 0f), false);
+                Check("scorch-cleared-when-burn-resets",
+                    !fresh.Branches[0].Burned && BurnMark.Count(root) == 0
+                    && BurnMark.Wanted(fresh.Branches[0].Burned) == fresh.Branches[0].Burned,
+                    "burned=" + fresh.Branches[0].Burned + " marks=" + BurnMark.Count(root));
+            }
+            finally
+            {
+                if (root != null) Object.DestroyImmediate(root.gameObject);
+            }
+        }
+
+        static void LessonSight(System.Action<string, bool, string> Check)
+        {
+            var windows = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            float? keepFit = DeviceFit.TestWindow;
+            try
+            {
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    int winW = windows[i].x, winH = windows[i].y;
+                    PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    // Real phones keep a home-indicator inset; that drops the old 3-row band onto the gift row.
+                    float safeBot = winW == 820 ? 20f : 34f;
+                    float safeTop = winW == 820 ? 24f : 47f;
+                    var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                    var caption = FlockFiveApp.FireLessonPlate(fieldW, fieldH, safe);
+                    CornerAnchor.AdRowBand(fieldW, fieldH, out _, out _, out var branchL, out var branchR, out _, out _);
+                    // Garden 3's owed strike takes the first unused gift, the left limb.
+                    var struck = branchL;
+                    float win = fieldW / (float)fieldH;
+                    float want = DeviceFit.PlayAspect(win);
+                    float woodHalf = WorldBuilder.WoodHalfOf(WorldBuilder.WoodScaleX);
+                    float edge = WorldBuilder.CamOrtho * want - woodHalf + 0.18f;
+                    var center = new Vector3(-edge, WorldBuilder.GiftY, 0f);
+                    var aimGui = CornerAnchor.WorldToGui(fieldW, fieldH, center.x, center.y);
+                    var scorch = BurnMark.GuiRect(fieldW, fieldH, center);
+                    bool clear = caption.width > 8f && caption.height > 8f
+                        && !caption.Overlaps(struck) && !caption.Overlaps(branchR) && !caption.Overlaps(scorch);
+                    bool aimIn = struck.Contains(aimGui);
+                    Check("fire-lesson-clear-" + winW + "x" + winH, clear && aimIn,
+                        "caption " + caption + " struck " + struck + " scorch " + scorch
+                        + " aim " + aimGui + " clear=" + clear + " aimIn=" + aimIn);
+                    var arrow = FlockFiveApp.FireLessonArrowRect(fieldW, fieldH, safe, aimGui, scorch.yMin);
+                    var text = new Rect(caption.x + 20f, caption.y + 8f, Mathf.Max(8f, caption.width - 40f), Mathf.Max(8f, caption.height - 16f));
+                    bool arrowClear = arrow.width > 8f && arrow.height > 12f
+                        && !arrow.Overlaps(text) && arrow.yMax <= scorch.yMin - 3f;
+                    Check("fire-arrow-clear-of-caption-" + winW + "x" + winH, arrowClear,
+                        "arrow " + arrow + " text " + text + " scorchTop " + scorch.yMin.ToString("0.0"));
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keepFit;
+            }
         }
 
         static string Read(string rel)
         {
             string path = Path.Combine(Application.dataPath, "..", rel);
             return File.Exists(path) ? File.ReadAllText(path) : "";
+        }
+
+        // Garden 3 fire tip freezes game time the same way the sparrow lesson does,
+        // then resumes when the plate is dismissed.
+        static void TimeStop(System.Action<string, bool, string> Check)
+        {
+            const string fireKey = "flockfive.coach.fire";
+            bool hadFire = PlayerPrefs.HasKey(fireKey);
+            int keepFire = PlayerPrefs.GetInt(fireKey, 0);
+            float keepScale = Time.timeScale;
+            var go = new GameObject("fire-time-stop");
+            try
+            {
+                GamePause.Reset();
+                Time.timeScale = 1f;
+                var app = go.AddComponent<FlockFiveApp>();
+                var t = typeof(FlockFiveApp);
+                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var fireField = t.GetField("PestCueFire", BindingFlags.NonPublic | BindingFlags.Static);
+                int fire = fireField != null ? (int)fireField.GetRawConstantValue() : 5;
+                t.GetMethod("BeginPestCue", flags).Invoke(app, new object[] { fire });
+                int cue = (int)t.GetField("_pestCue", flags).GetValue(app);
+                bool frozen = cue == fire && GamePause.Paused && GamePause.TutorHold && Time.timeScale <= 0.0001f;
+                Check("fire-tip-freezes-time", frozen,
+                    "cue=" + cue + " paused=" + GamePause.Paused + " hold=" + GamePause.TutorHold
+                    + " scale=" + Time.timeScale.ToString("0.###"));
+                t.GetMethod("DismissPestIntro", flags).Invoke(app, null);
+                int after = (int)t.GetField("_pestCue", flags).GetValue(app);
+                bool resumed = after == 0 && !GamePause.Paused && !GamePause.TutorHold && Time.timeScale > 0.5f;
+                Check("fire-tip-resumes-on-dismiss", resumed,
+                    "cue=" + after + " paused=" + GamePause.Paused + " hold=" + GamePause.TutorHold
+                    + " scale=" + Time.timeScale.ToString("0.###"));
+            }
+            finally
+            {
+                GamePause.Reset();
+                Time.timeScale = keepScale > 0.01f ? keepScale : 1f;
+                if (hadFire) PlayerPrefs.SetInt(fireKey, keepFire);
+                else PlayerPrefs.DeleteKey(fireKey);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // Tiny gold tap-to-dismiss bird sits under the second fire line, centered on the words.
+        static void FireBird(System.Action<string, bool, string> Check)
+        {
+            var windows = new[] { new Vector2Int(360, 780), new Vector2Int(402, 874), new Vector2Int(412, 915), new Vector2Int(820, 1180) };
+            float? keepFit = DeviceFit.TestWindow;
+            try
+            {
+                string line = CaptionLayout.HeadlineGap(CaptionLayout.FireLine);
+                bool shows = DismissBird.Shows(CaptionLayout.FireLine) && DismissBird.Shows(line);
+                Check("fire-tip-shows-dismiss-bird", shows, "show " + shows);
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    int winW = windows[i].x, winH = windows[i].y;
+                    PhoneArea.PlayPixels(winW, winH, out int fieldW, out int fieldH);
+                    DeviceFit.TestWindow = fieldW / (float)fieldH;
+                    float safeBot = winW == 820 ? 20f : 34f;
+                    float safeTop = winW == 820 ? 24f : 47f;
+                    var safe = new Rect(0f, safeBot, fieldW, Mathf.Max(2f, fieldH - safeBot - safeTop));
+                    var plate = FlockFiveApp.FireLessonPlate(fieldW, fieldH, safe);
+                    int cap = FlockFiveApp.TipCap(fieldW, fieldH, safe, "coach.line");
+                    float pad = FlockFiveApp.TipTextPad(fieldW, fieldH, safe, "coach.line");
+                    float colW = TipPill.InnerWidth(plate, pad);
+                    var words = new Rect(plate.x + (plate.width - colW) * 0.5f, plate.y, colW, plate.height);
+                    var style = FlockFiveApp.CoachCaptionStyle();
+                    string shown = TipPill.Shown(style, CaptionLayout.FireLine, colW, cap);
+                    int px = TipPill.PaintSize(style, CaptionLayout.FireLine, colW, cap, out shown);
+                    words = DismissBird.LiftForUnderBird(words, plate, px, shown);
+                    var bird = DismissBird.UnderCaption(plate, words, px, shown);
+                    var corner = DismissBird.IconRect(plate, words, px);
+                    float inkBottom = DismissBird.CaptionInkBottom(words, px, shown);
+                    float gap = Mathf.Max(4f, px * DismissBird.GapEm);
+                    bool centered = bird.width >= DismissBird.SizeMinPx - 0.5f
+                        && Mathf.Abs(bird.center.x - plate.center.x) <= 2.5f
+                        && Mathf.Abs(bird.center.x - words.center.x) <= 2.5f;
+                    bool under = bird.y + 0.5f >= inkBottom + gap - 1f
+                        && bird.yMax <= plate.yMax - 0.5f
+                        && bird.x >= plate.x - 0.5f && bird.xMax <= plate.xMax + 0.5f;
+                    bool notCorner = Mathf.Abs(bird.center.x - corner.center.x) > 12f
+                        || Mathf.Abs(bird.center.y - corner.center.y) > 8f;
+                    bool clear = inkBottom + gap <= bird.y + 1f;
+                    Check("fire-dismiss-bird-under-words-" + winW,
+                        centered && under && notCorner && clear,
+                        "bird " + bird + " plate " + plate + " words " + words
+                        + " inkBottom " + inkBottom.ToString("0.0") + " corner " + corner);
+                }
+            }
+            finally
+            {
+                DeviceFit.TestWindow = keepFit;
+            }
         }
 
         // Source-shape checks, the same style the earlier lightning tests use.
@@ -292,6 +506,34 @@ namespace FlockFive.Editor
                 coach.IndexOf("DrawFireArrow(s)") >= 0 && coach.IndexOf("CoachArrowAt(target, s)") >= 0
                 && coach.IndexOf("if (_pestCue == PestCueFire)\n            {\n                _gloveVis = false;") >= 0,
                 "arrow wired, glove hidden for the fire cue");
+            var wood = new Bounds(new Vector3(2.4f, 1.15f, 0f), new Vector3(3.2f, 0.45f, 0.1f));
+            var pivot = new Vector3(0.5f, 1.2f, 0f);
+            var lessonAim = LightningStrike.AimPoint(pivot, true, wood);
+            Check("lesson-arrow-targets-wood-center",
+                Mathf.Abs(lessonAim.x - wood.center.x) < 0.0001f
+                && Mathf.Abs(lessonAim.y - wood.center.y) < 0.0001f
+                && Mathf.Abs(lessonAim.z - pivot.z) < 0.0001f
+                && tick.IndexOf("ArmFireLesson(aim)") >= 0
+                && tick.IndexOf("ArmFireLesson(view.transform.position)") < 0,
+                lessonAim.ToString());
+            Check("fire-cue-halo-off",
+                !FlockFiveApp.FireCueUsesHalo
+                && coach.IndexOf("if (_pestCue == PestCueFire)\n            {\n                _gloveVis = false;\n                CoachHideGlow();") >= 0,
+                "halo");
+            Check("fire-tip-holds-tutor-pause",
+                coach.IndexOf("if (kind == PestCueSparrow || kind == PestCueFire) HoldTutorPause(true);") >= 0
+                && coach.IndexOf("void PestIntroHide()") >= 0
+                && coach.IndexOf("ReleaseTutorPause();") >= 0,
+                "pause on show, release on hide");
+            ScorchFollowsBurn(Check);
+            LessonSight(Check);
+            var core = BurnMark.Pixel(BurnMark.TexW / 2, BurnMark.TexH / 2, 0f);
+            var edge = BurnMark.Pixel(0, 0, -1f);
+            Check("scorch-mark-subtle-burned-wood",
+                core.a > 40 && core.a < 220 && core.r < 80 && core.g < 70 && core.b < 60
+                && core.r >= core.g && core.g >= core.b
+                && edge.a == 0,
+                "core a=" + core.a + " rgb=" + core.r + "," + core.g + "," + core.b);
             string strike = Read("Assets/_Project/Scripts/App/LightningStrike.cs");
             Check("target-rules-untouched",
                 strike.IndexOf("!st.AdLocked || st.Count > 0") >= 0 && strike.IndexOf("KeepsSolvable(board, index)") >= 0
