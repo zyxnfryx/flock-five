@@ -216,9 +216,114 @@ namespace FlockFive
             else if (Wood != null && sleeping) Wood.color = new Color(0.78f, 0.74f, 0.92f);
         }
 
+
+        public void ResetSelectionScale()
+        {
+            for (int i = 0; i < BranchState.Cap; i++)
+            {
+                if (Birds[i] == null) continue;
+                var idle = Birds[i].GetComponent<BirdIdle>();
+                if (idle == null || Mathf.Approximately(idle.SelectionScale, 1f)) continue;
+                idle.SelectionScale = 1f;
+                Birds[i].transform.localScale = idle.RestScale;
+            }
+        }
+
+        // Shrink a selected bird only when its lifted body would still meet the
+        // bird above it. Phone rows have a little clearance; the tighter iPad
+        // pitch does not, even at rest.
+        public void FitSelectionUnder(BranchView upper)
+        {
+            if (upper == null) return;
+            for (int s = 0; s < BranchState.Cap; s++)
+            {
+                if (Birds[s] == null) continue;
+                var settled = Birds[s].GetComponent<BirdIdle>();
+                if (settled != null) settled.SettleShownLift();
+            }
+            for (int i = 0; i < BranchState.Cap; i++)
+            {
+                var bird = Birds[i];
+                if (bird == null || !bird.enabled) continue;
+                var idle = bird.GetComponent<BirdIdle>();
+                if (idle == null) continue;
+                SpriteRenderer match = null;
+                float best = 0.35f;
+                for (int j = 0; j < BranchState.Cap; j++)
+                {
+                    var other = upper.Birds[j];
+                    if (other == null || !other.enabled) continue;
+                    float dx = Mathf.Abs(other.transform.position.x - bird.transform.position.x);
+                    if (dx < best) { best = dx; match = other; }
+                }
+                if (match == null) { continue; }
+                var lifted = OpaqueBounds(bird);
+                var above = OpaqueBounds(match);
+                float limit = above.min.y - 0.012f;
+                if (lifted.max.y < limit) continue;
+                float pivot = bird.transform.position.y;
+                float extent = lifted.max.y - pivot;
+                float allowed = limit - pivot;
+                if (extent <= 0.001f || allowed <= 0.001f) continue;
+                float scale = Mathf.Clamp(allowed / extent, 0.55f, 1f);
+                idle.SelectionScale = scale;
+                var rest = idle.RestScale;
+                bird.transform.localScale = new Vector3(rest.x * scale, rest.y * scale, rest.z);
+            }
+        }
+
+        static Bounds OpaqueBounds(SpriteRenderer bird)
+        {
+            var sprite = bird.sprite;
+            if (sprite == null || sprite.texture == null || !sprite.texture.isReadable)
+                return bird.bounds;
+            var rect = sprite.rect;
+            int x0 = Mathf.RoundToInt(rect.x);
+            int y0 = Mathf.RoundToInt(rect.y);
+            int w = Mathf.RoundToInt(rect.width);
+            int h = Mathf.RoundToInt(rect.height);
+            var pixels = sprite.texture.GetPixels32();
+            int tw = sprite.texture.width;
+            int minY = h, maxY = -1;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (pixels[(y0 + y) * tw + (x0 + x)].a <= 16) continue;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            if (maxY < minY) return bird.bounds;
+            float ppu = sprite.pixelsPerUnit;
+            float ly0 = (minY - sprite.pivot.y) / ppu;
+            float ly1 = (maxY + 1 - sprite.pivot.y) / ppu;
+            var tr = bird.transform;
+            var a = tr.TransformPoint(new Vector3(0f, ly0, 0f));
+            var b = tr.TransformPoint(new Vector3(0f, ly1, 0f));
+            var bounds = new Bounds(a, Vector3.zero);
+            bounds.Encapsulate(b);
+            return bounds;
+        }
+
+        public void SetKeepInFront(bool on)
+        {
+            for (int i = 0; i < BranchState.Cap; i++)
+            {
+                if (Birds[i] == null) continue;
+                var idle = Birds[i].GetComponent<BirdIdle>();
+                if (idle == null) continue;
+                idle.KeepInFront = on;
+                if (on) FlockSort.Apply(Birds[i], FlockSort.Lift + 1);
+                else if (idle.Lift <= 0.05f)
+                    FlockSort.Apply(Birds[i], idle.Shrouded ? FlockSort.Shroud : FlockSort.Perch);
+            }
+        }
+
         public void SetReady(bool on)
         {
             if (_sleeping) on = false;
+            if (!on) ResetSelectionScale();
             Highlight(on);
             int run = on ? ReadyRun() : 0;
             for (int i = 0; i < BranchState.Cap; i++)
@@ -235,6 +340,7 @@ namespace FlockFive
                 bool tip = on && i >= _count - run && i < _count;
                 idle.Lift = tip ? 1.15f : 0f;
                 idle.Flapping = tip;
+                if (!tip) idle.SettleShownLift();
                 // Lift draws the selection aura. Skip the extra feathers when rain and a scrap
                 // are already filling the screen.
                 if (tip && !RainScrap())

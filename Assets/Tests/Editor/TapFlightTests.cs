@@ -378,6 +378,242 @@ namespace FlockFive.Editor
             Assert.IsTrue(gate.TryBeginTurn(current, false));
             Assert.IsFalse(gate.TryBeginTurn(current, false));
         }
+
+        [TestCase(360, 780)]
+        [TestCase(402, 874)]
+        [TestCase(412, 915)]
+        [TestCase(820, 1180)]
+        public void SelectedLiftStaysBelowTheNextRowAndInsideTheScreen(int width, int height)
+        {
+            const BindingFlags stat = BindingFlags.NonPublic | BindingFlags.Static;
+            var window = typeof(PhoneArea);
+            var fields = new[] { "EditorWindowOn", "EditorWindowW", "EditorWindowH", "EditorSafeTop", "EditorSafeBottom" };
+            var saved = System.Array.ConvertAll(fields, name => window.GetField(name, stat).GetValue(null));
+            var previousAspect = DeviceFit.TestWindow;
+            var host = new GameObject("selection-lift-bounds");
+            var target = new RenderTexture(width, height, 0);
+            try
+            {
+                object[] values = { true, width, height, 0f, 0f };
+                for (int i = 0; i < fields.Length; i++) window.GetField(fields[i], stat).SetValue(null, values[i]);
+                DeviceFit.TestWindow = (float)width / height;
+                var board = LevelData.Open(0);
+                var garden = BuildDawnGarden(board, host.transform, target);
+                var cam = garden.Cam;
+                var views = garden.Branches;
+                var app = host.AddComponent<FlockFiveApp>();
+                var appType = typeof(FlockFiveApp);
+                const BindingFlags inst = BindingFlags.NonPublic | BindingFlags.Instance;
+                appType.GetField("_board", inst).SetValue(app, board);
+                appType.GetField("_splash", inst).SetValue(app, false);
+                appType.GetField("_garden", inst).SetValue(app, garden);
+                var select = appType.GetMethod("Select", inst);
+                for (int i = 0; i < views.Length; i++)
+                {
+                    if (views[i] == null || board.Branches[i].Empty) continue;
+                    select.Invoke(app, new object[] { i });
+                    SettleBirds(views[i]);
+                    var lifted = BirdBounds(views[i]);
+                    Assert.IsTrue(lifted.HasValue, width + " branch " + i + " has no birds");
+                    int above = i - 2;
+                    if (above >= 0 && views[above] != null && !board.Branches[above].Empty)
+                    {
+                        AssertNoBirdOverlap(views[i], views[above], width, height, i, above);
+                    }
+                    AssertInsideScreen(cam, lifted.Value, width, height, i);
+                    views[i].SetReady(false);
+                }
+            }
+            finally
+            {
+                for (int i = 0; i < fields.Length; i++) window.GetField(fields[i], stat).SetValue(null, saved[i]);
+                DeviceFit.TestWindow = previousAspect;
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void ChangingOrClearingSelectionReturnsThePreviousBirdsToRest()
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var host = new GameObject("selection-lift-rest");
+            var target = new RenderTexture(402, 874, 0);
+            try
+            {
+                var board = LevelData.Open(0);
+                var garden = BuildDawnGarden(board, host.transform, target);
+                var app = host.AddComponent<FlockFiveApp>();
+                var type = typeof(FlockFiveApp);
+                type.GetField("_board", flags).SetValue(app, board);
+                type.GetField("_splash", flags).SetValue(app, false);
+                type.GetField("_garden", flags).SetValue(app, garden);
+                var select = type.GetMethod("Select", flags);
+                var views = garden.Branches;
+                // Right column: 1 gold above 3 purple.
+                var rest = LocalBirds(views[1]);
+                select.Invoke(app, new object[] { 1 });
+                SettleBirds(views[1]);
+                select.Invoke(app, new object[] { 3 });
+                SettleBirds(views[1]);
+                AssertRest(views[1], rest, "after selecting the lower row");
+                select.Invoke(app, new object[] { 3 });
+                views[3].SetReady(false);
+                type.GetField("_sel", flags).SetValue(app, -1);
+                AssertRest(views[3], LocalBirdsAtRest(views[3]), "after deselect");
+                AssertRest(views[1], rest, "gold stays at rest after deselect");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(target);
+            }
+        }
+
+        static void SettleBirds(BranchView view)
+        {
+            foreach (var bird in view.Birds)
+            {
+                if (bird == null || !bird.enabled) continue;
+                var idle = bird.GetComponent<BirdIdle>();
+                if (idle != null) idle.SettleShownLift();
+            }
+        }
+
+
+        // Compare birds that share a seat column. A row's union box, and the
+        // diagonal neighbor on a sloping branch, already overlap at rest because
+        // the axis-aligned box is wider than the bird.
+        static void AssertNoBirdOverlap(BranchView selected, BranchView upper, int width, int height, int row, int above)
+        {
+            foreach (var bird in selected.Birds)
+            {
+                if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                var lifted = OpaqueBirdBounds(bird);
+                foreach (var other in upper.Birds)
+                {
+                    if (other == null || !other.enabled || !other.gameObject.activeInHierarchy) continue;
+                    if (Mathf.Abs(bird.transform.position.x - other.transform.position.x) > 0.35f) continue;
+                    var up = OpaqueBirdBounds(other);
+                    Assert.IsFalse(lifted.Intersects(up),
+                        width + "x" + height + " selected " + row + " overlaps row " + above
+                        + " lifted=" + lifted + " upper=" + up);
+                }
+            }
+        }
+
+        static Bounds? BirdBounds(BranchView view)
+        {
+            Bounds? bounds = null;
+            foreach (var bird in view.Birds)
+            {
+                if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                var one = OpaqueBirdBounds(bird);
+                if (bounds == null) bounds = one;
+                else
+                {
+                    var b = bounds.Value;
+                    b.Encapsulate(one);
+                    bounds = b;
+                }
+            }
+            return bounds;
+        }
+
+        // Visible pixels only. The sprite canvas has transparent padding that
+        // already reaches past the screen and into the next row at rest.
+        static Bounds OpaqueBirdBounds(SpriteRenderer bird)
+        {
+            var sprite = bird.sprite;
+            if (sprite == null || sprite.texture == null || !sprite.texture.isReadable)
+                return bird.bounds;
+            var rect = sprite.rect;
+            int x0 = Mathf.RoundToInt(rect.x);
+            int y0 = Mathf.RoundToInt(rect.y);
+            int w = Mathf.RoundToInt(rect.width);
+            int h = Mathf.RoundToInt(rect.height);
+            var pixels = sprite.texture.GetPixels32();
+            int tw = sprite.texture.width;
+            int minX = w, minY = h, maxX = -1, maxY = -1;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (pixels[(y0 + y) * tw + (x0 + x)].a <= 16) continue;
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            if (maxX < minX) return bird.bounds;
+            float ppu = sprite.pixelsPerUnit;
+            var pivot = sprite.pivot;
+            float lx0 = (minX - pivot.x) / ppu;
+            float lx1 = (maxX + 1 - pivot.x) / ppu;
+            float ly0 = (minY - pivot.y) / ppu;
+            float ly1 = (maxY + 1 - pivot.y) / ppu;
+            if (bird.flipX)
+            {
+                float a = -lx1;
+                float b = -lx0;
+                lx0 = a;
+                lx1 = b;
+            }
+            var tr = bird.transform;
+            var corners = new[]
+            {
+                tr.TransformPoint(new Vector3(lx0, ly0, 0f)),
+                tr.TransformPoint(new Vector3(lx0, ly1, 0f)),
+                tr.TransformPoint(new Vector3(lx1, ly0, 0f)),
+                tr.TransformPoint(new Vector3(lx1, ly1, 0f)),
+            };
+            var bounds = new Bounds(corners[0], Vector3.zero);
+            for (int i = 1; i < corners.Length; i++) bounds.Encapsulate(corners[i]);
+            return bounds;
+        }
+
+        static void AssertInsideScreen(Camera cam, Bounds bounds, int width, int height, int branch)
+        {
+            var min = cam.WorldToScreenPoint(bounds.min);
+            var max = cam.WorldToScreenPoint(bounds.max);
+            float left = Mathf.Min(min.x, max.x);
+            float right = Mathf.Max(min.x, max.x);
+            float bottom = Mathf.Min(min.y, max.y);
+            float top = Mathf.Max(min.y, max.y);
+            Assert.GreaterOrEqual(left, -0.5f, width + "x" + height + " branch " + branch + " left " + left);
+            Assert.LessOrEqual(right, width + 0.5f, width + "x" + height + " branch " + branch + " right " + right);
+            Assert.GreaterOrEqual(bottom, -0.5f, width + "x" + height + " branch " + branch + " bottom " + bottom);
+            Assert.LessOrEqual(top, height + 0.5f, width + "x" + height + " branch " + branch + " top " + top);
+        }
+
+        static Vector3[] LocalBirds(BranchView view)
+        {
+            var list = new System.Collections.Generic.List<Vector3>();
+            foreach (var bird in view.Birds)
+                if (bird != null && bird.enabled) list.Add(bird.transform.localPosition);
+            return list.ToArray();
+        }
+
+        static Vector3[] LocalBirdsAtRest(BranchView view)
+        {
+            var list = new System.Collections.Generic.List<Vector3>();
+            foreach (var bird in view.Birds)
+            {
+                if (bird == null || !bird.enabled) continue;
+                var idle = bird.GetComponent<BirdIdle>();
+                list.Add(idle != null ? idle.RestLocal : bird.transform.localPosition);
+            }
+            return list.ToArray();
+        }
+
+        static void AssertRest(BranchView view, Vector3[] rest, string why)
+        {
+            var now = LocalBirds(view);
+            Assert.AreEqual(rest.Length, now.Length, why);
+            for (int i = 0; i < rest.Length; i++)
+                Assert.Less((now[i] - rest[i]).sqrMagnitude, 0.0001f, why + " bird " + i + " at " + now[i] + " rest " + rest[i]);
+        }
     }
 }
 #endif

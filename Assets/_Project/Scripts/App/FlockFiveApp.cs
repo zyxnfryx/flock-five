@@ -1073,6 +1073,7 @@ namespace FlockFive
             _freezeOffer = false;
             _iceCoating = false;
             _sel = -1;
+            ClearLiftExceptSelection();
             StopPests();
             PestSchedule.Watch(null, null);
             _lessonGuardUntil = 0f;
@@ -1147,6 +1148,7 @@ namespace FlockFive
             _won = false;
             _finaleHold = false;
             _sel = -1;
+            ClearLiftExceptSelection();
             _pestsArmed = false;
             _combo = 0;
             _comboUntil = -99f;
@@ -5421,6 +5423,7 @@ namespace FlockFive
                     {
                         _garden.Branches[_sel].SetReady(false);
                         _sel = -1;
+                        ClearLiftExceptSelection();
                     }
                     _garden.Feeders[feeder].Poke();
                     DropRouted("feeder");
@@ -5441,6 +5444,7 @@ namespace FlockFive
                 {
                     _garden.Branches[_sel].SetReady(false);
                     _sel = -1;
+                    ClearLiftExceptSelection();
                 }
                 DropRouted("miss");
                 return;
@@ -5470,6 +5474,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
                 DropRouted("unselect");
                 return;
             }
@@ -5508,11 +5513,42 @@ namespace FlockFive
             _garden.Branches[hit].Shake();
         }
 
+        // A previous selection lift must not stay drawn after the selection moves
+        // or clears. Only the current selection keeps its ready lift.
+        void ClearLiftExceptSelection()
+        {
+            if (_garden.Branches == null) return;
+            for (int i = 0; i < _garden.Branches.Length; i++)
+            {
+                if (_garden.Branches[i] == null) continue;
+                _garden.Branches[i].SetKeepInFront(false);
+                if (i == _sel) continue;
+                _garden.Branches[i].SetReady(false);
+            }
+            if (_sel < 0 || _sel >= _garden.Branches.Length || _garden.Branches[_sel] == null) return;
+            var selected = _garden.Branches[_sel];
+            int above = -1;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < _garden.Branches.Length; i++)
+            {
+                var v = _garden.Branches[i];
+                if (v == null || i == _sel || v.FromRight != selected.FromRight) continue;
+                float dy = v.transform.position.y - selected.transform.position.y;
+                if (dy > 0.05f && dy < best) { best = dy; above = i; }
+            }
+            if (above >= 0)
+            {
+                _garden.Branches[above].SetKeepInFront(true);
+                selected.FitSelectionUnder(_garden.Branches[above]);
+            }
+        }
+
         void Select(int hit)
         {
             if (_sel >= 0 && _sel != hit) _garden.Branches[_sel].SetReady(false);
             _sel = hit;
             _garden.Branches[hit].SetReady(true);
+            ClearLiftExceptSelection();
             if (_board.Branches[hit].Tip.HasValue)
                 Sfx.Chirp(_board.Branches[hit].Tip.Value.Color);
         }
@@ -5576,6 +5612,7 @@ namespace FlockFive
                 yield break;
             _garden.Branches[from].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             if (Locked(from) || Locked(to) || !_board.CanMove(from, to, out int run))
             {
                 Sfx.Deny();
@@ -5774,6 +5811,7 @@ namespace FlockFive
             {
                 _garden.Branches[branch].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             bool vsHawk = HawkView.Live != null && HawkView.Live.BlockingSlot == slot;
             bool vsSparrow = !vsHawk && SparrowView.Live != null && SparrowView.Live.BlockingSlot == slot;
@@ -6569,6 +6607,7 @@ namespace FlockFive
             if (_sel >= 0 && _garden.Branches != null && (uint)_sel < (uint)_garden.Branches.Length)
                 _garden.Branches[_sel].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             int fromCount = _board.Branches[from].Count;
             int toCount = _board.Branches[to].Count;
             var col = _board.Branches[from].Birds[0].Color;
@@ -7212,6 +7251,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             StillBirds(true);
             if (_garden.Ice != null) yield return _garden.Ice.Coat();
@@ -7342,6 +7382,7 @@ namespace FlockFive
             if (_sel >= 0 && _garden.Branches != null && _sel < _garden.Branches.Length && _garden.Branches[_sel] != null)
                 _garden.Branches[_sel].SetReady(false);
             _sel = -1;
+            ClearLiftExceptSelection();
             _combo = 0;
             _comboUntil = -99f;
             SfxLibrary.CloseCombo();
@@ -8003,6 +8044,7 @@ namespace FlockFive
         void RestorePerch()
         {
             _sel = -1;
+            ClearLiftExceptSelection();
             _won = SolvedRule.FinaleDue(_board);
             if (_garden.Branches == null) return;
             for (int i = 0; i < _garden.Branches.Length; i++)
@@ -23212,6 +23254,7 @@ namespace FlockFive
             {
                 _garden.Branches[_sel].SetReady(false);
                 _sel = -1;
+                ClearLiftExceptSelection();
             }
             if (!_frozen) _freezeOffer = false;
             RaiseGiftCard();
