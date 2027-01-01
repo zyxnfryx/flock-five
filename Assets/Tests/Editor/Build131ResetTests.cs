@@ -87,12 +87,12 @@ namespace FlockFive.Editor
                 float limbX = WorldBuilder.EdgeX(null, 1f);
                 int low = WorldBuilder.Rows - 1;
                 float rowBase = WorldBuilder.RowY0For(tall, w, h, topNorm);
-                float rowY = rowBase - low * WorldBuilder.RowGap;
+                float rowY = rowBase - low * WorldBuilder.RowGapFor(tall);
                 var woods = new System.Collections.Generic.List<Rect>();
                 var names = new System.Collections.Generic.List<string>();
                 for (int r = 0; r < WorldBuilder.Rows; r++)
                 {
-                    float y = rowBase - r * WorldBuilder.RowGap;
+                    float y = rowBase - r * WorldBuilder.RowGapFor(tall);
                     woods.Add(BranchHit.WoodRect(new Vector2(-limbX, y), false, false)); names.Add("L" + r);
                     woods.Add(BranchHit.WoodRect(new Vector2(limbX, y), true, false)); names.Add("R" + r);
                 }

@@ -43,10 +43,12 @@ namespace FlockFive
         // punch would park both columns closer to center after the camera settles.
         public static float PlayHalfWidth() => CamOrtho * DeviceFit.PlayAspect();
 
-        // Sprite center for a unit-scale limb whose outer bark kisses the bezel.
-        // Screen width and the constant wood length only — never the remaining
-        // branch count, the vertical pitch, or a pack scale.
-        public static float ColumnX() => PlayHalfWidth() - WoodHalf + 0.18f;
+        // Keep the bark near the bezel, with room for the outer tail to rotate
+        // out during sleep. The transparent wood pad still overhangs.
+        public static float ColumnXFor(float playAspect, float woodScaleX = WoodScaleX)
+            => CamOrtho * playAspect - WoodHalfOf(woodScaleX) + 0.02f;
+
+        public static float ColumnX() => ColumnXFor(DeviceFit.PlayAspect());
 
         public static float EdgeX(Camera cam, float packScale) => EdgeX(cam, packScale, WoodScaleX);
 
@@ -56,7 +58,7 @@ namespace FlockFive
             // packScale, and a break refit read the punched orthographicSize.
             // Either one walked the root inward. Length stays constant; only
             // a different wood width (still not the row count) changes the inset.
-            return PlayHalfWidth() - WoodHalfOf(woodScaleX) + 0.18f;
+            return ColumnXFor(DeviceFit.PlayAspect(), woodScaleX);
         }
         public const float CamRestY = -0.45f;
         public const float CamOrtho = 10.6f;
@@ -142,7 +144,8 @@ namespace FlockFive
         }
 
         // Highest a perched bird's crown may sit so it stays clear of the feeder tray.
-        public static float FeederShelf() => FeederY - 1.08f - 0.40f;
+        public static float FeederShelf() => FeederShelfFor(FeederY);
+        public static float FeederShelfFor(float feederY) => feederY - 1.08f - 0.40f;
 
         public static float ScreenTop() => CamRestY + CamOrtho * PortraitLock.TallFactor();
 
@@ -156,7 +159,11 @@ namespace FlockFive
             if (inset > 0.40f) return 0f;
             return inset * (CamOrtho * PortraitLock.TallFactor() * 2f);
         }
-        public const float RowGap = 1.50f;
+        // Spend the extra height below the first perch. Allow for pixel rounding
+        // of the 9:16 pillar and stop widening once the window is 20% taller.
+        public static float RowGapFor(float tall)
+            => Mathf.Lerp(1.50f, 1.73f, Mathf.InverseLerp(1.01f, 1.20f, tall));
+
         public const int GiftCount = 2;
         public const int GiftIndex = Rows * Cols;
         public const float GiftY = -7.52f;
@@ -215,9 +222,11 @@ namespace FlockFive
                 SeasonCrossfade.Begin(root, bgSr, oldSpr, cam, level, scene, prev);
 
             var branches = new BranchView[Rows * Cols + GiftCount];
+            float y0 = RowY0;
+            float gap = RowGapFor(PortraitLock.TallFactor());
             for (int row = 0; row < Rows; row++)
             {
-                float y = RowY0 - row * RowGap;
+                float y = y0 - row * gap;
                 branches[row * 2] = MakeBranch(row * 2, new Vector2(-limbX, y), false, root);
                 branches[row * 2 + 1] = MakeBranch(row * 2 + 1, new Vector2(limbX, y), true, root);
             }

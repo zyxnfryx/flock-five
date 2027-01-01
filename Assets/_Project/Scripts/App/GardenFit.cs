@@ -233,29 +233,9 @@ namespace FlockFive
             // Before any vertical fit. Pitch and count must not revise this.
             float x = WorldBuilder.ColumnX();
 
-            float gap = WorldBuilder.RowGap;
             float y0 = WorldBuilder.RowY0;
-            int tall = Mathf.Max(left.Count, right.Count);
-            // Keep the top perch under the feeder tray after the island pushes it down.
-            float shelf = WorldBuilder.FeederShelf();
-            const float topReach = 1.30f;
-            if (y0 + topReach > shelf) y0 = shelf - topReach;
-            // Whole column, bonus included, stays above the restart / hive band.
-            // Tall phones letterbox that band below the play field.
-            float yCap = shelf - topReach;
-            float floor = HudFloor(cam);
-            if (tall > 1)
-            {
-                float bottom = y0 - (tall - 1) * gap;
-                if (bottom < floor)
-                {
-                    float span = yCap - floor;
-                    if (span > 0f && (tall - 1) * gap > span)
-                        gap = Mathf.Max(1.12f, span / (tall - 1));
-                    float lifted = floor + (tall - 1) * gap;
-                    y0 = lifted < yCap ? lifted : yCap;
-                }
-            }
+            FitRows(PortraitLock.TallFactor(), Mathf.Max(left.Count, right.Count),
+                WorldBuilder.FeederShelf(), HudFloor(cam), ref y0, out float gap);
 
             for (int i = 0; i < left.Count; i++)
                 into.Add(new Spot { Index = left[i], Column = 0, Row = i, Pos = new Vector3(-x, y0 - i * gap, 0f), Scale = LimbScale });
@@ -263,17 +243,67 @@ namespace FlockFive
                 into.Add(new Spot { Index = right[i], Column = 1, Row = i, Pos = new Vector3(x, y0 - i * gap, 0f), Scale = LimbScale });
         }
 
+        // On tall phones the island can bring the tray down to the first crown.
+        // Preserve the original shelf fit on the 9:16 pillar.
+        static float RowCeiling(float tall, float shelf)
+            => shelf - (tall > 1.01f ? CornerAnchor.BirdAbovePivot(false) : 1.30f);
+
+        // After the authored drop limit, the tray can still push the packed
+        // board down. Include that step in the coach and HUD projections.
+        internal static float TopRowFor(float w, float h, float safeTopNorm)
+        {
+            float tall = CornerAnchor.TallFor(w, h);
+            float y = WorldBuilder.RowY0For(tall, w, h, safeTopNorm);
+            float fy = WorldBuilder.FeederYFor(tall, safeTopNorm, w, h);
+            return Mathf.Min(y, RowCeiling(tall, WorldBuilder.FeederShelfFor(fy)));
+        }
+
+        // The HUD also projects a full board before any branch views exist.
+        internal static void FitRows(float tall, int rows, float shelf, float floor,
+            ref float y0, out float gap)
+        {
+            gap = WorldBuilder.RowGapFor(tall);
+            float yCap = RowCeiling(tall, shelf);
+            y0 = Mathf.Min(y0, yCap);
+            if (rows > 1)
+            {
+                float bottom = y0 - (rows - 1) * gap;
+                if (bottom < floor)
+                {
+                    float span = yCap - floor;
+                    if (span > 0f && (rows - 1) * gap > span)
+                        gap = Mathf.Max(1.12f, span / (rows - 1));
+                    float lifted = floor + (rows - 1) * gap;
+                    y0 = lifted < yCap ? lifted : yCap;
+                }
+            }
+        }
+
+        internal const float HudFraction = 0.175f;
+
         public static float HudFloor(Camera cam)
+            => HudFloor(cam, PhoneArea.W, PhoneArea.H, PhoneArea.Safe);
+
+        internal static float HudFloor(Camera cam, float w, float h, Rect safe)
         {
             float camY = cam != null ? cam.transform.position.y : WorldBuilder.CamRestY;
             float half = cam != null ? cam.orthographicSize : WorldBuilder.CamOrtho;
             float bottom = camY - half;
-            float tall = Mathf.Max(1f, PortraitLock.TallFactor());
-            const float hudFrac = 0.175f;
+            float tall = CornerAnchor.TallFor(w, h);
             float letter = (tall - 1f) / (2f * tall);
-            float overlap = Mathf.Max(0f, hudFrac - letter);
+            float overlap = Mathf.Max(0f, HudFraction - letter);
             float inset = overlap * tall * (half * 2f);
-            return bottom + inset + 0.70f;
+            float floor = bottom + inset;
+            // The fixed lesson seat is cached per window. Its top can reach
+            // above the nominal band when the home indicator pushes it up.
+            if (w > 2f && h > 2f && CornerAnchor.TallPhone(w, h))
+            {
+                CornerAnchor.Garden(w, h, safe, out float scale, out _, out _, out _, out var hive);
+                float caption = FlockFiveApp.GardenFixedSeatY(w, h, safe, scale, 0f);
+                float limit = Mathf.Min(h - safe.yMin, Mathf.Min(hive.yMin, caption));
+                floor = Mathf.Max(floor, CornerAnchor.GuiYToWorld(w, h, limit));
+            }
+            return floor + 0.70f;
         }
 
         public static bool RowsPacked(List<Spot> spots, int column)

@@ -117,6 +117,7 @@ namespace FlockFive.Editor
         static void RunEditorSuites()
         {
             Suite("board", BoardLayoutTests.Run);
+            Suite("branch-spacing", BranchSpacingTests.Run);
             Suite("badger", BadgerFightTests.Run);
             Suite("badger-show", BadgerShowTests.Run);
             Suite("garden-season", GardenSeasonTests.Run);
