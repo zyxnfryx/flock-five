@@ -32,6 +32,7 @@ namespace FlockFive
         public static Report Search(Board board, int nodeCap = 20000)
         {
             if (board == null) return new Report { Outlook = Outlook.Tangled };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var start = board.Clone();
             Drain(start);
             if (Cleared(start)) return new Report { Outlook = Outlook.Winnable, Moves = 0, Nodes = 1 };
@@ -43,6 +44,8 @@ namespace FlockFive
             int gMoves = 0;
             for (int step = 0; step < 120; step++)
             {
+                if (clock.ElapsedMilliseconds >= MaxSearchMilliseconds)
+                    return new Report { Outlook = Outlook.Unknown, Moves = gMoves, Nodes = step };
                 if (!BestHop(greedy, hops, out int from, out int to)) break;
                 if (!greedy.TryMove(from, to, out _)) break;
                 gMoves++;
@@ -52,37 +55,151 @@ namespace FlockFive
             }
 
             var seen = new HashSet<Stamp>();
-            var stack = new Stack<(Board board, int depth)>();
-            stack.Push((start, 0));
+            var stack = new Stack<Frontier>();
+            var children = new List<Successor>(32);
+            stack.Push(new Frontier { board = start, depth = 0 });
             seen.Add(StampOf(start));
             int nodes = 0;
+            long work = 0;
+            int limit = Math.Min(nodeCap, MaxSearchNodes);
+
+            Report Limited(int depth) =>
+                new Report { Outlook = Outlook.Unknown, Moves = depth, Nodes = nodes };
 
             while (stack.Count > 0)
             {
-                var cur = stack.Pop();
+                var entry = stack.Pop();
                 nodes++;
-                if (nodes > nodeCap)
-                    return new Report { Outlook = Outlook.Unknown, Moves = cur.depth, Nodes = nodes };
+                if (nodes > limit || clock.ElapsedMilliseconds >= MaxSearchMilliseconds)
+                    return Limited(entry.depth);
 
-                FillHops(cur.board, hops);
-                for (int m = hops.Count - 1; m >= 0; m--)
+                Board current = entry.board;
+                if (entry.deferred)
                 {
-                    var next = cur.board.Clone();
+                    // Rebuild only the alternative that backtracking actually needs.
+                    current = current.Clone();
+                    current.TryMove(entry.from, entry.to, out _);
+                    AfterMove(current);
+                    work++;
+                }
+
+                FillHops(current, hops);
+                children.Clear();
+                for (int m = 0; m < hops.Count; m++)
+                {
+                    if (++work > MaxSearchTransitions ||
+                        ((work & 63) == 0 && clock.ElapsedMilliseconds >= MaxSearchMilliseconds))
+                        return Limited(entry.depth);
+
+                    var next = current.Clone();
                     if (!next.TryMove(hops[m].from, hops[m].to, out _)) continue;
                     AfterMove(next);
                     if (Cleared(next))
                         return new Report
                         {
                             Outlook = Outlook.Winnable,
-                            Moves = cur.depth + 1,
+                            Moves = entry.depth + 1,
                             Nodes = nodes
                         };
                     if (!seen.Add(StampOf(next))) continue;
-                    stack.Push((next, cur.depth + 1));
+                    children.Add(new Successor
+                    {
+                        board = next,
+                        priority = -Potential(next),
+                        from = hops[m].from,
+                        to = hops[m].to,
+                        order = m
+                    });
                 }
+
+                if (children.Count == 0) continue;
+                children.Sort(ByPriority);
+                if (stack.Count + children.Count > MaxFrontierEntries || seen.Count > MaxVisitedStates)
+                    return Limited(entry.depth);
+
+                // Keep the best resulting board. Store only the parent and hop
+                // for its siblings, so a deep path does not retain every branch.
+                for (int c = 0; c < children.Count - 1; c++)
+                {
+                    var child = children[c];
+                    stack.Push(new Frontier
+                    {
+                        board = current,
+                        depth = entry.depth + 1,
+                        from = child.from,
+                        to = child.to,
+                        deferred = true
+                    });
+                }
+                stack.Push(new Frontier
+                {
+                    board = children[children.Count - 1].board,
+                    depth = entry.depth + 1
+                });
             }
 
             return new Report { Outlook = Outlook.Tangled, Nodes = nodes };
+        }
+
+        // Independent ceilings also bound callers that pass a very large nodeCap.
+        // Reaching any ceiling returns Unknown, never a loss.
+        const int MaxSearchNodes = 250000;
+        const long MaxSearchTransitions = 5000000;
+        const int MaxSearchMilliseconds = 10000;
+        const int MaxFrontierEntries = 1000000;
+        const int MaxVisitedStates = 1000000;
+
+        struct Frontier
+        {
+            public Board board;
+            public int depth;
+            public int from;
+            public int to;
+            public bool deferred;
+        }
+
+        struct Successor
+        {
+            public Board board;
+            public int priority;
+            public int from;
+            public int to;
+            public int order;
+        }
+
+        // Ascending: the best successor is pushed last and explored first.
+        static readonly Comparison<Successor> ByPriority = (x, y) =>
+            x.priority != y.priority ? x.priority.CompareTo(y.priority) : y.order.CompareTo(x.order);
+
+        // Lower cost means closer to a cleared garden. This only orders the
+        // search; every legal successor remains eligible for exhaustive proofs.
+        static int Potential(Board b)
+        {
+            int cost = 0;
+            bool ostrich = b.Ostrich != null && b.Ostrich.Alive;
+            if (ostrich) cost += (OstrichState.HitsToFlee - b.Ostrich.Hits) * 100;
+            for (int i = 0; i < b.Branches.Count; i++)
+            {
+                var br = b.Branches[i];
+                if (br.Broken) continue;
+                if (br.Empty)
+                {
+                    if (!br.AdLocked) cost -= 12;
+                    continue;
+                }
+                cost += br.Count * 16;
+                for (int k = 0; k < br.Count; k++)
+                {
+                    var bird = br.Birds[k];
+                    if (br.IsShrouded(k)) cost += 8;
+                    if (k > 0 && !bird.SameFlock(br.Birds[k - 1])) cost += 14;
+                    else if (br.Count > 0 && k > 0) cost -= 2;
+                }
+                int run = br.TipRun();
+                if (run > 0 && b.LiveHas(br.Birds[br.Count - 1].Color)) cost -= run;
+            }
+            cost += b.Displaced.Count * 16;
+            return cost;
         }
 
         public static void Drain(Board b)
