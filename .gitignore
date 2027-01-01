@@ -42,3 +42,9 @@ ExportedObj/
 *.pidb.meta
 *.pdb.meta
 *.mdb.meta
+
+# Headless build82 solver check (outside Assets/)
+Tools/Build82Headless/bin/
+Tools/Build82Headless/obj/
+# Unity ignores *.csproj; keep the headless project tracked.
+!Tools/Build82Headless/Build82Headless.csproj
