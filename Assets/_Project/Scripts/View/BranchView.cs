@@ -37,6 +37,35 @@ namespace FlockFive
         GameObject _fly;
         int _act;
         bool _sleeping;
+        float _waitUntil;
+        public string WaitReason { get; private set; }
+
+        public static string ColorDisplayName(BirdColor color)
+        {
+            switch (color)
+            {
+                case BirdColor.Ruby: return "red";
+                case BirdColor.Gold: return "gold";
+                case BirdColor.Teal: return "teal";
+                case BirdColor.Violet: return "purple";
+                case BirdColor.Peach: return "orange";
+                default: throw new System.ArgumentOutOfRangeException(nameof(color));
+            }
+        }
+
+        // Independent of the one-time lesson. Its clock keeps running even
+        // when the first nap caption is waiting for a tap.
+        public void ShowFeederWait(BirdColor? missing)
+        {
+            WaitReason = missing.HasValue
+                ? "No " + ColorDisplayName(missing.Value) + " feeder yet!"
+                : "Feeder busy";
+            _waitUntil = AdPause.Unscaled + 1.65f;
+        }
+
+        public float WaitAlpha(float now) => Mathf.Clamp01((_waitUntil - now) / 0.20f);
+        public void ClearFeederWait() => _waitUntil = 0f;
+
         float _nextSnooze;
         BeeSwarm _swarm;
         LeafCover _leaves;
@@ -105,6 +134,7 @@ namespace FlockFive
 
         public void Sync(BranchState state, bool sleeping = false)
         {
+            if (state.Broken || (_sleeping && !sleeping)) ClearFeederWait();
             if (state.Broken)
             {
                 if (_swarm != null) _swarm.Cover(false, Seats, -1, 0);
@@ -144,6 +174,7 @@ namespace FlockFive
             _count = state.Count;
             if (sleeping && !_sleeping)
             {
+                ShowFeederWait(state.Birds[0].Color);
                 _nextSnooze = Time.time + Random.Range(0.25f, 0.9f);
                 Sfx.Lullaby();
             }

@@ -44,15 +44,96 @@ namespace FlockFive
         float _gust;
         float _spin;
         SpriteRenderer[] _glint;
+        static Sprite _rimSprite;
+        SpriteRenderer _rim;
+        float _wakeTime = -1f;
+
+        public static Color RingColor(BirdColor color)
+        {
+            switch (color)
+            {
+                case BirdColor.Gold: return new Color32(255, 218, 64, 255);
+                case BirdColor.Peach: return new Color32(255, 140, 72, 255);
+                case BirdColor.Ruby: return new Color32(211, 45, 64, 255);
+                case BirdColor.Teal: return new Color32(38, 202, 180, 255);
+                default: return new Color32(166, 104, 221, 255);
+            }
+        }
+
+        // A beveled enamel rim on the wooden tray. The back arc disappears
+        // behind the neck of the jar. One shared mask at 1/4 sheet resolution.
+        static Sprite TrayRim()
+        {
+            if (_rimSprite != null) return _rimSprite;
+            const int w = 120, h = 40;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+                { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float dx = (x + 0.5f - w / 2f) / 52f;
+                float dy = (y + 0.5f - h / 2f) / 12f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float edge = Mathf.Abs(d - 1f) * 12f / Mathf.Max(0.32f, Mathf.Abs(dy));
+                float alpha = Mathf.Clamp01(4.5f - edge);
+                if (dy > 0f) alpha *= Mathf.Clamp01((Mathf.Abs(dx) - 0.40f) * 18f);
+                float light = Mathf.Lerp(0.46f, 1f, Mathf.Clamp01(3.6f - edge));
+                light *= 1f - 0.22f * dx * dx;
+                pixels[y * w + x] = new Color(light, light, light, alpha * 0.95f);
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _rimSprite = Sprite.Create(tex, new Rect(0, 0, w, h), Vector2.one * 0.5f,
+                OpaquePpu / 4f, 0, SpriteMeshType.FullRect);
+            return _rimSprite;
+        }
+
+        void ShowRing(bool on, float alpha = 1f)
+        {
+            if (!on || !_color.HasValue)
+            {
+                if (_rim != null) _rim.enabled = false;
+                _wakeTime = -1f;
+                return;
+            }
+            if (_rim == null)
+            {
+                var go = new GameObject("FeederRing") { layer = gameObject.layer };
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = new Vector3(0f, -244f / OpaquePpu, -0.02f);
+                _rim = go.AddComponent<SpriteRenderer>();
+                _rim.sprite = TrayRim();
+                _rim.sortingLayerID = Art.sortingLayerID;
+                SetFront(Art.sortingOrder == FrontOrder);
+            }
+            _rim.enabled = true;
+            var ink = RingColor(_color.Value);
+            float pulse = _wakeTime < 0f ? 0f : Mathf.Sin(Mathf.PI * _wakeTime / WakeSeconds);
+            ink = Color.Lerp(ink, Color.white, pulse * 0.26f);
+            ink.a = alpha;
+            _rim.color = ink;
+            _rim.transform.localScale = new Vector3(1f + pulse * 0.32f, 1f + pulse * 0.65f, 1f);
+        }
+
+        const float WakeSeconds = 0.50f;
+        public void PulseMatch(BirdColor color)
+        {
+            if (_color == color && _rim != null && _rim.enabled && !_departing)
+                _wakeTime = 0f;
+        }
 
         // The one writer for this feeder's draw order (ring, glass and tray move together).
         public void SetFront(bool front)
         {
             if (Art == null) return;
             FlockSort.Apply(Art, front ? FrontOrder : BaseOrder);
+            // In front the slight Z offset keeps the rim over the glass but below birds.
+            FlockSort.Apply(_rim, front ? FrontOrder : BaseOrder + 1);
         }
 
         public bool InTransit => _departing || _arriving;
+        public bool BusyForFlock => InTransit || _scoring;
 
         void Awake() => _planted = transform.position;
         public void PlantHere() => _planted = transform.position; // edit-mode clips/tests
@@ -102,9 +183,10 @@ namespace FlockFive
             _cord.localScale = new Vector3(0.05f / Scale, len, 1f);
         }
 
-        // The one cord is a child of this feeder. It follows the art: hidden with it, faded with it.
-        void CordShow(bool on, float a = 1f)
+        // Children follow the art through the entire arrival and retirement.
+        void ShowTrim(bool on, float a = 1f)
         {
+            ShowRing(on, a);
             if (_cordSr == null) return;
             _cordSr.enabled = on;
             var c = CordCol;
@@ -121,12 +203,13 @@ namespace FlockFive
                 _color = null;
                 _arriving = false;
                 Art.enabled = false;
-                CordShow(false);
+                ShowTrim(false);
                 ClearGlints();
                 return;
             }
             if (_departing) return;
             bool same = _color == color && Art.enabled && !_arriving;
+            if (_color != color) _wakeTime = -1f;
             _color = color;
             Art.sprite = SpriteCatalog.Feeder(color.Value);
             FitCord();
@@ -135,7 +218,7 @@ namespace FlockFive
             {
                 Art.enabled = true;
                 Art.color = Color.white;
-                CordShow(true);
+                ShowTrim(true);
                 return;
             }
             if (!glide || _scoring)
@@ -143,7 +226,7 @@ namespace FlockFive
                 _arriving = false;
                 Art.enabled = true;
                 Art.color = Color.white;
-                CordShow(true);
+                ShowTrim(true);
                 if (!_held && !_departing)
                 {
                     transform.position = _planted;
@@ -261,6 +344,7 @@ namespace FlockFive
 
         public IEnumerator PullAway()
         {
+            _wakeTime = -1f;
             _departing = true;
             _arriving = false;
             _scoring = false;
@@ -296,12 +380,12 @@ namespace FlockFive
                     var glow = Color.Lerp(Color.white, new Color(1f, 0.92f, 0.55f), burst * 0.85f);
                     glow.a = 1f - lift;
                     Art.color = glow;
-                    CordShow(true, glow.a);
+                    ShowTrim(true, glow.a);
                 }
                 yield return null;
             }
             if (Art != null) Art.enabled = false;
-            CordShow(false);
+            ShowTrim(false);
             transform.position = _planted;
             transform.localRotation = Quaternion.identity;
             transform.localScale = Vector3.one * Scale;
@@ -319,7 +403,7 @@ namespace FlockFive
             {
                 Art.enabled = true;
                 Art.color = Color.white;
-                CordShow(true);
+                ShowTrim(true);
             }
             var home = _planted;
             var from = home + new Vector3(0f, 3.1f, 0f);
@@ -416,6 +500,7 @@ namespace FlockFive
 
         public void SnapHome()
         {
+            _wakeTime = -1f;
             StopAllCoroutines();
             _held = false;
             _scoring = false;
@@ -431,7 +516,7 @@ namespace FlockFive
             if (Art != null)
             {
                 Art.color = Color.white;
-                CordShow(Art.enabled);
+                ShowTrim(Art.enabled);
             }
         }
 
@@ -441,6 +526,12 @@ namespace FlockFive
         public void Step(float dt, float now)
         {
             if (_departing) return;
+            if (_wakeTime >= 0f)
+            {
+                _wakeTime += dt;
+                if (_wakeTime >= WakeSeconds) _wakeTime = -1f;
+                ShowRing(Art != null && Art.enabled);
+            }
             if (_scoring)
             {
                 _scoreAmp = Mathf.MoveTowards(_scoreAmp, 0f, dt / 0.16f);
