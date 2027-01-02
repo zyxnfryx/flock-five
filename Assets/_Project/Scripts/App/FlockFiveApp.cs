@@ -5487,7 +5487,7 @@ namespace FlockFive
                 if (!_board.CanPick(hit))
                 {
                     _garden.Branches[hit].Shake();
-                    if (_board.IsSleeping(hit)) { Sfx.Sleep(); RaiseRuleSleepTip(); }
+                    if (_board.IsSleeping(hit)) ReplayNapReason(hit);
                     DropRouted("cantpick");
                     return;
                 }
@@ -5530,7 +5530,7 @@ namespace FlockFive
                 if (!_board.CanPick(hit))
                 {
                     _garden.Branches[hit].Shake();
-                    if (_board.IsSleeping(hit)) { Sfx.Sleep(); RaiseRuleSleepTip(); }
+                    if (_board.IsSleeping(hit)) ReplayNapReason(hit);
                     return;
                 }
                 Select(hit);
@@ -5538,6 +5538,13 @@ namespace FlockFive
             }
             Sfx.Deny();
             _garden.Branches[hit].Shake();
+        }
+
+        void ReplayNapReason(int hit)
+        {
+            _garden.Branches[hit].ShowFeederWait(_board.Branches[hit].Birds[0].Color);
+            Sfx.Sleep();
+            RaiseRuleSleepTip();
         }
 
         // A previous selection lift must not stay drawn after the selection moves
@@ -5706,6 +5713,17 @@ namespace FlockFive
                     yield return OstrichFight();
                     if (gen != _motionGen) yield break;
                 }
+            }
+            // Sample before SyncAll can replace the jar or KickCollects starts
+            // this row's own flight. A pest match still launches the usual scrap.
+            if (_board.Branches[to].IsFullMatch(out var finished))
+            {
+                int slot = _board.FeederSlotFor(finished);
+                if (slot >= 0 && ((_garden.Feeders != null && slot < _garden.Feeders.Length
+                        && _garden.Feeders[slot] != null && _garden.Feeders[slot].BusyForFlock)
+                    || (HawkView.Live != null && HawkView.Live.BlockingSlot == slot)
+                    || (SparrowView.Live != null && SparrowView.Live.BlockingSlot == slot)))
+                    _garden.Branches[to].ShowFeederWait(null);
             }
             SyncAll();
 
@@ -6025,7 +6043,7 @@ namespace FlockFive
                 yield return FinishPest(view, birds, n, branch, vsHawk, gen);
             if (gen != _motionGen) yield break;
             if (_wakeBranch >= 0 && !_gardenScoring)
-                yield return WakeRow(_wakeBranch, gen);
+                yield return WakeRow(_wakeBranch, feeder, gen);
             if (gen != _motionGen) yield break;
             _wakeBranch = -1;
             Unlock(branch);
@@ -7080,11 +7098,14 @@ namespace FlockFive
         }
 
         // One alert for the row, then a short beat before anyone flies to feed.
-        IEnumerator WakeRow(int branch, int gen)
+        IEnumerator WakeRow(int branch, FeederView feeder, int gen)
         {
             if (_garden.Branches == null || (uint)branch >= (uint)_garden.Branches.Length) yield break;
             var view = _garden.Branches[branch];
             if (view == null || view.Birds == null) yield break;
+            view.ClearFeederWait();
+            if (feeder != null && _board.Branches[branch].IsFullMatch(out var color))
+                feeder.PulseMatch(color);
             for (int i = 0; i < view.Birds.Length; i++)
             {
                 var b = view.Birds[i];
@@ -8130,7 +8151,7 @@ namespace FlockFive
                 var st = _board.Branches[view.Index];
                 if (st.Broken || st.AdLocked) continue;
                 // Sleeping rows stay on the existing Tappable rule. #296 can widen it.
-                if (!OstrichTurn.Tappable(_board, view.Index)) continue;
+                if (!(OstrichTurn.Tappable(_board, view.Index) || _board.IsSleeping(view.Index))) continue;
                 for (int s = 0; s < BranchState.Cap; s++)
                 {
                     var bird = view.Birds[s];
@@ -8201,7 +8222,7 @@ namespace FlockFive
                     var birdView = _garden.Branches[b];
                     if (birdView == null || !birdView.gameObject.activeInHierarchy) continue;
                     if (_board.Branches[birdView.Index].Broken || _board.Branches[birdView.Index].AdLocked) continue;
-                    if (!OstrichTurn.Tappable(_board, birdView.Index)) continue;
+                    if (!(OstrichTurn.Tappable(_board, birdView.Index) || _board.IsSleeping(birdView.Index))) continue;
                     for (int s = 0; s < BranchState.Cap; s++)
                     {
                         if (birdView.Birds[s] == null || !birdView.Birds[s].enabled) continue;
@@ -8221,7 +8242,7 @@ namespace FlockFive
             {
                 if (v == null || !v.gameObject.activeInHierarchy) continue;
                 var st = _board.Branches[v.Index];
-                if (st.Broken || st.AdLocked || !OstrichTurn.Tappable(_board, v.Index)) continue;
+                if (st.Broken || st.AdLocked || !(OstrichTurn.Tappable(_board, v.Index) || _board.IsSleeping(v.Index))) continue;
                 var center = v.transform.position;
                 float side = world.x * center.x;
                 if (side < 0f) continue;
@@ -9519,7 +9540,7 @@ namespace FlockFive
             PlaceFreeze(s, out _, out var retry, out var cont);
             float pad = 8f * s;
             var retryHit = new Rect(retry.x - pad, retry.y - pad * 0.35f, retry.width + pad * 2f, retry.height + pad * 0.7f);
-            return retryHit.Contains(play) || cont.Contains(play);
+            return retryHit.Contains(play) || (BonusBranches.ContinueOffered(_board, _bonusOn) && cont.Contains(play));
         }
 
         bool WaitCancelAt(Vector2 play)
@@ -9626,6 +9647,146 @@ namespace FlockFive
             StampOutlined(label, word, st, new Color(1f, 0.96f, 0.86f, 1f), 1, CornerAnchor.RestartWordRing(px));
         }
 
+        GUIStyle _waitStyle;
+        readonly GUIContent _waitText = new GUIContent();
+        readonly List<Rect> _waitBlocks = new List<Rect>(8);
+        static Texture2D _waitPlate;
+        const float WaitPlateRadius = 10f;
+
+        // Keep the medal's light on the rim and the bark dark under the cream lettering.
+        static Texture2D FeederWaitPlate()
+        {
+            if (_waitPlate != null) return _waitPlate;
+            const int w = 128, h = 36;
+            var tex = NewVipTex(w, h, "FeederWaitPlate");
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float up = y / (h - 1f);
+                for (int x = 0; x < w; x++)
+                {
+                    float depth = -PopupSdf(x + 0.5f, y + 0.5f, w, h, WaitPlateRadius);
+                    if (depth <= -0.5f) continue;
+                    Color c;
+                    if (depth < 3f)
+                    {
+                        float t = Mathf.Clamp01(depth / 3f);
+                        float bevel = Mathf.Sin(t * Mathf.PI);
+                        c = Color.Lerp(new Color(0.42f, 0.22f, 0.05f), new Color(0.93f, 0.68f, 0.18f), up);
+                        c = Color.Lerp(c, new Color(1f, 0.95f, 0.68f), bevel * (0.28f + 0.55f * up));
+                        c = Color.Lerp(c, new Color(0.16f, 0.07f, 0.02f), Mathf.InverseLerp(0.65f, 0.88f, t));
+                    }
+                    else
+                    {
+                        float grain = Mathf.Sin(y * 1.3f + 1.8f * Mathf.Sin(x * 0.09f + y * 0.17f));
+                        float streak = Mathf.Sin(y * 0.46f + x * 0.04f);
+                        c = Color.Lerp(new Color(0.17f, 0.08f, 0.04f), new Color(0.36f, 0.20f, 0.10f),
+                            0.5f + 0.24f * grain + 0.16f * streak);
+                    }
+                    c.a = Mathf.Clamp01(depth + 0.5f);
+                    pixels[y * w + x] = (Color32)c;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _waitPlate = tex;
+            return tex;
+        }
+
+        public static Rect FeederWaitField(float height, Rect safe, float scale, Rect homeHit, Rect restartHit)
+        {
+            float top = Mathf.Max(height - safe.yMax, Mathf.Max(homeHit.yMax, restartHit.yMax));
+            return Rect.MinMaxRect(safe.xMin + 6f * scale, top + 8f * scale,
+                safe.xMax - 6f * scale, height - safe.yMin - 8f * scale);
+        }
+
+        // In play-column GUI pixels, including the pillarboxed tablet. Prefer
+        // the bark just below the flock, then the closest clear strip.
+        public static Rect FeederWaitRect(Vector2 anchor, Vector2 ink, float scale,
+            Rect field, List<Rect> blocks)
+        {
+            float w = Mathf.Ceil(ink.x + 18f * scale);
+            float h = Mathf.Ceil(ink.y + 8f * scale);
+            if (w > field.width || h > field.height) return default;
+            float x = Mathf.Clamp(anchor.x - w * 0.5f, field.xMin, field.xMax - w);
+            float y = Mathf.Clamp(anchor.y, field.yMin, field.yMax - h);
+            float gap = 5f * scale;
+            for (int step = 0; step * gap <= field.height; step++)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float top = y + side * step * gap;
+                    if (top < field.yMin || top + h > field.yMax) continue;
+                    var pad = new Rect(x - gap, top - gap, w + gap * 2f, h + gap * 2f);
+                    bool clear = true;
+                    foreach (var block in blocks)
+                        if (pad.Overlaps(block)) { clear = false; break; }
+                    if (clear) return new Rect(x, top, w, h);
+                }
+            }
+            return default;
+        }
+
+
+        void AddFeederWaitObstacles(List<Rect> blocks)
+        {
+            if (_garden.Cam == null || _garden.Branches == null) return;
+            foreach (var row in _garden.Branches)
+            {
+                if (row == null || !row.gameObject.activeInHierarchy || row.Birds == null) continue;
+                foreach (var bird in row.Birds)
+                {
+                    if (bird == null || !bird.enabled || !bird.gameObject.activeInHierarchy) continue;
+                    var lo = _garden.Cam.WorldToScreenPoint(bird.bounds.min);
+                    var hi = _garden.Cam.WorldToScreenPoint(bird.bounds.max);
+                    float yMin = PhoneArea.H - hi.y;
+                    float yMax = PhoneArea.H - lo.y;
+                    blocks.Add(Rect.MinMaxRect(Mathf.Min(lo.x, hi.x), Mathf.Min(yMin, yMax), Mathf.Max(lo.x, hi.x), Mathf.Max(yMin, yMax)));
+                }
+            }
+        }
+
+        void DrawFeederWaits()
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint || _restarting
+                || _levelHive || _garden.Cam == null || _garden.Branches == null) return;
+            float now = AdPause.Unscaled;
+            _waitBlocks.Clear();
+            float s = 0f;
+            Rect field = default;
+            foreach (var row in _garden.Branches)
+            {
+                if (row == null || row.WaitAlpha(now) <= 0f || !row.gameObject.activeInHierarchy) continue;
+                if (_waitBlocks.Count == 0)
+                {
+                    HudLayout(out s, out _, out _, out var restart, out var hive);
+                    GardenCornerHits(restart, out _, out var homeHit, out var restartHit);
+                    field = FeederWaitField(PhoneArea.H, PhoneArea.Safe, s, homeHit, restartHit);
+                    _waitBlocks.Add(hive);
+                    _waitBlocks.Add(GloveBodyFresh());
+                    if (_tutorPlateOn && _tutorPlateFrame >= Time.frameCount - 1)
+                        _waitBlocks.Add(_tutorPlate);
+                    if (_bannerLastFrame >= Time.frameCount - 1) _waitBlocks.Add(_bannerLast);
+                }
+                AddFeederWaitObstacles(_waitBlocks);
+                if (_waitStyle == null) _waitStyle = CoachCaptionStyle();
+                _waitStyle.fontSize = Mathf.RoundToInt(13f * s);
+                _waitText.text = row.WaitReason;
+                var seat = _garden.Cam.WorldToScreenPoint(row.SeatWorld(2));
+                var anchor = new Vector2(seat.x, PhoneArea.H - seat.y + 5f * s);
+                var box = FeederWaitRect(anchor, _waitStyle.CalcSize(_waitText), s, field, _waitBlocks);
+                if (box.width <= 0f) continue;
+                _waitBlocks.Add(box);
+                float alpha = row.WaitAlpha(now);
+                var savedColor = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                DrawBevelPlate(FeederWaitPlate(), box, WaitPlateRadius);
+                GUI.color = savedColor;
+                _waitStyle.normal.textColor = new Color(1f, 0.96f, 0.86f, alpha);
+                _waitStyle.Draw(box, _waitText, false, false, false, false);
+            }
+        }
+
         void PaintAfterPointer()
         {
             // Before the swallows. A finished ostrich (or any clear) must not leave a
@@ -9650,6 +9811,7 @@ namespace FlockFive
                     HudLayout(out float ps, out float pTop, out _, out _, out _);
                     if (TutorialGuideLive() || _tutorPause != 0)
                         DrawCoach(ps, pTop);
+                    DrawFeederWaits();
                     if (SeasonReveal.BannerLive)
                         DrawSeasonBanner(ps, pTop);
                 }
@@ -9727,6 +9889,7 @@ namespace FlockFive
             if (_hiveInspect >= 0) DrawHiveInspect(s);
             DrawGiftSign(s);
             DrawCoach(s, top);
+            DrawFeederWaits();
             DrawSeasonBanner(s, top);
             if (_gift != GiftFace.None) DrawGiftOffer(s);
             if (_restartAsk != RestartAsk.None) DrawRestartAsk(s);
@@ -23550,6 +23713,9 @@ namespace FlockFive
         // One ad request at a time: a second Watch/Retry tap mid-request is ignored.
         void StartWatchGift()
         {
+            // A stale freeze tap must not start an ad that cannot open a gift.
+            if (!_keepStreak && (_frozen || _freezeOffer) && !BonusBranches.ContinueOffered(_board, _bonusOn))
+                return;
             if (_watchGiftLive) return;
             _watchGiftLive = true;
             _watchStarts++;
@@ -23802,6 +23968,8 @@ namespace FlockFive
 
         string GiftHeadline()
         {
+            if (_freezeOffer && !BonusBranches.ContinueOffered(_board, _bonusOn))
+                return "No more moves! Tap Retry to try again";
             if (AdRetry.Active && !_keepStreak) return AdRetry.CurrentLine;
             if (_freezeOffer) return "No more moves, you're frozen!";
             // The glove tip now sits below Watch, leaving the wood free for the reward.
@@ -23956,7 +24124,8 @@ namespace FlockFive
             if (_freezeOffer)
             {
                 bool retryReady = retryU > 0.62f;
-                bool contReady = contU > 0.62f;
+                bool contLive = BonusBranches.ContinueOffered(_board, _bonusOn);
+                bool contReady = contLive && contU > 0.62f;
                 var retryDisc = FlowerDisc(retryRest, 0f);
                 float pad = 8f * s;
                 var retryHit = new Rect(retryDisc.x - pad, retryDisc.y - pad * 0.35f, retryDisc.width + pad * 2f, retryDisc.height + pad * 0.7f);
@@ -23977,7 +24146,7 @@ namespace FlockFive
                 if (!contHeld && contU >= 1f)
                     pulse = 1f + 0.028f * Mathf.Sin(t * 2.5f);
                 float contPop = PopupMotion.PopScale(contU) * pulse;
-                if (contPop > 0.04f)
+                if (contLive && contPop > 0.04f)
                     DrawFreezeWatch(cont, contHeld, s, contPop);
                 if (GuiPaint()) SparkleFx.DrawDrift(frostA);
                 if (retry)
