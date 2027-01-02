@@ -86,6 +86,9 @@ namespace FlockFive.Editor
                 && BadgerFrozenUi.PressPasses(hot.center, default, hot, fz) && BadgerFrozenUi.PressPasses(fz.center, default, hot, fz), "");
             Check("frozen-copy-untouched", BadgerCopy.FreezeSprayFrozen == "Frozen badger.\nFreeze Spray is on hold.", "");
 
+            // ---- b128 power-level balance & regression checks ----
+            CheckPowerBalance(Check);
+
             string end = fail == 0 ? "BUILD128_OK " + pass : "BUILD128_FAIL " + fail + " passed " + pass;
             sb.AppendLine(end);
             File.WriteAllText(Out, sb.ToString());
@@ -107,6 +110,130 @@ namespace FlockFive.Editor
             Suite("build127", Build127Tests.Run);
             Suite("build128", Run);
             Debug.Log("BADGER_SET_DONE");
+        }
+
+        static void CheckPowerBalance(System.Action<string, bool, string> Check)
+        {
+            // Visit 1 (L15) first-boss curve: mostly 2-3 tiles (15/16) with one 5, even after StrongerTiles twist.
+            BadgerSchedule.BossMixCounts(1, out int v1Twos, out int v1Threes, out int v1Fives);
+            int[] v1Twist = BadgerPolish.BossTiles(1, 77);
+            int v1Low = 0, v1FiveTwist = 0, v1TwistSum = 0;
+            for (int i = 0; i < v1Twist.Length; i++)
+            {
+                v1TwistSum += v1Twist[i];
+                if (v1Twist[i] <= 3) v1Low++;
+                if (v1Twist[i] == 5) v1FiveTwist++;
+            }
+            Check("balance-l15-first-boss-curve",
+                v1Twos == 10 && v1Threes == 5 && v1Fives == 1
+                && BadgerSchedule.BossTileSum(1) == 40
+                && v1Low == 15 && v1FiveTwist == 1 && v1TwistSum == 41,
+                "base=" + v1Twos + "/" + v1Threes + "/" + v1Fives + " twistSum=" + v1TwistSum + " low=" + v1Low);
+
+            // Smooth progression across visits 1..7: strictly rising sum & fives, step <= 5, real faces only, cap at 7+.
+            bool smooth = true;
+            int prevSum = -1, prevFives = -1;
+            string smoothDetail = "";
+            for (int v = 1; v <= 7; v++)
+            {
+                BadgerSchedule.BossMixCounts(v, out int c2, out int c3, out int c5);
+                int sum = BadgerSchedule.BossTileSum(v);
+                if (c2 + c3 + c5 != BadgerSchedule.Tiles) { smooth = false; smoothDetail = "v" + v + " len"; break; }
+                if (v > 1 && (sum <= prevSum || sum - prevSum > 5 || c5 <= prevFives))
+                {
+                    smooth = false;
+                    smoothDetail = "v" + v + " sum=" + sum + " prev=" + prevSum + " c5=" + c5;
+                    break;
+                }
+                prevSum = sum;
+                prevFives = c5;
+            }
+            bool capped = BadgerSchedule.BossTileSum(7) == 63 && BadgerSchedule.BossTileSum(50) == 63;
+            Check("balance-smooth-progression", smooth && capped, smoothDetail);
+
+            // Forced tutorial slam (coach move 3) lands as chip damage only (<= ForcedSlamChipCap == 1).
+            var coach = new BadgerFight(1, 19,
+                new[] { 5, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 },
+                new[] { 2, 5, 5, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }, true);
+            bool coachOk = true;
+            BadgerRound r3 = default;
+            BadgerDontCare slam3 = default;
+            for (int m = 1; m <= 3; m++)
+            {
+                if (coach.BossPick() < 0) { coachOk = false; break; }
+                int pPick = coach.GuidedTile;
+                if (pPick < 0 || !coach.PlayerPick(pPick)) { coachOk = false; break; }
+                coach.TryDontCare(_ => 99, out var slam);
+                if (m == 3) slam3 = slam;
+                if (!coach.Resolve(out var rr)) { coachOk = false; break; }
+                if (m == 3) r3 = rr;
+            }
+            Check("balance-forced-tutorial-slam-chip-only",
+                coachOk && slam3.Forced && slam3.Hit && r3.DontCare && r3.Halved
+                && BadgerFight.ForcedSlamChipCap == 1 && r3.BossGained <= BadgerFight.ForcedSlamChipCap && r3.BossGained > 0,
+                "forced=" + slam3.Forced + " bossGain=" + r3.BossGained + " bossHoney=" + r3.BossHoney);
+
+            // Non-forced slam still lets the badger score full honey when he wins.
+            var regular = new BadgerFight(1, 23,
+                new[] { 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 },
+                new[] { 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 }, false);
+            regular.BossPick(); regular.PlayerPick(0); regular.TryDontCare(_ => 99, out _); regular.Resolve(out _);
+            regular.BossPick(); regular.PlayerPick(1);
+            bool regHit = regular.TryDontCare(_ => 0, out var regSlam);
+            regular.Resolve(out var regRound);
+            Check("balance-regular-slam-keeps-full-boss-score",
+                regHit && !regSlam.Forced && regRound.Halved && regRound.BossGained == regRound.BossHoney,
+                "bossGain=" + regRound.BossGained + " bossHoney=" + regRound.BossHoney);
+
+            // Desperate slam bump is tuned to +10% (less late-fight RNG spike).
+            Check("balance-desperate-slam-bump-10",
+                BadgerPolish.DesperateChanceAdd == 10
+                && BadgerPolish.SlamChance(15, BadgerMood.Desperate) == 25
+                && BadgerPolish.SlamChance(15, BadgerMood.Rattled) == 15,
+                "add=" + BadgerPolish.DesperateChanceAdd);
+
+            // 0-coin playability: a strong deck beats Visit 1 without spending any coins across seeded runs.
+            int keepCoins = Purse.Coins;
+            try
+            {
+                if (keepCoins > 0) Purse.TrySpend(keepCoins);
+                int zeroCoinWins = 0;
+                int[] strongDeck = { 5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2 };
+                for (int seed = 1; seed <= 10; seed++)
+                {
+                    var f = new BadgerFight(1, seed, strongDeck, BadgerPolish.BossTiles(1, seed), false);
+                    while (f.Result == BadgerResult.Playing)
+                    {
+                        int bIx = f.BossPick();
+                        int bVal = f.BossHoney(bIx);
+                        int best = -1, bestVal = 99;
+                        for (int i = 0; i < f.PlayerCount; i++)
+                        {
+                            if (!f.PlayerOpen(i)) continue;
+                            int v = f.PlayerHoney(i);
+                            if (v > bVal && v < bestVal) { best = i; bestVal = v; }
+                        }
+                        if (best < 0)
+                        {
+                            for (int i = 0; i < f.PlayerCount; i++)
+                            {
+                                if (!f.PlayerOpen(i)) continue;
+                                if (best < 0 || f.PlayerHoney(i) < f.PlayerHoney(best)) best = i;
+                            }
+                        }
+                        f.PlayerPick(best);
+                        f.TryDontCare(out _);
+                        f.Resolve(out _);
+                    }
+                    if (f.Result == BadgerResult.PlayerWon) zeroCoinWins++;
+                }
+                Check("balance-zero-coin-playable-l15", zeroCoinWins >= 9 && Purse.Coins == 0,
+                    "wins=" + zeroCoinWins + "/10 coins=" + Purse.Coins);
+            }
+            finally
+            {
+                if (Purse.Coins < keepCoins) Purse.Credit(keepCoins - Purse.Coins);
+            }
         }
 
         static string Slice(string s, string a, string b)
