@@ -302,6 +302,9 @@ namespace FlockFive
             if (e == null) return;
             var t = e.type;
             if (t != EventType.MouseDown && t != EventType.MouseUp && t != EventType.MouseDrag) return;
+            // An open modal owns the pointer. The caption swallow runs after
+            // the router, so it must not dismiss the caption or eat the modal.
+            if (PointerModalOpen()) return;
             if (_ruleTip != RuleTip.None)
             {
                 if (t == EventType.MouseDown && e.button == 0)

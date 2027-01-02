@@ -2594,6 +2594,9 @@ namespace FlockFive.Editor
             EachPhoneWidth(Check, "garden1-lesson-restart-drawn-cancel", (app, t, flags) => DrawnRestartTap(app, t, flags, false, 0, true, false), new[] { 402, 412 });
             EachPhoneWidth(Check, "garden1-lesson-restart-drawn-restart", (app, t, flags) => DrawnRestartTap(app, t, flags, true, 0, true, false), new[] { 402, 412 });
             EachPhoneWidth(Check, "garden-restart-drawn-outside", (app, t, flags) => DrawnRestartTap(app, t, flags, false, 5, false, true), new[] { 402, 412, 820 });
+            EachPhoneWidth(Check, "garden1-step2-caption-restart-cancel", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 0), new[] { 402 });
+            EachPhoneWidth(Check, "garden1-step2-caption-restart-confirm", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 1), new[] { 402 });
+            EachPhoneWidth(Check, "garden1-step2-caption-outside-keeps-caption", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 2), new[] { 402 });
         }
 
         static string DrawnRestartTap(FlockFiveApp app, System.Type t, BindingFlags flags, bool restart, int garden, bool lesson, bool outside)
@@ -2672,6 +2675,81 @@ namespace FlockFive.Editor
             restartR = new Rect(inner.xMax - bw, inner.yMax - bh, bw, bh);
         }
 
+
+        // Step-2 caption "Nice! That feeder wants a new color. Check the top."
+        // is a rule tip. Drive Update then TakeGuiPointer then the dialog draw,
+        // which is the live down/up order. The older lesson tests only set the
+        // coach glove, so they never met the caption rule handler.
+        static string Step2CaptionRestartTap(FlockFiveApp app, System.Type t, BindingFlags flags, int kind)
+        {
+            t.GetField("_splash", flags).SetValue(app, false);
+            t.GetField("_board", flags).SetValue(app, LevelData.Open(0));
+            var coach = t.GetField("_coach", flags);
+            if (coach != null) coach.SetValue(app, true);
+            var rule = t.GetField("_ruleTip", flags);
+            rule.SetValue(app, System.Enum.Parse(rule.FieldType, "Feeder"));
+            var board = (Board)t.GetField("_board", flags).GetValue(app);
+            for (int i = 0; i < board.Branches.Count && !board.HasMoved; i++)
+                for (int j = 0; j < board.Branches.Count && !board.HasMoved; j++)
+                    board.TryMove(i, j, out _);
+            if (!board.HasMoved) return "could not move";
+            t.GetMethod("Restart", flags).Invoke(app, null);
+            var ask = t.GetField("_restartAsk", flags);
+            if (ask.GetValue(app).ToString() != "Plain") return "dialog did not open: " + ask.GetValue(app);
+            if (rule.GetValue(app).ToString() != "Feeder") return "step-2 caption was not up";
+
+            var place = t.GetMethod("PlacePlainRestart", flags);
+            object[] args = { DeviceFit.Ui(), null, null, null };
+            place.Invoke(app, args);
+            var cancelR = (Rect)args[2];
+            var restartR = (Rect)args[3];
+            Vector2 target = kind == 2 ? new Vector2(201f, 150f) : (kind == 1 ? restartR.center : cancelR.center);
+            PlayerPointerStep(app, t, flags, target);
+
+            string state = ask.GetValue(app).ToString();
+            string caption = rule.GetValue(app).ToString();
+            var snap = t.GetField("EditorSnapRound", flags).GetValue(app);
+            var now = (Board)t.GetField("_board", flags).GetValue(app);
+            if (kind == 2)
+            {
+                if (state != "Plain") return "outside tap closed the dialog: " + state;
+                if (caption != "Feeder") return "outside tap advanced the caption: " + caption;
+                if (snap != null) return "outside tap restarted the garden";
+                if (now != board || !now.HasMoved) return "outside tap changed the board";
+                return null;
+            }
+            if (kind == 0 && caption != "Feeder") return "dialog tap advanced the caption: " + caption;
+            if (kind == 0)
+            {
+                if (state != "None") return "Cancel did not close the dialog: " + state;
+                if (snap != null) return "Cancel restarted the garden";
+                if (now != board || !now.HasMoved) return "Cancel changed the board";
+                return null;
+            }
+            if (state != "None") return "Restart did not close the dialog: " + state;
+            if (snap == null) return "Restart did not restart the garden";
+            return null;
+        }
+
+        static void PlayerPointerStep(FlockFiveApp app, System.Type t, BindingFlags flags, Vector2 at)
+        {
+            var update = t.GetMethod("UpdateBody", flags);
+            var take = t.GetMethod("TakeGuiPointer", flags);
+            var draw = t.GetMethod("DrawRestartAsk", flags);
+            var swallow = t.GetMethod("SwallowRuleTipPointer", flags);
+            float s = DeviceFit.Ui();
+            InjectGuiPress(at, 7);
+            update.Invoke(app, null);
+            take.Invoke(app, null);
+            if (swallow != null) swallow.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+            InjectGuiRelease(at, 7);
+            update.Invoke(app, null);
+            take.Invoke(app, null);
+            if (swallow != null) swallow.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+        }
+
         static void PressDrawn(FlockFiveApp app, System.Type t, BindingFlags flags, Vector2 at)
         {
             var take = t.GetMethod("TakeGuiPointer", flags);
@@ -2679,10 +2757,10 @@ namespace FlockFive.Editor
             float s = DeviceFit.Ui();
             InjectGuiPress(at, 7);
             take.Invoke(app, null);
-            try { draw.Invoke(app, new object[] { s }); } catch (System.Exception) { }
+            draw.Invoke(app, new object[] { s });
             InjectGuiRelease(at, 7);
             take.Invoke(app, null);
-            try { draw.Invoke(app, new object[] { s }); } catch (System.Exception) { }
+            draw.Invoke(app, new object[] { s });
         }
 
         static void CheckGardenRestart(System.Action<string, bool, string> Check)
