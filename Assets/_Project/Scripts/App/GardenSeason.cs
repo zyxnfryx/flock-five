@@ -20,8 +20,10 @@ namespace FlockFive
     //   31-39  spring
     //   40+    summer, fall, winter, spring, ... on a FIXED grid: change k is 40 + 8k
     //          (40, 48, 56, 64, 72, 80, 88, 96, ...). A change may land on a honey badger
-    //          garden. It slides +1 (for that change only, the grid does not shift) when it
-    //          would land on an ostrich garden.
+    //          garden (56, 96, ...): it does not slide, and SeasonScene.BadgerMayStart keeps
+    //          the badger waiting until the scene is done. It slides +1 (for that change only,
+    //          the grid does not shift) when it would land on an ostrich garden, including a
+    //          replayed ostrich layout past the ladder (88 -> 89 on the 50-garden ladder).
     // Brandon's rule: a backdrop change never lands on an ostrich garden.
     // SeasonReveal plays that change once, the first time the garden is entered.
     public static class GardenSeason
@@ -60,11 +62,14 @@ namespace FlockFive
             return BadgerSchedule.Due(level - 1);
         }
 
-        // Ostrich garden: authored ostrich stages in the ladder (LevelData.Level.Ostrich).
-        // Past the authored ladder there are none yet.
+        // Ostrich garden: the layout this garden plays is an authored ostrich stage
+        // (LevelData.Level.Ostrich). Past the ladder the layouts replay (LevelData.Open uses
+        // Index % Count), so 77, 88, 93, ... play the 27, 38, 43 ostrich and count here too.
         public static bool IsOstrichLevel(int level)
         {
-            return level >= 1 && level <= LevelData.Count && LevelData.Peek(level - 1).Ostrich;
+            if (level < 1 || LevelData.Count == 0) return false;
+            var lv = LevelData.Peek(level - 1);
+            return lv != null && lv.Ostrich;
         }
 
         // Rotation change number k (0 = RotateFrom): fixed grid RotateFrom + 8k, +1 (repeat)
