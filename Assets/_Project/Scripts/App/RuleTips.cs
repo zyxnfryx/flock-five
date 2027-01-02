@@ -21,7 +21,7 @@ namespace FlockFive
         public const string KitLine = "Crowns with crowns.\nBows with bows! Five a set.";
         public const string FeederLine = "Nice! That feeder wants\na new color. Check the top.";
         public const float ReadSeconds = 4f;
-        public const string SleepLine = "These birds are napping.\nThey wake for their color.";
+        public const string SleepLine = "These birds are napping.\nThey wake when a feeder\nwants their color.";
 
         // Longest a frozen tip may hold the garden before it clears itself.
         public const float HoldMax = 30f;
