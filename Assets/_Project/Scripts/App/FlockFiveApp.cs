@@ -32,8 +32,9 @@ namespace FlockFive
         bool _won;
         Board _seed;
         bool _keepStreak;
-        enum RestartAsk { None, Sure, Keep }
+        enum RestartAsk { None, Sure, Keep, Plain }
         RestartAsk _restartAsk;
+        GiftFace _restartGift;
         // Seconds into the kept-badge heal. Negative means the chip is still at risk.
         float _streakHealAge = -1f;
         int _restartSavedMul;
@@ -989,6 +990,32 @@ namespace FlockFive
                 Sfx.CardTap();
                 return;
             }
+            // Frozen Retry shares this entry. Its gift card already owns the choice.
+            if (!_freezeOffer && _board != null && _board.HasMoved)
+            {
+                // Top-bar Restart is live over a gift. Suspend its input until Cancel.
+                _restartGift = _gift;
+                _gift = GiftFace.None;
+                _restartAsk = RestartAsk.Plain;
+                Sfx.CardTap();
+                return;
+            }
+            StartRestartRound();
+        }
+
+        void AnswerPlainRestart(bool restart)
+        {
+            _restartAsk = RestartAsk.None;
+            if (restart) StartRestartRound();
+            else
+            {
+                _gift = _restartGift;
+                Sfx.CardTap();
+            }
+        }
+
+        void StartRestartRound()
+        {
 #if UNITY_EDITOR
             var round = SnapRound();
             EditorSnapRound = round;
@@ -4342,7 +4369,7 @@ namespace FlockFive
             }
             // A rule tip owns the pointer. Dismiss it and do not fall through onto a branch,
             // even if the tutor pause did not catch this frame.
-            if (_ruleTip != RuleTip.None)
+            if (_ruleTip != RuleTip.None && !PointerModalOpen())
             {
                 RuleTipFadeTick();
                 if (TickRuleHold()) return;
@@ -4994,6 +5021,19 @@ namespace FlockFive
 
         bool TryDrawnGlove(Vector2 windowGui, bool releaseEdge, int pointerId)
         {
+            // Any open modal owns its taps. A release on a modal button is not a
+            // HUD button, and the glove used to swallow that release
+            // (consumedBy=glove) before the modal's HitPad saw it. Lesson
+            // captions are not modals, so the glove still runs there, and Home
+            // and Restart still act during a lesson caption.
+            if (OpenModal() != ModalBlock.Id.None || _freezeOffer || _restartAd)
+            {
+                // Gift X, Watch, Home, and Restart are performed inside the glove
+                // yield. Let that yield run, then stand the glove down so it
+                // cannot swallow the modal's own release.
+                CoachControlYields(windowGui, releaseEdge);
+                return false;
+            }
             _gloveEdgeId = pointerId;
             // The drawn glove, including on the home face and after the cue
             // has been cleared. Garden hops still require the splash to be down.
@@ -9302,6 +9342,15 @@ namespace FlockFive
                 FinishPointerClaim("naming-control", tapEdge ? tapEv : null);
                 return;
             }
+            // One order: an open modal first, then the lesson caption or rule
+            // handler, then the glove. A modal keeps its own HitPad events, and
+            // an outside tap is swallowed so the caption cannot advance under it.
+            if (PointerModalOpen())
+            {
+                if (ModalPointerStep(play, release))
+                    FinishPointerClaim(_tapWho ?? "modal", tapEdge ? tapEv : null);
+                return;
+            }
             if (OverlayOwnsPress(play, release))
             {
                 FinishPointerClaim(_tapWho ?? "overlay", tapEdge ? tapEv : null);
@@ -9367,6 +9416,106 @@ namespace FlockFive
 #endif
             release = false;
             return Pressed(out screen);
+        }
+
+
+        bool PointerModalOpen()
+        {
+            return OpenModal() != ModalBlock.Id.None || _freezeOffer || _restartAd;
+        }
+
+        // Modal controls that finish in their own HitPad keep the event.
+        // Gift X, Watch, and the other overlay claims that already act here
+        // still act here. Everything else under the modal is swallowed.
+        // Returns true when this step consumed the pointer.
+        bool ModalPointerStep(Vector2 play, bool release)
+        {
+            if (GiftOverlayOwns(play, release)) return true;
+            if (_fivesOpen)
+            {
+                if (release)
+                {
+                    _fivesOpen = false;
+                    _fivesAnim = 0f;
+                    _fivesChipHeld = false;
+                }
+                float s = DeviceFit.Ui();
+                var g = LayoutFivesBoard(PhoneArea.W, PhoneArea.H, PhoneArea.Safe, s);
+                _tapWho = FivesCloseRect(g.Panel, s).Contains(play) ? "fives-close" : "fives-glass";
+                return true;
+            }
+            if (_dailyAskOpen && _dailyAskNoHitOn && _dailyAskNoHit.Contains(play))
+            {
+                if (release) TakeDailyAskNotNow(_dailyAskNoHit, play);
+                _tapWho = "not-now";
+                return true;
+            }
+            if (_avatarRename && _avatarRenameR.width > 2f)
+            {
+                RegisterAvatarPlate(DeviceFit.Ui());
+                if (_avatarRenameR.Contains(play) && !PlateControlAt(play))
+                {
+                    _tapWho = "naming";
+                    return true;
+                }
+            }
+            if (RewardChoiceButtonsDue())
+            {
+                bool hasAd = _rewardHasAd == 1;
+                var lay = LayoutRewardChoice(_rewardFace, PhoneArea.W, PhoneArea.H, hasAd);
+                if (lay.Primary.Contains(play) || (hasAd && lay.Secondary.Contains(play)))
+                    return false;
+                _tapWho = "reward";
+                return true;
+            }
+            if (_restartAsk == RestartAsk.Plain)
+            {
+                PlacePlainRestart(DeviceFit.Ui(), out _, out var cancel, out var restart);
+                if (cancel.Contains(play) || restart.Contains(play)) return false;
+                _tapWho = "restart-ask";
+                return true;
+            }
+            if (_hiveInspect >= 0)
+            {
+                InspectCorners(DeviceFit.Ui(), PhoneArea.Safe, out _, out var xBtn);
+                if (xBtn.Contains(play))
+                {
+                    _tapWho = "album-x";
+                    return false;
+                }
+            }
+            // Home and Restart stay live under the gift card, as before.
+            if (_gift == GiftFace.Card && !_freezeOffer)
+            {
+                int which = HudControl(play);
+                if (which == 1 || which == 2 || which == 3)
+                {
+                    // These used to run inside the glove yield. Do that here,
+                    // then stop, so the glove is not a second owner.
+                    CoachControlYields(play, release);
+                    return _pointerClaimed;
+                }
+            }
+            if (_freezeOffer && FreezeControlAt(play)) return false;
+            if (_gift == GiftFace.Wait && WaitCancelAt(play)) return false;
+            // Leave the event for the modal button drawn after this router.
+            if (ModalLeavesHitPad(play)) return false;
+            _tapWho = "modal";
+            return true;
+        }
+
+        bool ModalLeavesHitPad(Vector2 play)
+        {
+            // Buttons that HitPad after the router. Outside points are not listed,
+            // so they are swallowed and cannot reach the caption.
+            if (_restartAsk != RestartAsk.None) return false;
+            if (_settingsOpen || _welcomeOpen || _dailyOpen || _dailyAskOpen) return true;
+            if (_streakSlide >= 0f || _clearOffer || _clearReward) return true;
+            if (_pokerPayOpen || _avatarRename) return true;
+            if (VipOffer.IsOpen || VipOffer.SoftUp) return true;
+            if (_adoptLive && _adoptStep != AdoptStep.Look) return true;
+            if (_hiveInspect >= 0) return true;
+            return false;
         }
 
         // One owner for every overlay control. Update presses and TakeGuiPointer
@@ -12562,12 +12711,176 @@ namespace FlockFive
             DrawRewardStamp(r, StreakTier.Display(Purse.Streak), 1f, age, 0.48f);
         }
 
+
+        // Same rects the plain restart confirm draws, so a tap test can press them.
+        void PlacePlainRestart(float s, out Rect card, out Rect cancel, out Rect restart)
+        {
+            float w = StandardPopupWidth(s);
+            // Two round flowers sit side by side, so each is smaller than the
+            // single freeze-card flower. Both stay inside the wooden card.
+            float btn = Mathf.Min(w * 0.30f, 96f * s);
+            float h = w * (501f / 780f) + btn * 0.55f;
+            float capH = PhoneArea.H * 0.72f;
+            if (h > capH) h = capH;
+            card = PlacePopup(s, w, h, 0.46f);
+            float gap = Mathf.Max(18f * s, btn * 0.28f);
+            float y = card.yMax - btn - Mathf.Max(10f * s, btn * 0.12f);
+            float total = btn * 2f + gap;
+            float x = card.center.x - total * 0.5f;
+            cancel = new Rect(x, y, btn, btn);
+            restart = new Rect(x + btn + gap, y, btn, btn);
+        }
+
+        void DrawPlainRestartAsk(float s)
+        {
+            PlacePlainRestart(s, out var card, out var cancel, out var restart);
+            if (OnGuiOpen)
+                ModalBlock.Paint(ModalBlock.Id.Restart, new Color(0.04f, 0.03f, 0.02f, 0.78f));
+            bool cancelHit = HitPad(cancel, out bool cancelHeld);
+            bool restartHit = HitPad(restart, out bool restartHeld);
+            if (cancelHit || restartHit) AnswerPlainRestart(restartHit && !cancelHit);
+
+            var tex = SpriteCatalog.AdCard != null ? SpriteCatalog.AdCard.texture : null;
+            if (tex != null && GuiPaint())
+            {
+                GUI.color = new Color(0.10f, 0.06f, 0.03f, 0.40f);
+                GUI.DrawTexture(new Rect(card.x + 6f, card.y + 14f, card.width, card.height), tex, ScaleMode.ScaleToFit, true);
+                GUI.color = Color.white;
+                GUI.DrawTexture(card, tex, ScaleMode.ScaleToFit, true);
+                QuietFrameFlowers(card);
+            }
+
+            // Wider plate so "Restart this garden?" can stay on one line on phones.
+            var plate = new Rect(
+                card.x + card.width * 0.07f,
+                card.y + card.height * 0.16f,
+                card.width * 0.86f,
+                card.height * 0.46f);
+            if (GuiPaint())
+            {
+                GUI.color = new Color(0.04f, 0.02f, 0.01f, 0.78f);
+                GUI.DrawTexture(plate, Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.78f, 0.22f, 0.55f);
+                GUI.DrawTexture(new Rect(plate.x + 2f * s, plate.y + 2f * s, plate.width - 4f * s, 3f * s), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(plate.x + 2f * s, plate.yMax - 5f * s, plate.width - 4f * s, 3f * s), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(plate.x + 2f * s, plate.y + 2f * s, 3f * s, plate.height - 4f * s), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(plate.xMax - 5f * s, plate.y + 2f * s, 3f * s, plate.height - 4f * s), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
+
+            if (!OnGuiOpen) return;
+            if (_giftTitle == null)
+                _giftTitle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            var title = _giftTitle;
+            var cap = CoachLineStyle();
+            if (cap != null && cap.font != null) title.font = cap.font;
+            title.fontStyle = FontStyle.Bold;
+            title.alignment = TextAnchor.MiddleCenter;
+            title.wordWrap = true;
+            float insetX = Mathf.Max(8f * s, plate.width * 0.04f);
+            float textW = plate.width - insetX * 2f;
+            const string head = "Restart this garden?";
+            // Same words as the Tutorial copy. The break is layout only, so
+            // "be lost." does not sit alone on the second line.
+            const string body = "Your moves so far\nwill be lost.";
+            int headLo = Mathf.Max(18, Mathf.RoundToInt(20f * s));
+            int headHi = Mathf.Max(headLo + 4, Mathf.RoundToInt(36f * s));
+            title.wordWrap = false;
+            title.clipping = TextClipping.Overflow;
+            int oneLine = FitFont(title, head, textW, plate.height * 0.34f, headLo, headHi);
+            title.fontSize = oneLine;
+            bool headFits = title.CalcSize(new GUIContent(head)).x <= textW + 0.5f && oneLine >= headLo;
+            float titleH;
+            if (headFits)
+            {
+                title.wordWrap = false;
+                titleH = Mathf.Max(plate.height * 0.36f, title.fontSize * 1.7f);
+            }
+            else
+            {
+                // Narrow widths may still wrap. Give both lines room so the
+                // "g" descender is not clipped by the line below.
+                title.wordWrap = true;
+                title.fontSize = FitFontWrapped(title, head, textW, plate.height * 0.48f, headLo, headHi);
+                titleH = Mathf.Max(plate.height * 0.52f, title.fontSize * 2.8f);
+            }
+            var titleR = new Rect(plate.x + insetX, plate.y + plate.height * 0.06f, textW, titleH);
+            int headStroke = Mathf.Max(1, Mathf.RoundToInt(title.fontSize * 0.06f));
+            StampOutlined(titleR, head, title, new Color(1f, 0.96f, 0.72f), 1, headStroke);
+
+            var bodyStyle = title;
+            bodyStyle.fontStyle = FontStyle.Normal;
+            bodyStyle.wordWrap = true;
+            bodyStyle.clipping = TextClipping.Overflow;
+            bodyStyle.alignment = TextAnchor.UpperCenter;
+            int bodyLo = Mathf.Max(13, Mathf.RoundToInt(14f * s));
+            int bodyHi = Mathf.Max(bodyLo, Mathf.Min(title.fontSize - 2, Mathf.RoundToInt(22f * s)));
+            if (bodyHi < bodyLo) bodyHi = bodyLo;
+            bodyStyle.fontSize = FitFontWrapped(bodyStyle, body, textW, plate.height * 0.40f, bodyLo, bodyHi);
+            if (bodyStyle.fontSize >= title.fontSize)
+                bodyStyle.fontSize = Mathf.Max(bodyLo, title.fontSize - 2);
+            float bodyTop = titleR.yMax + Mathf.Max(4f * s, title.fontSize * 0.12f);
+            var bodyR = new Rect(plate.x + insetX, bodyTop, textW, Mathf.Max(24f, plate.yMax - bodyTop - 6f * s));
+            int bodyStroke = Mathf.Max(1, Mathf.RoundToInt(bodyStyle.fontSize * 0.05f));
+            StampOutlined(bodyR, body, bodyStyle, new Color(1f, 0.96f, 0.82f), 1, bodyStroke);
+            bodyStyle.fontStyle = FontStyle.Bold;
+            bodyStyle.alignment = TextAnchor.MiddleCenter;
+
+            if (!OnGuiOpen) return;
+            DrawPlainRestartFlower(cancel, cancelHeld, false, "Cancel", s);
+            DrawPlainRestartFlower(restart, restartHeld, true, "Restart", s);
+        }
+
+        static void DrawPlainRestartFlower(Rect flower, bool held, bool warm, string lab, float s)
+        {
+            var disc = DrawPopupButton(flower, held, warm, 0.35f);
+            if (_giftWatch == null)
+                _giftWatch = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = false
+                };
+            var st = _giftWatch;
+            st.fontStyle = FontStyle.Bold;
+            st.alignment = TextAnchor.MiddleCenter;
+            st.wordWrap = false;
+            // The cap is the flower's top face. The old box was only 46% of
+            // that cap, which fitted "Cancel" and "Restart" down to about 10 px.
+            // Darker brown on the muted wood face. The previous brown was 3.7:1
+            // against that face; this label is above 4.5:1 against the face itself.
+            Color inkColor = warm ? new Color(0.28f, 0.12f, 0.04f) : new Color(0.08f, 0.04f, 0.015f);
+            float capW = Mathf.Max(28f, flower.width * 0.78f);
+            float capH = Mathf.Max(22f, disc.height * 0.92f);
+            int lo = 16;
+            int hi = Mathf.Max(lo, Mathf.RoundToInt(30f * s));
+            st.clipping = TextClipping.Overflow;
+            st.fontSize = FitFont(st, lab, capW, capH, lo, hi);
+            if (st.fontSize < lo) st.fontSize = lo;
+            var content = new GUIContent(lab);
+            int guard = 0;
+            while (st.fontSize > lo && guard < 24 && st.CalcSize(content).x > capW)
+            {
+                st.fontSize -= 1;
+                guard++;
+            }
+            var labelR = new Rect(disc.center.x - capW * 0.5f, disc.center.y - capH * 0.5f, capW, capH);
+            StampLightOutline(labelR, lab, st, inkColor);
+        }
+
         void DrawRestartAsk(float s)
         {
             if (_restartAsk == RestartAsk.None) return;
+            // Plain confirm draws its own wooden card. Handle its buttons before
+            // the shared backdrop, which cannot paint outside a real OnGUI pass.
+            if (_restartAsk == RestartAsk.Plain)
+            {
+                DrawPlainRestartAsk(s);
+                return;
+            }
             ModalBlock.Paint(ModalBlock.Id.Restart, new Color(0.04f, 0.03f, 0.02f, 0.78f));
             float w = StandardPopupWidth(s);
-            bool sure = _restartAsk == RestartAsk.Sure;
+            bool plain = _restartAsk == RestartAsk.Plain;
+            bool sure = plain || _restartAsk == RestartAsk.Sure;
             float h = sure ? Mathf.Max(220f * s, w * 0.46f) : Mathf.Max(300f * s, w * 0.58f);
             float capH = PhoneArea.H * 0.62f;
             if (h > capH) h = capH;
@@ -12581,6 +12894,11 @@ namespace FlockFive
             var st = _giftTitle;
             float bw = inner.width * 0.44f;
             float bh = Mathf.Max(PopupBarHeight(s, w) * 1.28f, 56f * s);
+            if (plain)
+            {
+                DrawPlainRestartAsk(s);
+                return;
+            }
             if (sure)
             {
                 var noR = new Rect(inner.x, inner.yMax - bh, bw, bh);
@@ -12589,9 +12907,14 @@ namespace FlockFive
                 bool yes = HitPad(yesR, out bool yesHeld);
                 DrawPopupButton(noR, noHeld, PopupTint.Red);
                 DrawPopupButton(yesR, yesHeld, PopupTint.Green);
-                DrawPopupWord(noR, "No", st, s);
-                DrawPopupWord(yesR, "Yes", st, s);
-                DrawTipFamily(CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
+                DrawPopupWord(noR, plain ? "Cancel" : "No", st, s);
+                DrawPopupWord(yesR, plain ? "Restart" : "Yes", st, s);
+                DrawTipFamily(plain ? "Restart level?" : CoachTap.Caption(CoachStep.RestartSure), 1f, "restart.ask");
+                if (plain)
+                {
+                    if (no || yes) AnswerPlainRestart(yes && !no);
+                    return;
+                }
                 if (no) { _restartAsk = RestartAsk.None; Sfx.CardTap(); return; }
                 if (yes)
                 {
@@ -15095,6 +15418,21 @@ namespace FlockFive
         // Label count is stable across Layout and Repaint (HitPad ids).
         // The celebration WIN amount does not use this. The white keyline washes into
         // the gold rays; that word is StampWinBurst.
+        // Light outline only. No dark outer rim.
+        static void StampLightOutline(Rect r, string text, GUIStyle st, Color fill)
+        {
+            float a = Mathf.Clamp01(fill.a * _imGuiFade);
+            if (a < 0.04f) return;
+            var body = RimContent(text);
+            var seat = LockSeat(r);
+            var ri = CardArt.RimInner;
+            ri.a = a;
+            Paint(st, ri);
+            Rim(seat, body, st, 1f);
+            Paint(st, fill);
+            LabelAt(seat, 0, 0, body, st);
+        }
+
         static void StampLight(Rect r, string text, GUIStyle st, Color fill)
         {
             float a = Mathf.Clamp01(fill.a);

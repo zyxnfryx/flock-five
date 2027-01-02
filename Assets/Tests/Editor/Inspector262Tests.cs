@@ -157,6 +157,9 @@ namespace FlockFive.Editor
             CheckRestartDoesNotArmLessonGuard(Check);
             CheckSameFrameLifts(Check);
             CheckDistinctReleaseIds(Check);
+            CheckGardenRestart(Check);
+            CheckGardenRestartDrawnTaps(Check);
+            CheckModalGloveStandDown(Check);
             CheckRestartAskAfterResume(Check);
             CheckReminderAfterReward(Check);
             Check("reminder-waits-for-reward",
@@ -2521,6 +2524,297 @@ namespace FlockFive.Editor
                 if (stamps >= 2 && !otherUp && !matched) return null;
                 return "stamps " + stamps + " otherUp " + otherUp + " matched " + matched;
             }, new[] { 820, 402 });
+        }
+
+
+
+        static void CheckModalGloveStandDown(System.Action<string, bool, string> Check)
+        {
+            EachPhoneWidth(Check, "modal-glove-stand-down", (app, t, flags) =>
+            {
+                t.GetField("_splash", flags).SetValue(app, false);
+                var glove = t.GetMethod("TryDrawnGlove", flags);
+                var hud = t.GetMethod("HudControl", flags);
+                var at = new Vector2(PhoneArea.W * 0.5f, PhoneArea.H * 0.55f);
+                int which = (int)hud.Invoke(app, new object[] { at });
+                if (which != 0) return "probe point is a HUD button " + which;
+
+                string Probe(string label, System.Action open, System.Action close)
+                {
+                    open();
+                    bool took = (bool)glove.Invoke(app, new object[] { at, true, 7 });
+                    close();
+                    return took ? label + " release was taken by the glove" : null;
+                }
+
+                var ask = t.GetField("_restartAsk", flags);
+                string bad = Probe("restart confirm", () => ask.SetValue(app, System.Enum.Parse(ask.FieldType, "Plain")), () => ask.SetValue(app, System.Enum.ToObject(ask.FieldType, 0)));
+                if (bad != null) return bad;
+                var freeze = t.GetField("_freezeOffer", flags);
+                bad = Probe("freeze card", () => freeze.SetValue(app, true), () => freeze.SetValue(app, false));
+                if (bad != null) return bad;
+                var gift = t.GetField("_gift", flags);
+                bad = Probe("gift card", () => gift.SetValue(app, System.Enum.Parse(gift.FieldType, "Card")), () => gift.SetValue(app, System.Enum.ToObject(gift.FieldType, 0)));
+                if (bad != null) return bad;
+                var settings = t.GetField("_settingsOpen", flags);
+                bad = Probe("settings", () => settings.SetValue(app, true), () => settings.SetValue(app, false));
+                if (bad != null) return bad;
+                var daily = t.GetField("_dailyOpen", flags);
+                bad = Probe("daily bonus", () => daily.SetValue(app, true), () => daily.SetValue(app, false));
+                if (bad != null) return bad;
+                var dailyAsk = t.GetField("_dailyAskOpen", flags);
+                bad = Probe("daily ask", () => dailyAsk.SetValue(app, true), () => dailyAsk.SetValue(app, false));
+                if (bad != null) return bad;
+                var inspect = t.GetField("_hiveInspect", flags);
+                bad = Probe("album inspect", () => inspect.SetValue(app, 0), () => inspect.SetValue(app, -1));
+                if (bad != null) return bad;
+                var fives = t.GetField("_fivesOpen", flags);
+                bad = Probe("poker fives", () => fives.SetValue(app, true), () => fives.SetValue(app, false));
+                if (bad != null) return bad;
+                var pay = t.GetField("_pokerPayOpen", flags);
+                bad = Probe("poker pay", () => pay.SetValue(app, true), () => pay.SetValue(app, false));
+                if (bad != null) return bad;
+                var reward = t.GetField("_clearReward", flags);
+                bad = Probe("win reward", () => reward.SetValue(app, true), () => reward.SetValue(app, false));
+                if (bad != null) return bad;
+                var clear = t.GetField("_clearOffer", flags);
+                bad = Probe("clear double", () => clear.SetValue(app, true), () => clear.SetValue(app, false));
+                if (bad != null) return bad;
+                var rename = t.GetField("_avatarRename", flags);
+                bad = Probe("avatar rename", () => rename.SetValue(app, true), () => rename.SetValue(app, false));
+                if (bad != null) return bad;
+                return null;
+            }, new[] { 402, 412 });
+        }
+
+        static void CheckGardenRestartDrawnTaps(System.Action<string, bool, string> Check)
+        {
+            EachPhoneWidth(Check, "garden-restart-drawn-cancel", (app, t, flags) => DrawnRestartTap(app, t, flags, false, 5, false, false), new[] { 402, 412 });
+            EachPhoneWidth(Check, "garden-restart-drawn-restart", (app, t, flags) => DrawnRestartTap(app, t, flags, true, 5, false, false), new[] { 402, 412 });
+            EachPhoneWidth(Check, "garden1-lesson-restart-drawn-cancel", (app, t, flags) => DrawnRestartTap(app, t, flags, false, 0, true, false), new[] { 402, 412 });
+            EachPhoneWidth(Check, "garden1-lesson-restart-drawn-restart", (app, t, flags) => DrawnRestartTap(app, t, flags, true, 0, true, false), new[] { 402, 412 });
+            EachPhoneWidth(Check, "garden-restart-drawn-outside", (app, t, flags) => DrawnRestartTap(app, t, flags, false, 5, false, true), new[] { 402, 412, 820 });
+            EachPhoneWidth(Check, "garden1-step2-caption-restart-cancel", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 0), new[] { 402 });
+            EachPhoneWidth(Check, "garden1-step2-caption-restart-confirm", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 1), new[] { 402 });
+            EachPhoneWidth(Check, "garden1-step2-caption-outside-keeps-caption", (app, t, flags) => Step2CaptionRestartTap(app, t, flags, 2), new[] { 402 });
+        }
+
+        static string DrawnRestartTap(FlockFiveApp app, System.Type t, BindingFlags flags, bool restart, int garden, bool lesson, bool outside)
+        {
+            t.GetField("_splash", flags).SetValue(app, false);
+            t.GetField("_board", flags).SetValue(app, LevelData.Open(garden));
+            if (lesson)
+            {
+                var coach = t.GetField("_coach", flags);
+                if (coach != null) coach.SetValue(app, true);
+                var glove = t.GetField("_gloveVis", flags);
+                if (glove != null) glove.SetValue(app, true);
+            }
+            var board = (Board)t.GetField("_board", flags).GetValue(app);
+            for (int i = 0; i < board.Branches.Count && !board.HasMoved; i++)
+                for (int j = 0; j < board.Branches.Count && !board.HasMoved; j++)
+                    board.TryMove(i, j, out _);
+            if (!board.HasMoved) return "could not move";
+            t.GetMethod("Restart", flags).Invoke(app, null);
+            var ask = t.GetField("_restartAsk", flags);
+            if (ask.GetValue(app).ToString() != "Plain") return "dialog did not open: " + ask.GetValue(app);
+
+            Rect cancelR, restartR;
+            var place = t.GetMethod("PlacePlainRestart", flags);
+            if (place != null)
+            {
+                object[] args = { DeviceFit.Ui(), null, null, null };
+                place.Invoke(app, args);
+                cancelR = (Rect)args[2];
+                restartR = (Rect)args[3];
+            }
+            else
+            {
+                OldPlainRestartRects(out cancelR, out restartR);
+            }
+            var target = outside ? new Vector2(201f, 150f) : (restart ? restartR.center : cancelR.center);
+            if (!outside && (restart ? restartR.width : cancelR.width) < 8f) return "button rect missing";
+            PressDrawn(app, t, flags, target);
+
+            string state = ask.GetValue(app).ToString();
+            var snap = t.GetField("EditorSnapRound", flags).GetValue(app);
+            var now = (Board)t.GetField("_board", flags).GetValue(app);
+            if (outside)
+            {
+                if (state != "Plain") return "outside tap closed the dialog: " + state;
+                if (snap != null) return "outside tap restarted the garden";
+                if (now != board || !now.HasMoved) return "outside tap changed the board";
+                return null;
+            }
+            if (!restart)
+            {
+                if (state != "None") return "Cancel did not close the dialog: " + state;
+                if (snap != null) return "Cancel restarted the garden";
+                if (now != board || !now.HasMoved) return "Cancel changed the board";
+                return null;
+            }
+            if (state != "None") return "Restart did not close the dialog: " + state;
+            if (snap == null) return "Restart did not restart the garden";
+            return null;
+        }
+
+        static void OldPlainRestartRects(out Rect cancelR, out Rect restartR)
+        {
+            float s = DeviceFit.Ui();
+            float w = (float)typeof(FlockFiveApp).GetMethod("StandardPopupWidth", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { s });
+            float h = Mathf.Max(220f * s, w * 0.46f);
+            float capH = PhoneArea.H * 0.62f;
+            if (h > capH) h = capH;
+            var card = (Rect)typeof(FlockFiveApp).GetMethod("PlacePopup", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { s, w, h, 0.42f });
+            float band = Mathf.Clamp(w * 0.045f, 10f * s, 18f * s);
+            var board = new Rect(card.x + band, card.y + band, Mathf.Max(8f, card.width - band * 2f), Mathf.Max(8f, card.height - band * 2f));
+            var inner = new Rect(board.x + 8f * s, board.y + 8f * s, Mathf.Max(8f, board.width - 16f * s), Mathf.Max(8f, board.height - 16f * s));
+            float bw = inner.width * 0.44f;
+            float bh = Mathf.Max((float)typeof(FlockFiveApp).GetMethod("PopupBarHeight", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { s, w }) * 1.28f, 56f * s);
+            cancelR = new Rect(inner.x, inner.yMax - bh, bw, bh);
+            restartR = new Rect(inner.xMax - bw, inner.yMax - bh, bw, bh);
+        }
+
+
+        // Step-2 caption "Nice! That feeder wants a new color. Check the top."
+        // is a rule tip. Drive Update then TakeGuiPointer then the dialog draw,
+        // which is the live down/up order. The older lesson tests only set the
+        // coach glove, so they never met the caption rule handler.
+        static string Step2CaptionRestartTap(FlockFiveApp app, System.Type t, BindingFlags flags, int kind)
+        {
+            t.GetField("_splash", flags).SetValue(app, false);
+            t.GetField("_board", flags).SetValue(app, LevelData.Open(0));
+            var coach = t.GetField("_coach", flags);
+            if (coach != null) coach.SetValue(app, true);
+            var rule = t.GetField("_ruleTip", flags);
+            rule.SetValue(app, System.Enum.Parse(rule.FieldType, "Feeder"));
+            var board = (Board)t.GetField("_board", flags).GetValue(app);
+            for (int i = 0; i < board.Branches.Count && !board.HasMoved; i++)
+                for (int j = 0; j < board.Branches.Count && !board.HasMoved; j++)
+                    board.TryMove(i, j, out _);
+            if (!board.HasMoved) return "could not move";
+            t.GetMethod("Restart", flags).Invoke(app, null);
+            var ask = t.GetField("_restartAsk", flags);
+            if (ask.GetValue(app).ToString() != "Plain") return "dialog did not open: " + ask.GetValue(app);
+            if (rule.GetValue(app).ToString() != "Feeder") return "step-2 caption was not up";
+
+            var place = t.GetMethod("PlacePlainRestart", flags);
+            object[] args = { DeviceFit.Ui(), null, null, null };
+            place.Invoke(app, args);
+            var cancelR = (Rect)args[2];
+            var restartR = (Rect)args[3];
+            Vector2 target = kind == 2 ? new Vector2(201f, 150f) : (kind == 1 ? restartR.center : cancelR.center);
+            PlayerPointerStep(app, t, flags, target);
+
+            string state = ask.GetValue(app).ToString();
+            string caption = rule.GetValue(app).ToString();
+            var snap = t.GetField("EditorSnapRound", flags).GetValue(app);
+            var now = (Board)t.GetField("_board", flags).GetValue(app);
+            if (kind == 2)
+            {
+                if (state != "Plain") return "outside tap closed the dialog: " + state;
+                if (caption != "Feeder") return "outside tap advanced the caption: " + caption;
+                if (snap != null) return "outside tap restarted the garden";
+                if (now != board || !now.HasMoved) return "outside tap changed the board";
+                return null;
+            }
+            if (kind == 0 && caption != "Feeder") return "dialog tap advanced the caption: " + caption;
+            if (kind == 0)
+            {
+                if (state != "None") return "Cancel did not close the dialog: " + state;
+                if (snap != null) return "Cancel restarted the garden";
+                if (now != board || !now.HasMoved) return "Cancel changed the board";
+                return null;
+            }
+            if (state != "None") return "Restart did not close the dialog: " + state;
+            if (snap == null) return "Restart did not restart the garden";
+            return null;
+        }
+
+        static void PlayerPointerStep(FlockFiveApp app, System.Type t, BindingFlags flags, Vector2 at)
+        {
+            var update = t.GetMethod("UpdateBody", flags);
+            var take = t.GetMethod("TakeGuiPointer", flags);
+            var draw = t.GetMethod("DrawRestartAsk", flags);
+            var swallow = t.GetMethod("SwallowRuleTipPointer", flags);
+            float s = DeviceFit.Ui();
+            InjectGuiPress(at, 7);
+            update.Invoke(app, null);
+            take.Invoke(app, null);
+            if (swallow != null) swallow.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+            InjectGuiRelease(at, 7);
+            update.Invoke(app, null);
+            take.Invoke(app, null);
+            if (swallow != null) swallow.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+        }
+
+        static void PressDrawn(FlockFiveApp app, System.Type t, BindingFlags flags, Vector2 at)
+        {
+            var take = t.GetMethod("TakeGuiPointer", flags);
+            var draw = t.GetMethod("DrawRestartAsk", flags);
+            float s = DeviceFit.Ui();
+            InjectGuiPress(at, 7);
+            take.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+            InjectGuiRelease(at, 7);
+            take.Invoke(app, null);
+            draw.Invoke(app, new object[] { s });
+        }
+
+        static void CheckGardenRestart(System.Action<string, bool, string> Check)
+        {
+            EachPhoneWidth(Check, "fresh-garden-restart", (app, t, flags) =>
+            {
+                t.GetField("_splash", flags).SetValue(app, false);
+                t.GetMethod("Restart", flags).Invoke(app, null);
+                return t.GetField("_restartAsk", flags).GetValue(app).ToString() == "None"
+                    && t.GetField("EditorSnapRound", flags).GetValue(app) != null
+                    ? null : "fresh garden should restart immediately";
+            }, new[] { 402 });
+
+            EachPhoneWidth(Check, "garden-restart", (app, t, flags) =>
+            {
+                t.GetField("_splash", flags).SetValue(app, false);
+                var board = (Board)t.GetField("_board", flags).GetValue(app);
+                var seed = board.Clone();
+                var ask = t.GetField("_restartAsk", flags);
+                var snap = t.GetField("EditorSnapRound", flags);
+                var restart = t.GetMethod("Restart", flags);
+                if (board.TryMove(0, 0, out _) || board.HasMoved) return "invalid move counted";
+                for (int i = 0; i < board.Branches.Count && !board.HasMoved; i++)
+                    for (int j = 0; j < board.Branches.Count && !board.HasMoved; j++)
+                        board.TryMove(i, j, out _);
+                if (!board.HasMoved || seed.HasMoved) return "expected one move and a fresh seed";
+
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain" || snap.GetValue(app) != null)
+                    return "first move did not protect the garden";
+                var answer = t.GetMethod("AnswerPlainRestart", flags);
+                answer.Invoke(app, new object[] { false });
+                if (ask.GetValue(app).ToString() != "None" || snap.GetValue(app) != null
+                    || t.GetField("_board", flags).GetValue(app) != board || !board.HasMoved)
+                    return "cancel changed the garden";
+                var gift = t.GetField("_gift", flags);
+                gift.SetValue(app, System.Enum.Parse(gift.FieldType, "Card"));
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain" || gift.GetValue(app).ToString() != "None")
+                    return "gift blocked confirmation";
+                answer.Invoke(app, new object[] { false });
+                if (gift.GetValue(app).ToString() != "Card") return "cancel lost gift";
+                Purse.SetStreak(2);
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Sure" || snap.GetValue(app) != null)
+                    return "streak warning lost priority";
+                ask.SetValue(app, System.Enum.ToObject(ask.FieldType, 0));
+                Purse.SetStreak(0);
+                restart.Invoke(app, null);
+                if (ask.GetValue(app).ToString() != "Plain") return "cancel lost move history";
+                answer.Invoke(app, new object[] { true });
+                return ask.GetValue(app).ToString() == "None" && snap.GetValue(app) != null
+                    ? null : "confirmed restart did not start the round";
+            }, new[] { 402 });
         }
 
         static void CheckRestartAskAfterResume(System.Action<string, bool, string> Check)
