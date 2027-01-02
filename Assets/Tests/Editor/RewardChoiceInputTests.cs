@@ -365,20 +365,21 @@ namespace FlockFive.Editor
             {
                 FightHold = true, PestHold = true, RuleEat = true, LessonGuard = true,
             };
-            check(tag + "-ostrich-watch-first-tap",
-                FirstTap(lay.Primary.center, flower, true, true, lay, ostrich) == RewardChoiceInput.Tap.Watch,
-                "Watch Ad");
+            // Critique gate Dec 31: the wide top slot is Collect, the smaller lower slot is 2X.
             check(tag + "-ostrich-collect-first-tap",
-                FirstTap(lay.Secondary.center, flower, true, true, lay, ostrich) == RewardChoiceInput.Tap.Collect,
+                FirstTap(lay.Primary.center, flower, true, true, lay, ostrich) == RewardChoiceInput.Tap.Collect,
                 "Collect");
+            check(tag + "-ostrich-watch-first-tap",
+                FirstTap(lay.Secondary.center, flower, true, true, lay, ostrich) == RewardChoiceInput.Tap.Watch,
+                "Watch Ad");
 
             var plain = new RewardChoiceInput.Leftovers();
-            check(tag + "-normal-watch-first-tap",
-                FirstTap(lay.Primary.center, flower, true, true, lay, plain) == RewardChoiceInput.Tap.Watch,
-                "Watch Ad");
             check(tag + "-normal-collect-first-tap",
-                FirstTap(lay.Secondary.center, flower, true, true, lay, plain) == RewardChoiceInput.Tap.Collect,
+                FirstTap(lay.Primary.center, flower, true, true, lay, plain) == RewardChoiceInput.Tap.Collect,
                 "Collect");
+            check(tag + "-normal-watch-first-tap",
+                FirstTap(lay.Secondary.center, flower, true, true, lay, plain) == RewardChoiceInput.Tap.Watch,
+                "Watch Ad");
 
             check(tag + "-outside-tap",
                 FirstTap(new Vector2(4f, 4f), flower, true, true, lay, ostrich) == RewardChoiceInput.Tap.None,
@@ -394,8 +395,11 @@ namespace FlockFive.Editor
 
             // Device path: finger down, then up, with the flower rejecting the same touch first.
             check(tag + "-ostrich-press-release",
-                PressRelease(lay.Secondary.center, flower, lay, true) == RewardChoiceInput.Tap.Collect,
-                "Began then Ended");
+                PressRelease(lay.Primary.center, flower, lay, true) == RewardChoiceInput.Tap.Collect,
+                "Began then Ended on the top Collect");
+            check(tag + "-ostrich-press-release-2x",
+                PressRelease(lay.Secondary.center, flower, lay, true) == RewardChoiceInput.Tap.Watch,
+                "Began then Ended on the lower 2X");
         }
 
         static RewardChoiceInput.Tap FirstTap(

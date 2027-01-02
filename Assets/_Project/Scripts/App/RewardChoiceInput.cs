@@ -42,8 +42,9 @@ namespace FlockFive
             return default;
         }
 
-        // One press for the two buttons. Watch is the wide primary when an ad is
-        // offered; otherwise that same rect is Collect. A blocked control that
+        // One press for the two buttons. Critique gate Dec 31: Collect is the wide
+        // primary (top) and Watch 2X is the smaller secondary beneath it when an ad is
+        // offered; with no ad the primary is the lone Collect. A blocked control that
         // overlaps the button (the LEVEL flower under the card) does not own the
         // finger: this gesture is the one that claims it.
         public static Press Resolve(
@@ -68,12 +69,13 @@ namespace FlockFive
                 Block(collect, frame);
                 return press;
             }
-            var watchHit = new SplashPress.Hit { Rect = hasAd ? primary : default };
-            var collectHit = new SplashPress.Hit { Rect = hasAd ? secondary : primary };
+            var watchHit = new SplashPress.Hit { Rect = hasAd ? secondary : default };
+            var collectHit = new SplashPress.Hit { Rect = primary };
             var w = watch.Apply(watchHit, !hasAd, samples, canBegin, pointerLive, frame);
             var c = collect.Apply(collectHit, false, samples, canBegin, pointerLive, frame);
-            press.PrimaryHeld = hasAd ? w.Pressed : c.Pressed;
-            press.SecondaryHeld = hasAd && c.Pressed;
+            // Held flags follow the slots: primary is the top button, secondary the lower one.
+            press.PrimaryHeld = c.Pressed;
+            press.SecondaryHeld = hasAd && w.Pressed;
             if (hasAd && w.Launch) press.Action = Tap.Watch;
             else if (c.Launch) press.Action = Tap.Collect;
             return press;
