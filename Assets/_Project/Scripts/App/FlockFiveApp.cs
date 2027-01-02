@@ -5026,7 +5026,14 @@ namespace FlockFive
             // (consumedBy=glove) before the modal's HitPad saw it. Lesson
             // captions are not modals, so the glove still runs there, and Home
             // and Restart still act during a lesson caption.
-            if (OpenModal() != ModalBlock.Id.None || _freezeOffer || _restartAd) return false;
+            if (OpenModal() != ModalBlock.Id.None || _freezeOffer || _restartAd)
+            {
+                // Gift X, Watch, Home, and Restart are performed inside the glove
+                // yield. Let that yield run, then stand the glove down so it
+                // cannot swallow the modal's own release.
+                CoachControlYields(windowGui, releaseEdge);
+                return false;
+            }
             _gloveEdgeId = pointerId;
             // The drawn glove, including on the home face and after the cue
             // has been cleared. Garden hops still require the splash to be down.
