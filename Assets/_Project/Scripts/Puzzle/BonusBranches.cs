@@ -75,6 +75,9 @@ namespace FlockFive
             return -1;
         }
 
+        public static bool ContinueOffered(Board b, bool[] claimed)
+            => ContinueIndex(b, claimed, -1) >= 0;
+
         // 1 = a new empty perch, 0 = that gift was already claimed (lock cleared),
         // -1 = nothing to open. The view shake and burst stay with the caller.
         public static int Claim(Board b, bool[] claimed, int i)
