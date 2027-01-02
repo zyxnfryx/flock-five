@@ -189,10 +189,18 @@ namespace FlockFive.Editor
                 // Exact gift step: its own seat, tap still reaches HandleTap/OpenBonus (HUD guard only covers restart/hive), glove stays cleared.
                 bool giftCaption = CoachTap.Caption(CoachStep.GiftStuck) == "Stuck? Tap the gift\nbranch for a bonus."
                     && !FlockFiveApp.IsGardenBottomLine(CoachTap.Caption(CoachStep.GiftStuck));
-                int guardAt = app.IndexOf("CueGloveOwnsHud() &&", System.StringComparison.Ordinal);
-                string guardLine = guardAt > 0 ? app.Substring(guardAt, 160) : "";
+                // 1dd9c480 (Brandon 3:26 AM Dec 31): GardenHudPoint runs first in HitHud, so Home and
+                // Restart act during a lesson caption. The glove guard is Hive only.
+                const string hiveGuard = "if (CueGloveOwnsHud() && HiveReachable() && hive.Contains(gui))";
+                int hitHudAt = app.IndexOf("bool HitHud(Vector2 screen)", System.StringComparison.Ordinal);
+                int hitHudEnd = hitHudAt >= 0 ? app.IndexOf("\n        }", hitHudAt, System.StringComparison.Ordinal) : -1;
+                int guardAt = app.IndexOf(hiveGuard, System.StringComparison.Ordinal);
+                int gardenAt = hitHudAt >= 0 ? app.IndexOf("GardenHudPoint(", hitHudAt, System.StringComparison.Ordinal) : -1;
+                bool guardExact = guardAt >= 0 && hitHudAt >= 0 && hitHudEnd > hitHudAt
+                    && guardAt > hitHudAt && guardAt < hitHudEnd;
+                bool gardenFirst = gardenAt > hitHudAt && hitHudEnd > gardenAt && guardAt > gardenAt;
                 Check("gift step: tap opens ad offer, glove does not return",
-                    giftCaption && guardLine.Contains("restart.Contains(gui)") && guardLine.Contains("hive.Contains(gui)")
+                    giftCaption && guardExact && gardenFirst
                     && coachSrc.Contains("ClearGiftHint") && coachSrc.Contains("CoachReject"), "gift tap is not a HUD rect");
             }
             // Multiplier badge cap: percent of screen width of a reference badge (28% of width) per device.
